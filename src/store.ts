@@ -138,6 +138,8 @@ type State = Ctx & {
   completeLevel: (n: number, r: LevelResult) => void
   /** app+0xf2cc > 0 (mapFadeClock): the map's fade of the level just completed for the first time is pending. Not saved. */
   mapFade: boolean
+  /** a page is up inside the level (its own menus, the loadscreen): the game's cursor never hides then (0x45a200). Not saved. */
+  levelPage: boolean
   clearFade: () => void
   setPos: (n: number) => void
   loseLife: () => void
@@ -190,6 +192,7 @@ export const useStore = create<State>()(
       leaving: [], // [{id, name, ctx}] pages that are flying out
       draft: '',
       mapFade: false,
+      levelPage: true,
 
       open: name => {
         if (!pages[name]) return

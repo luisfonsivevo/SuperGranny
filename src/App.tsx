@@ -699,19 +699,19 @@ function useFit(ref: RefObject<HTMLElement | null>) {
 
 /* The game draws its own cursor (app.txt <mouse>): the arrow sprite, or the hand while a widget that sets it is hovered
    (UILink, UIBitmapLink, UILevelMark, UIGate, UISlider: each calls the cursor setter with 1 in its hover test; the frame
-   starts back at 0), each a cell of <image> with its hot spot (px, py). */
+   starts back at 0), each a cell of <image> with its hot spot (px, py). `moved` is when the mouse last moved (performance.now),
+   and `n` counts the moves. */
 function useCursor() {
-  const [c, setC] = useState<{ x: number; y: number; hand: boolean } | null>(null)
+  const [c, setC] = useState<{ x: number; y: number; hand: boolean; moved: number; n: number } | null>(null)
   const handlers = {
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       if (e.pointerType === 'touch') return
       const r = e.currentTarget.getBoundingClientRect(),
         k = r.width / 640
-      setC({
-        x: (e.clientX - r.left) / k,
-        y: (e.clientY - r.top) / k,
-        hand: !!(e.target as Element).closest('button,[data-hand],input[type=range]'),
-      })
+      const x = (e.clientX - r.left) / k,
+        y = (e.clientY - r.top) / k,
+        hand = !!(e.target as Element).closest('button,[data-hand],input[type=range]')
+      setC(prev => ({ x, y, hand, moved: performance.now(), n: (prev?.n ?? 0) + 1 }))
     },
     onPointerLeave: () => setC(null),
   }
@@ -755,6 +755,7 @@ export default function App() {
     }
   }, [page])
   const mapFade = useStore(s => s.mapFade)
+  const levelPage = useStore(s => s.levelPage)
   const ctx = {
     profiles,
     started,
@@ -856,7 +857,20 @@ export default function App() {
           focused &&
           (() => {
             const k = cursorArt()[cursor.hand ? 'hand' : 'arrow']
-            return <img className="cursor" src={ASSETS[k.key]} alt="" style={{ left: cursor.x - k.px, top: cursor.y - k.py }} />
+            /* 0x439729: the cursor is drawn only while the mouse has moved within 300 ticks (app+0xf10c counts the ticks it
+               stays put), or while a page is up or fading (0x45a200). Each move remounts the image (key), restarting the
+               countdown; when hiding becomes possible later, the time already spent still counts. */
+            const idle = page === 'level' && !levelPage && leaving.length === 0
+            const hide = idle ? { animationDelay: `${10000 - (performance.now() - cursor.moved)}ms` } : {}
+            return (
+              <img
+                key={cursor.n}
+                className={idle ? 'cursor idle' : 'cursor'}
+                src={ASSETS[k.key]}
+                alt=""
+                style={{ left: cursor.x - k.px, top: cursor.y - k.py, ...hide }}
+              />
+            )
           })()}
       </div>
     </div>

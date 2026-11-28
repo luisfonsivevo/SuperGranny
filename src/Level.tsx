@@ -49,6 +49,14 @@ export default function Level() {
 
   /* a level of a new skin loads behind the upsell loadscreen, which then stays for its autocontinue ticks (0x43a980) */
   const [loading, setLoading] = useState(false)
+  // the cursor may hide only while no page is up (App)
+  useEffect(() => {
+    useStore.setState({ levelPage: !!menu || loading })
+    return () => {
+      useStore.setState({ levelPage: true })
+    }
+  }, [menu, loading])
+
   useEffect(() => {
     let stopped = false,
       cleanup = () => {

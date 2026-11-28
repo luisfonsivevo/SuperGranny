@@ -233,6 +233,15 @@ body {
 #stage.own-cursor * {
   cursor: none !important;
 }
+/* hidden once the mouse has stayed put for 300 ticks (10 s) during play: the delay is set by App */
+.cursor.idle {
+  animation: cursor-idle 0s forwards;
+}
+@keyframes cursor-idle {
+  to {
+    visibility: hidden;
+  }
+}
 .cursor {
   position: absolute;
   pointer-events: none;
