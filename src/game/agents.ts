@@ -6,6 +6,7 @@ import { single, ftol, cellOf, rand } from './float.ts'
 import { AnimSet } from './anim.ts'
 import { Character, type Grandma } from './actors.ts'
 import type { GameMap, MapObject, LandTile, GameObject } from './world.ts'
+import type { Rect } from './geom.ts'
 import { vector } from './fx.ts'
 
 const COLS = 20, ROWS = 14
@@ -15,6 +16,11 @@ const enum Mv { None = 0, Walk = 1, Fall = 2, Ladder = 3, Bars = 4 }
 export type AgentDef = { set: string; sound?: string; walk: number; run?: number; climbDown: number; climbUp: number; msg: string; name?: string }
 
 export class Agent extends Character {
+  /** slot 13 0x402610 (every agent: dogs, poodles, monkeys, robots too): the character's rect (0x46b2e0) 1 px shorter at the top */
+  getRect(): Rect {
+    const r = super.getRect()
+    return { x: r.x, y: single(r.y + 1.0), w: r.w, h: single(r.h - 1.0) }
+  }
   mode = 0            // +0xe14: 0 normal, 1 held in a hole, 3 squished, 5 shoving, 8 bog, 9 flung, 10 dog bone
   respawnT = single(-1)    // +0xe20
   unusedClock = single(450)        // +0xe0c

@@ -20,6 +20,11 @@ export class MapCoin extends LandTile {
     this.num = parseInt(this.cell.number ?? '-1', 10)
   }
   typeId() { return 107 }
+  /** slot 13 0x4548b0: the cell's rect (0x46c1d0: col*32, row*32, 32, 30) shrunk to (x + 4, y + 8, w - 8, h - 8) */
+  getRect(): Rect {
+    const r = super.getRect()
+    return { x: single(r.x + 4.0), y: single(r.y + 8.0), w: single(r.w - 8.0), h: single(r.h - 8.0) }
+  }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
     this.spinning = false
