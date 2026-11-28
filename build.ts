@@ -1,10 +1,9 @@
 import { build } from 'esbuild'
 import fs from 'node:fs'
 
-/* the game's data, embedded as base64 after the app script: GRANNY_DATA=/path/to/GrannyData00.data, else GrannyData00.data
-   next to this file */
-const DATA = process.env.GRANNY_DATA ?? new URL('./GrannyData00.data', import.meta.url).pathname
-if (!fs.existsSync(DATA)) throw new Error(`GrannyData00.data not found at ${DATA}: copy it next to build.ts, or set GRANNY_DATA=/path/to/it`)
+/* the game's data (assets/GrannyData00.data), embedded as base64 after the app script */
+const DATA = new URL('./assets/GrannyData00.data', import.meta.url).pathname
+if (!fs.existsSync(DATA)) throw new Error(`GrannyData00.data not found at ${DATA}`)
 const raw = fs.readFileSync(DATA)
 if (raw.readUInt32LE(0) !== 0xdcac) throw new Error(DATA + ' is not GrannyData00.data')
 
@@ -63,8 +62,8 @@ for (const f of result.outputFiles) {
 }
 
 // the app script comes first so the loading screen is up while the browser reads the 32 MB data tag after it
-/* the game's icon (prog.exe's RT_GROUP_ICON, all six sizes, extracted to static/favicon.ico) */
-const favicon = 'data:image/x-icon;base64,' + fs.readFileSync('static/favicon.ico').toString('base64')
+/* the game's icon (prog.exe's RT_GROUP_ICON, all six sizes, extracted to assets/favicon.ico) */
+const favicon = 'data:image/x-icon;base64,' + fs.readFileSync(new URL('./assets/favicon.ico', import.meta.url)).toString('base64')
 const dataTag = '<script id="granny-data" type="application/octet-stream">' + raw.toString('base64') + '</script>'
 const html = `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Super Granny 3</title><link rel="icon" href="${favicon}"><style>${css}</style></head><body><div id="root" style="display:contents"></div><script>${js.replace(/<\/script/g, '<\\/script')}</script>${dataTag}</body></html>`
 fs.writeFileSync('sg3.html', html)

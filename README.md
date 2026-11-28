@@ -6,7 +6,8 @@ Requires Node.js 22.18+ / 23.6+ (runs `build.ts` directly, with its built-in Typ
 
     npm install
     npm run build                                   # type check, lint, then build sg3.html
-    GRANNY_DATA=/path/to/GrannyData00.data npm run build
+
+The game's data is `assets/GrannyData00.data`; the build embeds it in the page.
 
 `npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`). The output is one self-contained file, `sg3.html`; open it in a browser
 (from a `file:///` URL or `localhost` the developer helpers listed in the console are available).
