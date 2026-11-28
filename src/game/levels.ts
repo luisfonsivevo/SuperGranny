@@ -250,6 +250,12 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
       climbDown: parseFloat(a['spawn/climb_down_speed'] ?? '1'), climbUp: parseFloat(a['spawn/climb_up_speed'] ?? '1'), msg: '', name: a['spawn/name'] ?? '' }
     agents[kind].sound = sets[agents[kind].set]?.sound
   }
+  // the skeleton poodle (<106><spawn _class="SkeletonPoodle">): its init (0x408ed0) reads only the animator and sfx -- no speeds,
+  // no name, no granny_dead_msg
+  if (cells.includes(106)) {
+    const set = types[106]?.extra?.['spawn/animator'] ?? ''
+    agents.skeletonpoodle = { set, sound: sets[set]?.sound, walk: 0, climbDown: 0, climbUp: 0, msg: '', name: '' }
+  }
   const imgs = new Map<string, Img>()
   await Promise.all([...want].map(async ([k, r]) => { imgs.set(k, await image(r)) }))
   const music = parseInt(textOf(child(m, 'music')), 10) || 0, bonus = (parseInt(textOf(child(m, 'bonus')), 10) || 0) !== 0   // 0x479490

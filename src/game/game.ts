@@ -8,7 +8,7 @@ import type { Rect } from './geom.ts'
 import { hudFont } from '../ui.ts'
 import { newLevelVoices, voiceover, stopVoiceover, sfx as playFile, playList, type SfxEntry } from '../audio.ts'
 import { MapCoin, MonkeyBarsTile, IcyTile, SuperRockTile, FakeGrassTile, FakeRockTile, WaterTile, LavaTile } from './specialTiles.ts'
-import { Agent, SuperAgent, Dog, DemonPoodle } from './agents.ts'
+import { Agent, SuperAgent, Dog, DemonPoodle, SkeletonPoodle } from './agents.ts'
 import { playTable } from '../audio.ts'
 import { rand } from './float.ts'
 import { GameMap, MapObject, LandTile, GrassTile, RockTile, LadderTile, HiddenLadderTile, type GameObject } from './world.ts'
@@ -200,7 +200,7 @@ export class Game {
       107: () => new MapCoin(),
       13: () => new AgentSpawn('superagent'), 14: () => new AgentRespawn(14),
       19: () => new VineBase(), 27: () => new Vine(), 22: () => new PowerupSpawn(),
-      10: () => new AgentSpawn('dog'), 104: () => new AgentSpawn('demonpoodle'), 108: () => new AgentRespawn(108),
+      10: () => new AgentSpawn('dog'), 104: () => new AgentSpawn('demonpoodle'), 106: () => new AgentSpawn('skeletonpoodle'), 108: () => new AgentRespawn(108),
       102: () => new AgentSpawn('monkey'), 103: () => new AgentSpawn('weinerdog'), 105: () => new AgentSpawn('robot'), 109: () => new AgentRespawn(109),
       91: () => new BatSpawn(),
       26: () => new PowerupSpawn(), 88: () => new PowerupSpawn(), 89: () => new PowerupSpawn(), 90: () => new PowerupSpawn(), 68: () => new SpringBlock(), 28: () => new Pirate(),
@@ -671,7 +671,7 @@ export class Game {
 }
 
 /** which Agent subclass each skin definition creates (13 SuperAgentSpawn -> SuperAgent, ...) */
-const AGENT_CLASS: Record<string, new (spawn: MapObject, def: import('./agents.ts').AgentDef) => Agent> = { superagent: SuperAgent, dog: Dog, demonpoodle: DemonPoodle, ...NEW_AGENTS }
+const AGENT_CLASS: Record<string, new (spawn: MapObject, def: import('./agents.ts').AgentDef) => Agent> = { superagent: SuperAgent, dog: Dog, demonpoodle: DemonPoodle, skeletonpoodle: SkeletonPoodle, ...NEW_AGENTS }
 
 /** SuperAgentSpawn (13) 0x44fa40 and friends: places an agent from the level skin's definition */
 class AgentSpawn extends MapObject {

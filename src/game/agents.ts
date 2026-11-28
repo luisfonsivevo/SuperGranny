@@ -43,9 +43,10 @@ export class Agent extends Character {
     this.spawn = spawn
     this.def = def
   }
-  /** Agent ctor 0x401770: sets from the definition, walk 0.75 (constant), climb speeds, random facing, warp-in at the spawn,
-      climbs (+0x2b), does not report touches (+0x31 = 0), +0x30 */
-  init(map: GameMap) {
+  /** Agent init 0x401770: sets from the definition, walk 0.75 (constant), climb speeds, random facing, warp-in at the spawn,
+      climbs (+0x2b), does not report touches (+0x31 = 0), +0x30. `ownInit`: a class whose own init (slot 0) does not call this
+      one and draws only the facing's rand(), not the second one for +0xe24 */
+  init(map: GameMap, ownInit = false) {
     const s = this.game.data.sets[this.def.set]
     this.left = new AnimSet(s.anims, s.left.map(k => this.game.img(k)), true, s.sound)   // +0xde0 art_left, flipped, with the sounds
     this.right = new AnimSet(s.anims, s.right.map(k => this.game.img(k)), false)       // +0xde4 art_right
@@ -60,7 +61,7 @@ export class Agent extends Character {
     this.x = p.x; this.y = p.y; this.z = p.z
     this.vx = 0; this.vy = 0; this.vz = 0
     this.setMap(map)
-    rand()   // +0xe24 = rand * 300 (a timer the bulldog does not use)
+    if (!ownInit) rand()   // +0xe24 = rand * 300 (a timer the bulldog does not use)
     this.respawnT = single(-1)
     this.canClimb = true; this.reportsTouches = false; this.canLeaveLadderSideways = true
   }
@@ -449,8 +450,9 @@ export class Dog extends Agent {
     walk_speed * 0.75, climbing. Its demon eyes (slot 3 0x408cd0) are drawn only with the lights off (game+0x4e0 != 1), which no
     pirate level has. */
 export class DemonPoodle extends Agent {
+  /** slot 0 0x408a90 (its own init: one rand(), for the facing) */
   init(map: GameMap) {
-    super.init(map)
+    super.init(map, true)
     this.walk = single(this.def.walk * 0.75)
     this.collidesWithSolids = true; this.canClimb = true; this.usesMonkeyBars = false; this.canLeaveLadderSideways = true; this.reportsTouches = true
   }
@@ -465,5 +467,66 @@ export class DemonPoodle extends Agent {
     if (this.game.lights === 1 || !gr || !this.game.images.has('demon_eyes')) return
     const d = single(Math.sqrt((this.y - gr.y) ** 2 + (this.x - gr.x) ** 2 + (this.z - gr.z) ** 2))
     if (127 < d && !(0 < this.respawnT)) g.drawImage(this.game.img('demon_eyes').el, ftol(this.x - 16.0), ftol(this.y - 32.0))
+  }
+}
+
+/** SkeletonPoodle (tile 106 SkeletonPoodleSpawn, vtable 0x4c50b4, ctor 0x408ea0, init 0x408ed0 from tiles.txt <106><spawn>): an
+    agent that does not die. Knocked out (slot 23 0x4090b0) or buried by a refilled hole (slot 44 0x4092b0) it falls apart
+    ("crumbling", then "crumbled") and pulls itself together again where it is; meanwhile it cannot catch Granny (slot 46
+    0x409280). It reads no speeds and no message from the data: walk 1.2 (0x4c517c) and the Character's climb speeds. */
+export class SkeletonPoodle extends Agent {
+  crumble = 0   // +0xe68: 0 whole, 1 crumbling, 2 crumbled
+  /** slot 0 0x408ed0: the art (left with the sounds), a random facing, the warp-in at its spawn, at rest; walk 1.2; climbs,
+      no bars, does not leave ladders sideways, reports touches. Nothing else of Agent's init (0x401770): its respawn clock
+      +0xe20 is never set (the Character's +0xe0c / +0xe24 neither) */
+  init(map: GameMap) {
+    const s = this.game.data.sets[this.def.set]
+    this.left = new AnimSet(s.anims, s.left.map(k => this.game.img(k)), true, s.sound)
+    this.right = new AnimSet(s.anims, s.right.map(k => this.game.img(k)), false)
+    this.facing = 0.5 < rand() / 32767
+    this.state = 7
+    this.setAnim('warpin')
+    const p = this.spawn.spawnPos()
+    this.x = p.x; this.y = p.y; this.z = p.z
+    this.vx = 0; this.vy = 0; this.vz = 0
+    this.setMap(map)   // the spawn's slot 15 (0x44f810), before the init
+    this.onGround = false   // slot 32 (0, 1) -> +0xddc: no contacts yet
+    this.walk = single(1.2)
+    this.collidesWithSolids = true; this.canClimb = true; this.usesMonkeyBars = false; this.canLeaveLadderSideways = false; this.reportsTouches = true
+  }
+  /** slot 2 0x409250: out of state 1 it is whole again, then Agent's update */
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    if (this.state !== 1) this.crumble = 0
+    return super.update(g, dt)
+  }
+  /** 0x4092b0 / 0x4090b0: "crumbling"; the first time, rand() % 4 + 1 calls of an empty function (0x402b50) */
+  private fallApart() {
+    this.state = 1; this.crumble = 1
+    this.setAnim('crumbling')
+    if (!this.randOnce) { this.randOnce = true; rand() }
+  }
+  /** slot 23 0x4090b0: knocked out by Granny -- it falls apart instead (not while dying or already in pieces) */
+  whacked(_by: GameObject) {
+    if (this.state === 13 || this.state === 14 || this.crumble === 1 || this.crumble === 2) return
+    this.fallApart()
+  }
+  /** slot 44 0x4092b0: the hole refilled on it */
+  squish() { this.fallApart() }
+  /** slot 46 0x409280 */
+  canKill() { return super.canKill() && this.crumble !== 2 && this.crumble !== 1 }
+  /** slot 47 0x409080: back to its own spawn point (velocity kept) */
+  respawn() { const p = this.spawn.spawnPos(); this.x = p.x; this.y = p.y; this.z = p.z }
+  /** slot 38 0x409160: in pieces, only the facing's animation runs, once: "crumbling" then "crumbled", then state 0 and
+      setState(2) */
+  draw(g: CanvasRenderingContext2D, dt: number): boolean {
+    if (this.crumble === 0) return super.draw(g, dt)
+    const set = this.facingSet()
+    if (this.crumble === 1) {
+      if (!set.advance(dt, false)) { this.crumble = 2; this.setAnim('crumbled') }
+    } else if (this.crumble === 2) {
+      if (!set.advance(dt, false)) { this.state = 0; this.setState(2) }
+    }
+    set.draw(g, ftol(this.x), ftol(this.y))
+    return true
   }
 }
