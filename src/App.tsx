@@ -26,7 +26,8 @@ const vars = (v: Record<string, string>) => v as CSSProperties
    fadeduration and stays hidden */
 const fade = (it: Item): CSSProperties => {
   if (it.fi == null && it.fo == null) return {}
-  const fi = Math.max(it.fi ?? 0, 0), t = (n: number) => `${n / TICKS_PER_SEC}s`
+  const fi = Math.max(it.fi ?? 0, 0),
+    t = (n: number) => `${n / TICKS_PER_SEC}s`
   return vars({ '--fi': t(fi), '--fd': t(it.fd ?? 0), ...(it.fo != null && it.fo > 0 ? { '--fo': t(fi + it.fo) } : {}) })
 }
 const fadeClass = (it: Item) => (it.fi == null && it.fo == null ? '' : it.fo != null && it.fo > 0 ? ' fade fadeout' : ' fade')
@@ -51,8 +52,10 @@ function alphaOf(a: string, ctx: Ctx): number {
     if (ctx.shop && +m[1] - 1 === ctx.shop.bought) return fx.buyFadeT / 60
     return Math.abs(Math.sin(performance.now() * 0.005)) * 0.6 + 0.4
   }
-  if ((m = /^world_locked(\d)$/.exec(a))) {   // 0x4382xx: shut 1; just unlocked: 1 until tick 100, then gone over 15 ticks
-    const i = +m[1], t = ctx.pageT ?? 0
+  if ((m = /^world_locked(\d)$/.exec(a))) {
+    // 0x4382xx: shut 1; just unlocked: 1 until tick 100, then gone over 15 ticks
+    const i = +m[1],
+      t = ctx.pageT ?? 0
     if (!ctx.unlocked[i]) return 1
     if (ctx.justUnlocked !== i) return 0
     if (t < 100) return 1
@@ -62,23 +65,55 @@ function alphaOf(a: string, ctx: Ctx): number {
 }
 /** one line of a font at a position (no slide) */
 function TextAt({ font, text, left, top }: { font: FontName; text: string; left: number; top: number }) {
-  return <div className="w" style={{ left, top, width: textWidth(font, text), height: fonts[font].h, ...face(font) }}><span>{text}</span></div>
+  return (
+    <div className="w" style={{ left, top, width: textWidth(font, text), height: fonts[font].h, ...face(font) }}>
+      <span>{text}</span>
+    </div>
+  )
 }
 
 /* UIInputText draw (0x45d260): its text and, while (ms / 500) is odd, a '|', in its font, centred by the width of the text with
    the '|'; the keys go to an input element that is not seen */
-function InputText({ it, y, value, onChange, onEnter }: { it: Item; y: number; value: string; onChange: (s: string) => void; onEnter: () => void }) {
-  const font = it.font!, shown = it.uppercase ? value.toUpperCase() : value
-  const W = textWidth(font, shown + '|'), left = (it.abs ? 0 : 320) + it.xoff - Math.trunc(W / 2), h = fonts[font].h
+function InputText({
+  it,
+  y,
+  value,
+  onChange,
+  onEnter,
+}: {
+  it: Item
+  y: number
+  value: string
+  onChange: (s: string) => void
+  onEnter: () => void
+}) {
+  const font = it.font!,
+    shown = it.uppercase ? value.toUpperCase() : value
+  const W = textWidth(font, shown + '|'),
+    left = (it.abs ? 0 : 320) + it.xoff - Math.trunc(W / 2),
+    h = fonts[font].h
   const [phase] = useState(() => -(Date.now() % 1000))
   return (
     <>
       <div className="w" style={{ left, top: y, width: W, height: h, ...face(font) }}>
-        <span>{shown}<i className="caret" style={{ animationDelay: `${phase}ms` }}>|</i></span>
+        <span>
+          {shown}
+          <i className="caret" style={{ animationDelay: `${phase}ms` }}>
+            |
+          </i>
+        </span>
       </div>
-      <input className="inp" style={{ left, top: y, width: W, height: h }} autoFocus maxLength={10}
-        value={value} onChange={e => onChange(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) onEnter() }} />
+      <input
+        className="inp"
+        style={{ left, top: y, width: W, height: h }}
+        autoFocus
+        maxLength={10}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter' && !e.repeat) onEnter()
+        }}
+      />
     </>
   )
 }
@@ -89,15 +124,29 @@ function GateArt({ it, open }: { it: Item; open: boolean }) {
   const was = useRef(open)
   const [k, setK] = useState(-1)
   useEffect(() => {
-    if (!open || was.current) { was.current = open; return }
+    if (!open || was.current) {
+      was.current = open
+      return
+    }
     was.current = true
-    let i = 0, t = fr.openingDur[0] ?? 0, last = performance.now(), raf = 0
+    let i = 0,
+      t = fr.openingDur[0] ?? 0,
+      last = performance.now(),
+      raf = 0
     setK(0)
     const step = (now: number) => {
-      t -= (now - last) / 33.333; last = now
-      while (t <= 0 && i < fr.opening.length) { i++; t += fr.openingDur[i] ?? 0 }
-      if (i >= fr.opening.length) { setK(-1); return }
-      setK(i); raf = requestAnimationFrame(step)
+      t -= (now - last) / 33.333
+      last = now
+      while (t <= 0 && i < fr.opening.length) {
+        i++
+        t += fr.openingDur[i] ?? 0
+      }
+      if (i >= fr.opening.length) {
+        setK(-1)
+        return
+      }
+      setK(i)
+      raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
@@ -107,11 +156,24 @@ function GateArt({ it, open }: { it: Item; open: boolean }) {
 }
 
 const lastPt = { x: NaN, y: NaN }
-function Line({ row, leaving, onClick, onMove }: { row: TextRow; leaving?: boolean; onClick: () => void; onMove?: (e: React.PointerEvent) => void }) {
+function Line({
+  row,
+  leaving,
+  onClick,
+  onMove,
+}: {
+  row: TextRow
+  leaving?: boolean
+  onClick: () => void
+  onMove?: (e: React.PointerEvent) => void
+}) {
   const { it, y, text, W } = row
   const link = it.cls === 'UILink'
   const style: CSSProperties = {
-    left: lineLeft(it, W), top: y, width: W, height: fonts[it.font].h,
+    left: lineLeft(it, W),
+    top: y,
+    width: W,
+    height: fonts[it.font].h,
     ...face(it.font),
     ...fade(it),
     ...vars({
@@ -122,10 +184,15 @@ function Line({ row, leaving, onClick, onMove }: { row: TextRow; leaving?: boole
     }),
   }
   const cls = ['w', fadeClass(it).trim(), link && !leaving ? 'lnk' : '', it.dir ? 'slide' : '', leaving ? 'out' : ''].join(' ')
-  const Tag = link ? 'button' : 'div'   // stable element type so a leaving line keeps its DOM node
+  const Tag = link ? 'button' : 'div' // stable element type so a leaving line keeps its DOM node
   return (
-    <Tag className={cls} style={style} onClick={link && !leaving ? onClick : undefined} 
-      onPointerMove={link && !leaving ? onMove : undefined} tabIndex={-1}>
+    <Tag
+      className={cls}
+      style={style}
+      onClick={link && !leaving ? onClick : undefined}
+      onPointerMove={link && !leaving ? onMove : undefined}
+      tabIndex={-1}
+    >
       <span>{text}</span>
     </Tag>
   )
@@ -139,14 +206,22 @@ const TIP_DELAY_MS = (18 / TICKS_PER_SEC) * 1000
 function useTip() {
   const [tip, setTip] = useState<TipState | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const clear = () => { clearTimeout(timer.current); setTip(null) }
+  const clear = () => {
+    clearTimeout(timer.current)
+    setTip(null)
+  }
   useEffect(() => () => clearTimeout(timer.current), [])
   const handlers = (spec: TipSpec | string) => ({
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const r = e.currentTarget.closest('#stage')!.getBoundingClientRect()
-      const x = Math.floor((e.clientX - r.left) / (r.width / 640)), y = Math.floor((e.clientY - r.top) / (r.width / 640))
-      clearTimeout(timer.current); setTip(null)
-      timer.current = setTimeout(() => setTip({ ...(typeof spec === 'string' ? { text: spec } : spec), x, y: y + 22 }), TIP_DELAY_MS)
+      const x = Math.floor((e.clientX - r.left) / (r.width / 640)),
+        y = Math.floor((e.clientY - r.top) / (r.width / 640))
+      clearTimeout(timer.current)
+      setTip(null)
+      timer.current = setTimeout(
+        () => setTip({ ...(typeof spec === 'string' ? { text: spec } : spec), x, y: y + 22 }),
+        TIP_DELAY_MS,
+      )
     },
     onPointerLeave: clear,
   })
@@ -155,7 +230,11 @@ function useTip() {
 
 /** One line of /skin/text/font (gill-sans-mt-11) text: the tooltips' and the menu tips' */
 export function Scaled({ text, left, top }: { text: string; left: number; top: number }) {
-  return <div className="tl" style={{ left, top, width: textWidth('gill', text), height: fonts.gill.h, ...face('gill') }}><span>{text}</span></div>
+  return (
+    <div className="tl" style={{ left, top, width: textWidth('gill', text), height: fonts.gill.h, ...face('gill') }}>
+      <span>{text}</span>
+    </div>
+  )
 }
 
 /* map_level_window.jpg is 267x77; flag != 0 in SetTip draws it at (x-10, y-10) and the text lines at the anchor + their offsets */
@@ -172,12 +251,16 @@ function Tip({ tip }: { tip: TipState | null }) {
     return (
       <>
         <img className="tipw" src={ASSETS[tooltipBack().key]} alt="" style={{ left: x - 10, top: tip.y - 10 }} />
-        {lines.map((l, i) => <Scaled key={i} text={l} left={x + (tip.offs?.[i]?.[0] ?? 0)} top={tip.y + (tip.offs?.[i]?.[1] ?? 0)} />)}
+        {lines.map((l, i) => (
+          <Scaled key={i} text={l} left={x + (tip.offs?.[i]?.[0] ?? 0)} top={tip.y + (tip.offs?.[i]?.[1] ?? 0)} />
+        ))}
       </>
     )
   return (
     <div className="tip" style={{ left: x, top: tip.y, width: w, height: lines.length * fonts.gill.h }}>
-      {lines.map((l, i) => <Scaled key={i} text={l} left={0} top={i * fonts.gill.h} />)}
+      {lines.map((l, i) => (
+        <Scaled key={i} text={l} left={0} top={i * fonts.gill.h} />
+      ))}
     </div>
   )
 }
@@ -207,27 +290,36 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
      the "mouseover" sound); up/down move to the previous/next visible selectable widget and stop at the ends (0x45a530);
      Enter/Space press the selection; the flower is drawn on both sides of a selected selectable widget (0x465520) */
   const rowsNow = layout(name, ctx)
-  const selectable = (r: Row) => r.vis && ((r.it.cls === 'UILink' && !!r.text) || r.it.cls === 'UISlider' || (r.it.cls === 'UIBitmapLink' && !!r.it.isButton))
+  const selectable = (r: Row) =>
+    r.vis && ((r.it.cls === 'UILink' && !!r.text) || r.it.cls === 'UISlider' || (r.it.cls === 'UIBitmapLink' && !!r.it.isButton))
   const [sel, setSel] = useState(() => rowsNow.findIndex(selectable))
   /* the mouse only takes the selection when it actually moves over a link: a menu that opens (or a selection the keys moved)
      under a still cursor keeps the keyboard's choice */
   const pick = (i: number, e: React.PointerEvent) => {
     if (e.screenX === lastPt.x && e.screenY === lastPt.y) return
-    lastPt.x = e.screenX; lastPt.y = e.screenY
-    if (i !== sel) { setSel(i); if (layout(name, ctx)[i]?.it.usesounds !== false) menuSound('mouseover') }
+    lastPt.x = e.screenX
+    lastPt.y = e.screenY
+    if (i !== sel) {
+      setSel(i)
+      if (layout(name, ctx)[i]?.it.usesounds !== false) menuSound('mouseover')
+    }
   }
-  const press = (it: Item) => { if (it.usesounds !== false) menuSound('activate'); go(it) }
-  useStore(s => s.settingsRev)   // the sliders re-read their settings (0x45a290)
+  const press = (it: Item) => {
+    if (it.usesounds !== false) menuSound('activate')
+    go(it)
+  }
+  useStore(s => s.settingsRev) // the sliders re-read their settings (0x45a290)
   useEffect(() => {
     if (leaving) return
     const k = (e: KeyboardEvent) => {
       if (name === 'level') return
       const rows = layout(name, ctx)
-      if (e.repeat) return   // the WndProc drops auto-repeat (lParam bit 30)
+      if (e.repeat) return // the WndProc drops auto-repeat (lParam bit 30)
       // UISlider's key listener (0x45c080): Left/Right while it is the selection fire its left/right target on the next draw
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && rows[sel]?.it.cls === 'UISlider' && rows[sel].vis) {
         e.preventDefault()
-        const it = rows[sel].it, t = e.key === 'ArrowLeft' ? it.left : it.right
+        const it = rows[sel].it,
+          t = e.key === 'ArrowLeft' ? it.left : it.right
         if (t) go({ target: t })
         return
       }
@@ -235,9 +327,21 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
         if (sel < 0) return
         e.preventDefault()
         const d = e.key === 'ArrowDown' ? 1 : -1
-        for (let i = sel + d; i >= 0 && i < rows.length; i += d) if (selectable(rows[i])) { setSel(i); menuSound('mouseover'); return }
-      } else if ((e.key === 'Enter' || e.key === ' ') && sel >= 0 && rows[sel] && selectable(rows[sel]) && rows[sel].it.cls !== 'UISlider') {
-        e.preventDefault(); press(rows[sel].it)
+        for (let i = sel + d; i >= 0 && i < rows.length; i += d)
+          if (selectable(rows[i])) {
+            setSel(i)
+            menuSound('mouseover')
+            return
+          }
+      } else if (
+        (e.key === 'Enter' || e.key === ' ') &&
+        sel >= 0 &&
+        rows[sel] &&
+        selectable(rows[sel]) &&
+        rows[sel].it.cls !== 'UISlider'
+      ) {
+        e.preventDefault()
+        press(rows[sel].it)
       }
     }
     window.addEventListener('keydown', k)
@@ -249,23 +353,40 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
   const [dest, setDest] = useState<number>(ctx.prog?.pos ?? 1)
   // +0x4c: the dot Granny is at (updated as she passes each dot while walking); the walk starts from here
   const [cur, setCurState] = useState<number>(ctx.prog?.pos ?? 1)
-  const setCur = (n: number) => { setCurState(n); useStore.setState({ mapDot: n }) }
+  const setCur = (n: number) => {
+    setCurState(n)
+    useStore.setState({ mapDot: n })
+  }
   // the dot she stands on when the page opens (later moves set it through setCur)
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per page, with the position at that moment
-  useEffect(() => { if (isMap && !leaving) useStore.setState({ mapDot: ctx.prog?.pos ?? 1 }) }, [name, leaving])
+  useEffect(() => {
+    if (isMap && !leaving) useStore.setState({ mapDot: ctx.prog?.pos ?? 1 })
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per page, with the position at that moment
+  }, [name, leaving])
   const walkTo = (n: number) => {
     if (!world) return
-    if (n === dest && n < 1000 && unlockedNode(ctx.prog, n, world)) { setWalk([]); setPos(n); go({ target: 'current_levsel' }); return }
-    if (n === dest && n >= 1000 && unlockedNode(ctx.prog, n, world)) { setWalk([]); setPos(n); useStore.getState().enterShop(n); return }   // 0x4348xx: the shop opens
+    if (n === dest && n < 1000 && unlockedNode(ctx.prog, n, world)) {
+      setWalk([])
+      setPos(n)
+      go({ target: 'current_levsel' })
+      return
+    }
+    if (n === dest && n >= 1000 && unlockedNode(ctx.prog, n, world)) {
+      setWalk([])
+      setPos(n)
+      useStore.getState().enterShop(n)
+      return
+    } // 0x4348xx: the shop opens
     /* levsel<n> for another dot (0x4348xx): a level needs its record unlocked (+0xfc); a shop needs the level of its <unlocked_by>
        COMPLETED (+0x104), while the walk itself (0x4673c0) never tests a shop -- so the arrow keys can take Granny onto a shop
        whose level is only unlocked, and Enter there opens it (the "her own dot" branch has no test) */
     if (n >= 1000 && !ctx.prog?.levels[recKey(world.index, world.nodes.get(n)?.unlockedBy ?? 0)]?.completed) return
     const path = findPath(world, ctx.prog, cur, n)
     if (path && path.length) {
-      setWalk(path); setDest(n)
-      if (n > 999) useStore.getState().showMenuTip('shop', 8)   // 0x467a40, then /tips/tips/shop for a shop
-      else if (n === world.last) useStore.getState().showMenuTip('last_' + world.name, world.index + 0x1b)   // the world's last level
+      setWalk(path)
+      setDest(n)
+      if (n > 999)
+        useStore.getState().showMenuTip('shop', 8) // 0x467a40, then /tips/tips/shop for a shop
+      else if (n === world.last) useStore.getState().showMenuTip('last_' + world.name, world.index + 0x1b) // the world's last level
     }
   }
   /* the map's keys: arrows walk to the linked dot in that direction; Enter/Space send levsel for Granny's dot, which starts the
@@ -275,10 +396,17 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
     const k = (e: KeyboardEvent) => {
       if (e.repeat) return
       const dirs: Record<string, 'L' | 'R' | 'U' | 'D'> = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }
-      const here = cur   // 0x467db0 works from +0x4c, the dot she is at now
-      if (dirs[e.key]) {   // 0x467db0: an arrow only walks (0x467a40); it never sends levsel
+      const here = cur // 0x467db0 works from +0x4c, the dot she is at now
+      if (dirs[e.key]) {
+        // 0x467db0: an arrow only walks (0x467a40); it never sends levsel
         const n = neighbourFor(world, here, dirs[e.key])
-        if (n != null) { const path = findPath(world, ctx.prog, cur, n); if (path && path.length) { setWalk(path); setDest(n) } }
+        if (n != null) {
+          const path = findPath(world, ctx.prog, cur, n)
+          if (path && path.length) {
+            setWalk(path)
+            setDest(n)
+          }
+        }
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
         walkTo(here)
@@ -293,16 +421,25 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
     if (!world || leaving || pendingWalk == null) return
     useStore.setState({ walkTo: null })
     const path = findPath(world, ctx.prog, cur, pendingWalk)
-    if (path && path.length) { setWalk(path); setDest(pendingWalk) }
+    if (path && path.length) {
+      setWalk(path)
+      setDest(pendingWalk)
+    }
   }, [world, leaving, pendingWalk, ctx.prog, cur])
   /* the shop's timers run with the main loop (0x439200..): a redraw each display frame while the shop is up */
   const [, setTick] = useState(0)
   useEffect(() => {
     if (name !== 'shop' || leaving) return
-    let last = performance.now(), raf = 0
+    let last = performance.now(),
+      raf = 0
     const f = (now: number) => {
-      tickShop((now - last) / 33.333, rand, () => { const sh = useStore.getState().shop; if (sh && sh.bought !== -1) useStore.setState({ shop: { ...sh, bought: -1 } }) })
-      last = now; setTick(t => t + 1); raf = requestAnimationFrame(f)
+      tickShop((now - last) / 33.333, rand, () => {
+        const sh = useStore.getState().shop
+        if (sh && sh.bought !== -1) useStore.setState({ shop: { ...sh, bought: -1 } })
+      })
+      last = now
+      setTick(t => t + 1)
+      raf = requestAnimationFrame(f)
     }
     raf = requestAnimationFrame(f)
     return () => cancelAnimationFrame(raf)
@@ -313,10 +450,16 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
   useEffect(() => {
     if (!fading) return
     const stage = document.getElementById('stage')
-    let last = performance.now(), raf = 0
+    let last = performance.now(),
+      raf = 0
     const f = (now: number) => {
-      mapFadeClock.t = Math.fround(mapFadeClock.t - (now - last) / (1000 / TICKS_PER_SEC)); last = now
-      if (!(0 < mapFadeClock.t)) { stage?.style.removeProperty('--mark-fade'); clearFade(); return }
+      mapFadeClock.t = Math.fround(mapFadeClock.t - (now - last) / (1000 / TICKS_PER_SEC))
+      last = now
+      if (!(0 < mapFadeClock.t)) {
+        stage?.style.removeProperty('--mark-fade')
+        clearFade()
+        return
+      }
       stage?.style.setProperty('--mark-fade', String(Math.trunc((1 - mapFadeClock.t / 60) * 255) / 255))
       raf = requestAnimationFrame(f)
     }
@@ -328,7 +471,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
     if (leaving) return
     const st = useStore.getState()
     if (isMap && layout(name, ctx).some(r => r.vis && r.it.visible === 'medal1')) st.showMenuTip('first_medal', 0x21)
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- tested when the page opens, with what it shows then
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- tested when the page opens, with what it shows then
   }, [name, leaving])
   const draft = useStore(s => s.draft)
   const setDraft = useStore(s => s.setDraft)
@@ -340,14 +483,22 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
         if (!vis) return null
         if (it.cls === 'UIBitmapLink')
           return leaving ? null : (
-            <button key={i} className="bl" tabIndex={-1} style={{ left: bitmapLinkLeft(it) + 1, top: y + 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }} onClick={() => press(it)}
-              onPointerMove={e => pick(i, e)} {...(it.tip ? tipHandlers(it.tip) : {})}>
+            <button
+              key={i}
+              className="bl"
+              tabIndex={-1}
+              style={{ left: bitmapLinkLeft(it) + 1, top: y + 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }}
+              onClick={() => press(it)}
+              onPointerMove={e => pick(i, e)}
+              {...(it.tip ? tipHandlers(it.tip) : {})}
+            >
               {/* the hit box is inset by 1, the art is not: base and hover images both sit at the widget's own x,y, and the hover image replaces the base */}
               {it.bitmap && <img className="base" src={art(it.bitmap)} alt="" draggable={false} />}
               <img className="hov" src={art(it.hi)} alt="" draggable={false} />
             </button>
           )
-        if (it.cls === 'UILevelMark' || it.cls === 'UIGate') {   // hover: hand cursor, hilight art under the state art, tooltip
+        if (it.cls === 'UILevelMark' || it.cls === 'UIGate') {
+          // hover: hand cursor, hilight art under the state art, tooltip
           if (leaving) return null
           const st = it.cls === 'UILevelMark' && it.cur ? markState(it.mark ?? 0, ctx, it.unlockedBy) : 'locked'
           const gateOpen = it.cls === 'UIGate' && !!ctx.prog?.gates?.includes(recKey(ctx.prog?.world ?? 0, it.unlocks ?? -1))
@@ -355,69 +506,138 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
           return (
             <div key={i} className="mk" style={{ left: it.xoff, top: y, width: it.w, height: it.h }}>
               {it.hi && <img className="under" src={art(it.hi)} alt="" draggable={false} />}
-              {st === 'locked' && (it.cls === 'UIGate' ? <GateArt it={it} open={gateOpen} /> : <img src={art(it.bitmap)} alt="" draggable={false} />)}
+              {st === 'locked' &&
+                (it.cls === 'UIGate' ? (
+                  <GateArt it={it} open={gateOpen} />
+                ) : (
+                  <img src={art(it.bitmap)} alt="" draggable={false} />
+                ))}
               {(st === 'current' || st === 'fading') && <img src={art(it.cur)} alt="" draggable={false} />}
               {st === 'done' && <img src={art(done)} alt="" draggable={false} />}
               {st === 'fading' && <img className="mdone" src={art(done)} alt="" draggable={false} />}
-              <div className="hit" data-hand style={{ left: 1, top: 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }}
-                onClick={it.cls === 'UILevelMark' ? () => walkTo(it.mark ?? 0) : () => { if (!gateOpen) useStore.getState().openGate(recKey(ctx.prog?.world ?? 0, it.unlocks ?? 0)) }}
-                {...tipHandlers(it.cls === 'UIGate' ? gateTip(it.tip ?? '') : markTip(it.mark ?? 0, ctx))} />
+              <div
+                className="hit"
+                data-hand
+                style={{ left: 1, top: 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }}
+                onClick={
+                  it.cls === 'UILevelMark'
+                    ? () => walkTo(it.mark ?? 0)
+                    : () => {
+                        if (!gateOpen) useStore.getState().openGate(recKey(ctx.prog?.world ?? 0, it.unlocks ?? 0))
+                      }
+                }
+                {...tipHandlers(it.cls === 'UIGate' ? gateTip(it.tip ?? '') : markTip(it.mark ?? 0, ctx))}
+              />
             </div>
           )
         }
         if (it.cls === 'UIGranny') {
           if (leaving) return null
           if (!world) return null
-          return <MapGranny key={i} world={world} at={ctx.prog?.pos ?? 1} path={walk} stick={(ctx.prog?.owned[6] ?? 0) !== 0}
-            onArrive={dot => { setWalk([]); setPos(dot); setCur(dot) }} onPass={setCur} />
+          return (
+            <MapGranny
+              key={i}
+              world={world}
+              at={ctx.prog?.pos ?? 1}
+              path={walk}
+              stick={(ctx.prog?.owned[6] ?? 0) !== 0}
+              onArrive={dot => {
+                setWalk([])
+                setPos(dot)
+                setCur(dot)
+              }}
+              onPass={setCur}
+            />
+          )
         }
         if (it.cls === 'UIBitmap' && art(it.bitmap)) {
           // UIBitmap draw 0x465c90: absolute at xoff, else centred on the dialog's middle; drawn at its own size
           const left = bitmapLinkLeft(it)
           return leaving ? null : (
             <React.Fragment key={i}>
-              <img className={'bm' + fadeClass(it)} src={art(it.bitmap)} alt="" style={{ left, top: y, ...fade(it), ...(it.alpha ? { opacity: alphaOf(it.alpha, ctx) } : {}) }} />
-              {it.tip && <div className="hit" style={{ left: left + 1, top: y + 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }} {...tipHandlers(it.tip)} />}
+              <img
+                className={'bm' + fadeClass(it)}
+                src={art(it.bitmap)}
+                alt=""
+                style={{ left, top: y, ...fade(it), ...(it.alpha ? { opacity: alphaOf(it.alpha, ctx) } : {}) }}
+              />
+              {it.tip && (
+                <div
+                  className="hit"
+                  style={{ left: left + 1, top: y + 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }}
+                  {...tipHandlers(it.tip)}
+                />
+              )}
             </React.Fragment>
           )
         }
         if (it.cls === 'UIText' && it.font && text && it.wrap) {
           // a wrap width: the block is placed by the wrap width (0x480280), its lines left-aligned from there (0x4803b0)
           if (leaving && !it.dir) return null
-          const left = lineLeft(it, it.wrap), h = fonts[it.font].h
-          return <React.Fragment key={i}>{wrapLines(it.font, text, it.wrap).map((l, k) => <TextAt key={k} font={it.font!} text={l} left={left} top={y + k * h} />)}</React.Fragment>
+          const left = lineLeft(it, it.wrap),
+            h = fonts[it.font].h
+          return (
+            <React.Fragment key={i}>
+              {wrapLines(it.font, text, it.wrap).map((l, k) => (
+                <TextAt key={k} font={it.font!} text={l} left={left} top={y + k * h} />
+              ))}
+            </React.Fragment>
+          )
         }
         if ((it.cls === 'UIText' || it.cls === 'UILink') && it.font && text) {
           /* UIText draw (0x45ad90): a leaving widget without a slide direction is not drawn */
           if (leaving && !it.dir) return null
-          return <Line key={i} row={{ it: it as TextRow['it'], y, vis, text, W }} leaving={leaving} onClick={() => press(it)} onMove={e => pick(i, e)} />
+          return (
+            <Line
+              key={i}
+              row={{ it: it as TextRow['it'], y, vis, text, W }}
+              leaving={leaving}
+              onClick={() => press(it)}
+              onMove={e => pick(i, e)}
+            />
+          )
         }
         if (leaving) return null
         if (it.cls === 'UIInputText')
-          return <InputText key={i} it={it} y={y} value={draft} onChange={setDraft} onEnter={() => { if (n) go({ target: 'confirm_user' + n[1] }) }} />
-        if (it.cls === 'UISlider')
-          return <Slider key={i} it={it} y={y} onHover={e => pick(i, e)} />
+          return (
+            <InputText
+              key={i}
+              it={it}
+              y={y}
+              value={draft}
+              onChange={setDraft}
+              onEnter={() => {
+                if (n) go({ target: 'confirm_user' + n[1] })
+              }}
+            />
+          )
+        if (it.cls === 'UISlider') return <Slider key={i} it={it} y={y} onHover={e => pick(i, e)} />
         return null
       })}
-      {!leaving && (() => {
-        // the flower on both sides of the selection: left at (left - flower w - 10), right at (right + 10), centred on its height
-        const r = rows[sel], fl = flower()
-        if (!r || !fl || !selectable(r)) return null
-        const isText = r.it.cls === 'UILink' && r.it.font
-        // a slider is a centred widget (slot 0x24) whose width (slot 0x1c, 0x45c060) is its underlay + 50: the paws sit 10 px
-        // outside that width around x 320 + xoff (0x465520), beyond its arrow buttons
-        const sl = r.it.cls === 'UISlider' ? artSize(r.it.under!) : null
-        const left = isText ? lineLeft(r.it, r.W) : sl ? 320 + r.it.xoff - ((sl.w + 50) >> 1) : bitmapLinkLeft(r.it), w = isText ? r.W : sl ? sl.w + 50 : (r.it.w ?? 0)
-        const h = isText ? fonts[r.it.font!].h : sl ? sl.h : (r.it.h ?? 0), top = r.y + (h >> 1) - (fl.h >> 1)
-        // 0x465520: a widget with +0x20 (is_button 2, the shop's items) gets one flower centred on it
-        if (r.it.oneFlower) return <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left + (w >> 1) - (fl.w >> 1), top }} />
-        return (
-          <>
-            <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left - fl.w - 10, top }} />
-            <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left + w + 10, top }} />
-          </>
-        )
-      })()}
+      {!leaving &&
+        (() => {
+          // the flower on both sides of the selection: left at (left - flower w - 10), right at (right + 10), centred on its height
+          const r = rows[sel],
+            fl = flower()
+          if (!r || !fl || !selectable(r)) return null
+          const isText = r.it.cls === 'UILink' && r.it.font
+          // a slider is a centred widget (slot 0x24) whose width (slot 0x1c, 0x45c060) is its underlay + 50: the paws sit 10 px
+          // outside that width around x 320 + xoff (0x465520), beyond its arrow buttons
+          const sl = r.it.cls === 'UISlider' ? artSize(r.it.under!) : null
+          const left = isText ? lineLeft(r.it, r.W) : sl ? 320 + r.it.xoff - ((sl.w + 50) >> 1) : bitmapLinkLeft(r.it),
+            w = isText ? r.W : sl ? sl.w + 50 : (r.it.w ?? 0)
+          const h = isText ? fonts[r.it.font!].h : sl ? sl.h : (r.it.h ?? 0),
+            top = r.y + (h >> 1) - (fl.h >> 1)
+          // 0x465520: a widget with +0x20 (is_button 2, the shop's items) gets one flower centred on it
+          if (r.it.oneFlower)
+            return <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left + (w >> 1) - (fl.w >> 1), top }} />
+          return (
+            <>
+              <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left - fl.w - 10, top }} />
+              <img className="bm flower" src={ASSETS[fl.key]} alt="" style={{ left: left + w + 10, top }} />
+            </>
+          )
+        })()}
       {!leaving && <Tip tip={tip} />}
     </>
   )
@@ -428,7 +648,8 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
    read back). A change of value plays <checksound> at the new value, except on the frame the page opens. Hovering selects it;
    the keyboard can select it; Enter does nothing, Left/Right fire its left/right targets (its own key listener 0x45c080). */
 function Slider({ it, y, onHover }: { it: Item; y: number; onHover: (e: React.PointerEvent) => void }) {
-  const u = artSize(it.under!), left = ((640 - u.w) >> 1) + it.xoff
+  const u = artSize(it.under!),
+    left = ((640 - u.w) >> 1) + it.xoff
   const v = getSetting(it.setting ?? '')
   const last = useRef<number | null>(null)
   useEffect(() => {
@@ -436,18 +657,29 @@ function Slider({ it, y, onHover }: { it: Item; y: number; onHover: (e: React.Po
     last.current = v
   }, [v, it.checksound])
   // a range input in underlay pixels over the art: its value is the pixel under the pointer, set as px / w
-  const set = (px: number) => { if (px >= 1 && px < u.w) setSetting(it.setting ?? '', Math.fround(px / u.w)) }
+  const set = (px: number) => {
+    if (px >= 1 && px < u.w) setSetting(it.setting ?? '', Math.fround(px / u.w))
+  }
   return (
     <div className="sld" style={{ left, top: y, width: u.w, height: u.h }}>
       <img className="bm" src={ASSETS[it.under!]} alt="" draggable={false} style={{ left: 0, top: 0 }} />
       <div style={{ position: 'absolute', left: 0, top: 0, width: Math.round(u.w * v), height: u.h, overflow: 'hidden' }}>
         <img className="bm" src={ASSETS[it.over!]} alt="" draggable={false} style={{ left: 0, top: 0 }} />
       </div>
-      <input type="range" className="slin" data-hand min={0} max={u.w - 1} step={1} tabIndex={-1} aria-label={it.setting}
+      <input
+        type="range"
+        className="slin"
+        data-hand
+        min={0}
+        max={u.w - 1}
+        step={1}
+        tabIndex={-1}
+        aria-label={it.setting}
         value={Math.min(u.w - 1, Math.round(u.w * v))}
         onChange={e => set(+e.currentTarget.value)}
-        onKeyDown={e => e.preventDefault()}   // the menu's own keys (Left/Right fire the slider's buttons)
-        onPointerMove={onHover} />
+        onKeyDown={e => e.preventDefault()} // the menu's own keys (Left/Right fire the slider's buttons)
+        onPointerMove={onHover}
+      />
     </div>
   )
 }
@@ -472,8 +704,13 @@ function useCursor() {
   const handlers = {
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       if (e.pointerType === 'touch') return
-      const r = e.currentTarget.getBoundingClientRect(), k = r.width / 640
-      setC({ x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k, hand: !!(e.target as Element).closest('button,[data-hand],input[type=range]') })
+      const r = e.currentTarget.getBoundingClientRect(),
+        k = r.width / 640
+      setC({
+        x: (e.clientX - r.left) / k,
+        y: (e.clientY - r.top) / k,
+        hand: !!(e.target as Element).closest('button,[data-hand],input[type=range]'),
+      })
     },
     onPointerLeave: () => setC(null),
   }
@@ -503,21 +740,50 @@ export default function App() {
   useEffect(() => {
     setPageT(0)
     if (page !== 'overworld_map' || justUnlocked < 0) return
-    const start = performance.now(); let raf = 0
-    const f = (now: number) => { const t = (now - start) / 33.333; setPageT(t); if (t < 200) raf = requestAnimationFrame(f) }
+    const start = performance.now()
+    let raf = 0
+    const f = (now: number) => {
+      const t = (now - start) / 33.333
+      setPageT(t)
+      if (t < 200) raf = requestAnimationFrame(f)
+    }
     raf = requestAnimationFrame(f)
-    return () => { cancelAnimationFrame(raf); clearJustUnlocked() }
+    return () => {
+      cancelAnimationFrame(raf)
+      clearJustUnlocked()
+    }
   }, [page])
   const mapFade = useStore(s => s.mapFade)
-  const ctx = { profiles, started, active, fullscreen, unlocked: prog?.unlocked ?? unlocked, prog, extra, mapDot, scores, hsPage, shop, justUnlocked, mapFade, pageT }
+  const ctx = {
+    profiles,
+    started,
+    active,
+    fullscreen,
+    unlocked: prog?.unlocked ?? unlocked,
+    prog,
+    extra,
+    mapDot,
+    scores,
+    hsPage,
+    shop,
+    justUnlocked,
+    mapFade,
+    pageT,
+  }
   const [cursor, cursorHandlers] = useCursor()
   /* Escape follows the page's key="27" link (ui.txt); arrows/Enter are the page's own (Page) */
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || page === 'level') return
-      if (e.repeat) { e.preventDefault(); return }   // the WndProc drops auto-repeat
+      if (e.repeat) {
+        e.preventDefault()
+        return
+      } // the WndProc drops auto-repeat
       const t = escapeTarget(page)
-      if (t) { e.preventDefault(); go({ target: t }) }
+      if (t) {
+        e.preventDefault()
+        go({ target: t })
+      }
     }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
@@ -525,33 +791,72 @@ export default function App() {
   /* the paw cursor only while the page has focus: without focus the keyboard does not reach it either */
   const [focused, setFocused] = useState(() => document.hasFocus())
   useEffect(() => {
-    const on = () => setFocused(true), off = () => setFocused(false)
-    window.addEventListener('focus', on); window.addEventListener('blur', off)
-    return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off) }
+    const on = () => setFocused(true),
+      off = () => setFocused(false)
+    window.addEventListener('focus', on)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('focus', on)
+      window.removeEventListener('blur', off)
+    }
   }, [])
   /* the mouse button (0x481ea0(1)): a link under the mouse draws with its pushedfont while it is down (0x465aa0) */
   const [down, setDown] = useState(false)
   useEffect(() => {
-    const d = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(true) }, u = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(false) }, off = () => setDown(false)
-    window.addEventListener('pointerdown', d); window.addEventListener('pointerup', u); window.addEventListener('blur', off)
-    return () => { window.removeEventListener('pointerdown', d); window.removeEventListener('pointerup', u); window.removeEventListener('blur', off) }
+    const d = (e: globalThis.PointerEvent) => {
+        if (e.button === 0) setDown(true)
+      },
+      u = (e: globalThis.PointerEvent) => {
+        if (e.button === 0) setDown(false)
+      },
+      off = () => setDown(false)
+    window.addEventListener('pointerdown', d)
+    window.addEventListener('pointerup', u)
+    window.addEventListener('blur', off)
+    return () => {
+      window.removeEventListener('pointerdown', d)
+      window.removeEventListener('pointerup', u)
+      window.removeEventListener('blur', off)
+    }
   }, [])
   // each page's UIMusic (the level sets its own track)
-  useEffect(() => { if (page !== 'level') { musicForPage(page); return voiceForPage(page) } }, [page])
+  useEffect(() => {
+    if (page !== 'level') {
+      musicForPage(page)
+      return voiceForPage(page)
+    }
+  }, [page])
   // levelsummary: "hint: press space bar to skip this screen"
   useEffect(() => {
     if (page !== 'levelsummary') return
-    const k = (e: KeyboardEvent) => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); go({ target: 'nextlevel' }) } }
+    const k = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !e.repeat) {
+        e.preventDefault()
+        go({ target: 'nextlevel' })
+      }
+    }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [page, go])
   return (
     <div id="wrap" ref={wrap}>
-      <div id="stage" className={[focused ? 'own-cursor' : '', down ? 'down' : ''].join(' ').trim() || undefined} style={{ transform: `scale(${scale})` }} {...cursorHandlers}>
-        {leaving.map(l => <Page key={l.id} name={l.name} ctx={l.ctx} leaving />)}
+      <div
+        id="stage"
+        className={[focused ? 'own-cursor' : '', down ? 'down' : ''].join(' ').trim() || undefined}
+        style={{ transform: `scale(${scale})` }}
+        {...cursorHandlers}
+      >
+        {leaving.map(l => (
+          <Page key={l.id} name={l.name} ctx={l.ctx} leaving />
+        ))}
         <Page key={pageId} name={page} ctx={ctx} />
         <MenuTip />
-        {cursor && focused && (() => { const k = cursorArt()[cursor.hand ? 'hand' : 'arrow']; return <img className="cursor" src={ASSETS[k.key]} alt="" style={{ left: cursor.x - k.px, top: cursor.y - k.py }} /> })()}
+        {cursor &&
+          focused &&
+          (() => {
+            const k = cursorArt()[cursor.hand ? 'hand' : 'arrow']
+            return <img className="cursor" src={ASSETS[k.key]} alt="" style={{ left: cursor.x - k.px, top: cursor.y - k.py }} />
+          })()}
       </div>
     </div>
   )

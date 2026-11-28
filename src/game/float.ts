@@ -8,11 +8,13 @@ export const ftol = (x: number) => (x < 0 ? Math.ceil(x) : Math.floor(x)) | 0
 export const floor = Math.floor
 export const ceil = Math.ceil
 /** (int)x >> 5 as the compiler emits it for signed division by 32 (rounds toward zero). */
-export const cellOf = (i: number) => ((i + ((i >> 31) & 31)) >> 5)
+export const cellOf = (i: number) => (i + ((i >> 31) & 31)) >> 5
 
 /** MSVC CRT rand(): holdrand = holdrand*214013 + 2531011; return (holdrand >> 16) & 0x7fff. */
 let holdrand = 1
-export function srand(seed: number) { holdrand = seed >>> 0 }
+export function srand(seed: number) {
+  holdrand = seed >>> 0
+}
 export function rand(): number {
   holdrand = (Math.imul(holdrand, 214013) + 2531011) >>> 0
   return (holdrand >>> 16) & 0x7fff

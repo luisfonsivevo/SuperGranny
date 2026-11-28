@@ -4,7 +4,8 @@
 let files = new Map<string, Uint8Array>()
 
 export function openArchive(buf: ArrayBuffer) {
-  const dv = new DataView(buf), raw = new Uint8Array(buf)
+  const dv = new DataView(buf),
+    raw = new Uint8Array(buf)
   const count = dv.getUint32(4, true)
   const m = new Map<string, Uint8Array>()
   let p = 8
@@ -13,7 +14,8 @@ export function openArchive(buf: ArrayBuffer) {
     while (raw[e] !== 0) e++
     let name = ''
     for (let k = p; k < e; k++) name += String.fromCharCode(raw[k])
-    const off = dv.getUint32(e + 1, true), size = dv.getUint32(e + 5, true)
+    const off = dv.getUint32(e + 1, true),
+      size = dv.getUint32(e + 5, true)
     m.set(name.toLowerCase(), raw.subarray(off, off + size))
     p = e + 9
   }
@@ -45,12 +47,14 @@ export async function loadData(progress: (fraction: number) => Promise<void>) {
   const res = await fetch(import.meta.env.BASE_URL + 'GrannyData00.data')
   if (!res.ok || !res.body) throw new Error(`GrannyData00.data: ${res.status} ${res.statusText}`)
   const total = parseInt(res.headers.get('content-length') ?? '0', 10)
-  const reader = res.body.getReader(), parts: Uint8Array[] = []
+  const reader = res.body.getReader(),
+    parts: Uint8Array[] = []
   let got = 0
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
-    parts.push(value); got += value.length
+    parts.push(value)
+    got += value.length
     if (total) await progress(got / total)
   }
   const out = new Uint8Array(got)
@@ -68,22 +72,34 @@ export type Recipe = { b: string; a?: string; crop?: [number, number, number, nu
 const decoded = new Map<string, Promise<ImageBitmap>>()
 function bitmap(path: string) {
   let p = decoded.get(path)
-  if (!p) { p = createImageBitmap(new Blob([bytes(path) as BlobPart])); decoded.set(path, p) }
+  if (!p) {
+    p = createImageBitmap(new Blob([bytes(path) as BlobPart]))
+    decoded.set(path, p)
+  }
   return p
 }
-function canvasOf(w: number, h: number) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
+function canvasOf(w: number, h: number) {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return c
+}
 
 const built = new Map<string, Promise<Img>>()
 export function image(r: Recipe): Promise<Img> {
   const key = JSON.stringify(r)
   let p = built.get(key)
-  if (!p) { p = build(r); built.set(key, p) }
+  if (!p) {
+    p = build(r)
+    built.set(key, p)
+  }
   return p
 }
 async function build(r: Recipe): Promise<Img> {
   const col = await bitmap(r.b)
   const [sx, sy, w, h] = r.crop ?? [0, 0, col.width, col.height]
-  const c = canvasOf(w, h), g = c.getContext('2d', { willReadFrequently: true })!
+  const c = canvasOf(w, h),
+    g = c.getContext('2d', { willReadFrequently: true })!
   g.drawImage(col, sx, sy, w, h, 0, 0, w, h)
   if (r.a || r.lum) {
     const px = g.getImageData(0, 0, w, h)
@@ -94,10 +110,13 @@ async function build(r: Recipe): Promise<Img> {
       ac.drawImage(am, sx, sy, w, h, 0, 0, w, h)
       lum = ac.getImageData(0, 0, w, h)
     }
-    const d = px.data, l = lum.data
+    const d = px.data,
+      l = lum.data
     for (let i = 0; i < d.length; i += 4) {
-      const a = (l[i] * 299 + l[i + 1] * 587 + l[i + 2] * 114) / 1000   // PIL's convert('L')
-      if (r.lum) { d[i] = d[i + 1] = d[i + 2] = 255 }
+      const a = (l[i] * 299 + l[i + 1] * 587 + l[i + 2] * 114) / 1000 // PIL's convert('L')
+      if (r.lum) {
+        d[i] = d[i + 1] = d[i + 2] = 255
+      }
       d[i + 3] = Math.round(a)
     }
     g.putImageData(px, 0, 0)

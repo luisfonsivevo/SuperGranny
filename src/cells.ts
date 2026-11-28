@@ -1,6 +1,9 @@
 /** The font cell of a char (0x47fb50, 0x47ff00, 0x4803b0): the game's chars are signed bytes, ch - 32, below 0 cell 0, past 0x5f
     cell 0x5f; so the control chars and every byte from 0x80 up (here: past U+007F) are cell 0. */
-export const cellOf = (ch: string) => { const c = ch.charCodeAt(0); return c < 32 || c > 127 ? 0 : c - 32 }
+export const cellOf = (ch: string) => {
+  const c = ch.charCodeAt(0)
+  return c < 32 || c > 127 ? 0 : c - 32
+}
 
 /** the width of a string in a font with these advances: the sum of its cells' (0x47ff00) */
 export function advance(w: number[], s: string): number {

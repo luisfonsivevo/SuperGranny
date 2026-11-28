@@ -7,7 +7,7 @@
     "typecheck": "tsc -p .",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
-    "build": "tsc -p . && oxlint --deny-warnings && vite build",
+    "build": "tsc -p . && oxlint --deny-warnings && prettier --check . && vite build",
     "preview": "vite preview"
   },
   "keywords": [],

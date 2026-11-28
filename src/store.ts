@@ -12,14 +12,15 @@ import { settingsTarget } from './settings.ts'
 import { changeSkin, prepareLevel } from './game/levels.ts'
 let levelLoading = false
 /** world_map.txt <world><unlocks><n>: completing level n opens these levels (0x422a80) */
-const unlocksOf = (p: Progress | null, n: number) => (n < 1000 ? curWorld(p).nodes.get(n)?.next ?? [] : [])
+const unlocksOf = (p: Progress | null, n: number) => (n < 1000 ? (curWorld(p).nodes.get(n)?.next ?? []) : [])
 /** the current world's name and its record key for level n */
 const wname = (p: Progress | null) => WORLDS[p?.world ?? 0]
 const key = (p: Progress | null, n: number) => recKey(p?.world ?? 0, n)
 /** a world opens (0x434xxx ride ticket / VIP, 0x4329xx): DAT_004ef7c0[w] = 1 and its first level's record (+0xfc) unlocked;
     it is the one just unlocked (app+0xd0d8) for the overworld's animation */
 function unlockWorld(p: Progress, w: number) {
-  p.unlocked = p.unlocked.slice(); p.unlocked[w] = true
+  p.unlocked = p.unlocked.slice()
+  p.unlocked[w] = true
   const k = recKey(w, 1)
   p.levels[k] = { ...levelRec(p, k), unlocked: true }
   justUnlocked = w
@@ -33,7 +34,9 @@ import { rankingOf } from './layout.ts'
 export const mapFadeClock = { t: 0 }
 /** app+0xd0d8: the world unlocked last (-1 none) */
 export let justUnlocked = -1
-export const clearJustUnlocked = () => { justUnlocked = -1 }
+export const clearJustUnlocked = () => {
+  justUnlocked = -1
+}
 
 /* Constants taken from prog.exe (see notes in the reply):
    slide speed 50 px/tick, start offset = -dir * text width (UIText enter/update),
@@ -44,25 +47,73 @@ export const LINGER_TICKS = 30
 export const LINGER_MS = (LINGER_TICKS / TICKS_PER_SEC) * 1000
 
 const storage = createJSONStorage(() => ({
-  getItem: k => { try { return localStorage.getItem(k) } catch { return null } },
-  setItem: (k, v) => { try { localStorage.setItem(k, v) } catch {} },
-  removeItem: k => { try { localStorage.removeItem(k) } catch {} },
+  getItem: k => {
+    try {
+      return localStorage.getItem(k)
+    } catch {
+      return null
+    }
+  },
+  setItem: (k, v) => {
+    try {
+      localStorage.setItem(k, v)
+    } catch {}
+  },
+  removeItem: k => {
+    try {
+      localStorage.removeItem(k)
+    } catch {}
+  },
 }))
 
-const snap = (s: State): Ctx => ({ profiles: s.profiles, started: s.started, unlocked: s.prog?.unlocked ?? s.unlocked, active: s.active, fullscreen: s.fullscreen, prog: s.prog, extra: s.extra, scores: s.scores, hsPage: s.hsPage, shop: s.shop, mapDot: s.mapDot })
+const snap = (s: State): Ctx => ({
+  profiles: s.profiles,
+  started: s.started,
+  unlocked: s.prog?.unlocked ?? s.unlocked,
+  active: s.active,
+  fullscreen: s.fullscreen,
+  prog: s.prog,
+  extra: s.extra,
+  scores: s.scores,
+  hsPage: s.hsPage,
+  shop: s.shop,
+  mapDot: s.mapDot,
+})
 
 const rec = (unlocked = false): LevelRec => ({ unlocked, completed: false, best: 0, bestFlowers: 0, totalFlowers: 0, coins: 0 })
 /** A new game (DAT_004ef6c4 = 0, DAT_004ef6c0 = 5, records cleared): only level 1 is open. */
-export const newProgress = (): Progress => ({ lives: 5, coins: 0, pos: 1, levels: { 1: rec(true) }, owned: new Array(10).fill(0), shops: newShops(), world: 0, posW: [1, 1, 1, 1, 1], unlocked: [true, false, false, false, false] })
+export const newProgress = (): Progress => ({
+  lives: 5,
+  coins: 0,
+  pos: 1,
+  levels: { 1: rec(true) },
+  owned: new Array(10).fill(0),
+  shops: newShops(),
+  world: 0,
+  posW: [1, 1, 1, 1, 1],
+  unlocked: [true, false, false, false, false],
+})
 /** a profile saved by an earlier build of the port: the fields it lacks, as a new game has them */
 export const fixProgress = (p: Progress | null): Progress | null =>
-  p && { ...p, owned: p.owned ?? new Array(10).fill(0), shops: p.shops ?? newShops(), gates: (p.gates ?? []).filter(g => typeof g === 'number'),
-    world: p.world ?? 0, posW: p.posW ?? [p.pos ?? 1, 1, 1, 1, 1], unlocked: p.unlocked ?? [true, false, false, false, false] }
+  p && {
+    ...p,
+    owned: p.owned ?? new Array(10).fill(0),
+    shops: p.shops ?? newShops(),
+    gates: (p.gates ?? []).filter(g => typeof g === 'number'),
+    world: p.world ?? 0,
+    posW: p.posW ?? [p.pos ?? 1, 1, 1, 1, 1],
+    unlocked: p.unlocked ?? [true, false, false, false, false],
+  }
 export const levelRec = (p: Progress | null, n: number): LevelRec => p?.levels[n] ?? rec(n === 1 && !p)
 /** 0x4241e0: the profile totals are recomputed as sums of every level's best score and best flower count. */
 export function totals(p: Progress | null) {
-  let score = 0, flowers = 0
-  if (p) for (const r of Object.values(p.levels)) { score += r.best; flowers += r.bestFlowers }
+  let score = 0,
+    flowers = 0
+  if (p)
+    for (const r of Object.values(p.levels)) {
+      score += r.best
+      flowers += r.bestFlowers
+    }
   return { score, flowers }
 }
 const target = (t: string | null | undefined) => (t || '').replace(/^\//, '')
@@ -96,7 +147,7 @@ type State = Ctx & {
   takeCoin: (level: number, num: number) => void
   /* the shop and the items (0x434xxx) */
   flags: { stick: boolean; jet: boolean }
-  powerups: boolean[]   // by item number: 1 gate key held (DAT_004ef6fc), 3 bone (708), 4 shield (6f4), 5 monkey off (70c)   // DAT_004ef700 / 704: bought this session (cleared by readRecentLevel)
+  powerups: boolean[] // by item number: 1 gate key held (DAT_004ef6fc), 3 bone (708), 4 shield (6f4), 5 monkey off (70c)   // DAT_004ef700 / 704: bought this session (cleared by readRecentLevel)
   enterShop: (n: number) => void
   selItem: (n: number) => void
   buyItem: () => void
@@ -116,9 +167,9 @@ export const useStore = create<State>()(
       /* persisted: the profiles and the last used one (the game's profileN.dat / lastprofile.dat) */
       profiles: ['', '', '', '', ''],
       last: -1,
-      unlocked: [true, false, false, false, false],   // the world array at 0x4ef7c0; a new game opens only the first world
-      started: [false, false, false, false, false],   // prog.exe's global at 0x4ef7d4: 'a game is in progress' (can_continue)
-      progress: [null, null, null, null, null],      // each profile's lives, coins, map position and level records
+      unlocked: [true, false, false, false, false], // the world array at 0x4ef7c0; a new game opens only the first world
+      started: [false, false, false, false, false], // prog.exe's global at 0x4ef7d4: 'a game is in progress' (can_continue)
+      progress: [null, null, null, null, null], // each profile's lives, coins, map position and level records
       prog: null,
       extra: {},
       walkTo: null,
@@ -136,7 +187,7 @@ export const useStore = create<State>()(
       page: 'mainmenu',
       pageId: 1,
       nextId: 2,
-      leaving: [],        // [{id, name, ctx}] pages that are flying out
+      leaving: [], // [{id, name, ctx}] pages that are flying out
       draft: '',
       mapFade: false,
 
@@ -146,7 +197,10 @@ export const useStore = create<State>()(
         const id = s.nextId
         set({
           leaving: [...s.leaving, { id: s.pageId, name: s.page, ctx: snap(s) }],
-          page: name, pageId: id, nextId: id + 1, draft: '',
+          page: name,
+          pageId: id,
+          nextId: id + 1,
+          draft: '',
         })
         const gone = s.pageId
         setTimeout(() => set(x => ({ leaving: x.leaving.filter(l => l.id !== gone) })), LINGER_MS)
@@ -155,27 +209,47 @@ export const useStore = create<State>()(
       /* button handling: destinations from the click dispatcher (0x433520) and ui.txt */
       go: it => {
         const s = get()
-        let t = target(it.target), m: RegExpExecArray | null
+        let t = target(it.target),
+          m: RegExpExecArray | null
         const begin = () => {
-          const a = s.started.slice(); a[s.active] = true
-          const progress = s.progress.slice(), p = newProgress(); progress[s.active] = p
+          const a = s.started.slice()
+          a[s.active] = true
+          const progress = s.progress.slice(),
+            p = newProgress()
+          progress[s.active] = p
           set({ started: a, progress, prog: p })
         }
         // 0x4350a3: no game yet -> skip the erase prompt, start the intro
-        if (t === 'confirm_new_game' && !s.started[s.active]) { begin(); t = 'intro' }
-        else if (t === 'intro') {   // "Yes!" on the erase prompt: the game being erased goes into the high scores first (0x429e10)
+        if (t === 'confirm_new_game' && !s.started[s.active]) {
+          begin()
+          t = 'intro'
+        } else if (t === 'intro') {
+          // "Yes!" on the erase prompt: the game being erased goes into the high scores first (0x429e10)
           const sc = totals(s.prog).score
           if (0 < sc) get().addScore(sc)
           begin()
-        }
-        else if (t === 'next10') { set({ hsPage: s.hsPage + 1 }); return }   // app+0xf0f0, no bounds (the links' visibility has them)
-        else if (t === 'prev10') { set({ hsPage: s.hsPage - 1 }); return }
-        else if (/^highscore_frm\d$/.test(t)) return   // the online tables (sdk_avail) do not exist here; frm 0 stays selected
-        else if ((m = /^selitem(\d)$/.exec(t))) { get().selItem(+m[1]); return }
-        else if (t === 'buyitem') { get().buyItem(); return }
-        else if (t === 'exit_shop') { get().exitShop(); return }
-        else if ((m = /^selhuditem(\d)$/.exec(t))) { get().selHudItem(+m[1]); return }
-        else if (t === 'gameover') t = 'mainmenu'
+        } else if (t === 'next10') {
+          set({ hsPage: s.hsPage + 1 })
+          return
+        } // app+0xf0f0, no bounds (the links' visibility has them)
+        else if (t === 'prev10') {
+          set({ hsPage: s.hsPage - 1 })
+          return
+        } else if (/^highscore_frm\d$/.test(t))
+          return // the online tables (sdk_avail) do not exist here; frm 0 stays selected
+        else if ((m = /^selitem(\d)$/.exec(t))) {
+          get().selItem(+m[1])
+          return
+        } else if (t === 'buyitem') {
+          get().buyItem()
+          return
+        } else if (t === 'exit_shop') {
+          get().exitShop()
+          return
+        } else if ((m = /^selhuditem(\d)$/.exec(t))) {
+          get().selHudItem(+m[1])
+          return
+        } else if (t === 'gameover') t = 'mainmenu'
         else if (t === 'gameover_post') {
           /* 0x432fcb: the totals go into the high scores; then lives = 5 and every level's best score (+0x108) is zeroed, all
              else kept (unlocks, completions, coins, items, tips); the game counts as started; the high scores open */
@@ -184,77 +258,117 @@ export const useStore = create<State>()(
           const p: Progress = structuredClone(fixProgress(s.prog) ?? newProgress())
           p.lives = 5
           for (const r of Object.values(p.levels)) r.best = 0
-          const started = s.started.slice(); started[s.active] = true
-          const progress = s.progress.slice(); progress[s.active] = p
+          const started = s.started.slice()
+          started[s.active] = true
+          const progress = s.progress.slice()
+          progress[s.active] = p
           set({ started, progress, prog: p })
           t = 'highscores'
-        }
-        else if (t === 'show_highscores') t = 'highscores'   // 0x42b180 loads the local table; the page index is kept
+        } else if (t === 'show_highscores')
+          t = 'highscores' // 0x42b180 loads the local table; the page index is kept
         else if ((m = /^select_profile(\d)$/.exec(t))) {
           const i = +m[1]
-          if (s.profiles[i]) { set({ active: i, last: i, prog: fixProgress(s.progress[i]), flags: { stick: false, jet: false } }); t = 'mainmenu' } else t = 'create_user' + i
+          if (s.profiles[i]) {
+            set({ active: i, last: i, prog: fixProgress(s.progress[i]), flags: { stick: false, jet: false } })
+            t = 'mainmenu'
+          } else t = 'create_user' + i
         } else if ((m = /^confirm_user(\d)$/.exec(t))) {
           const name = s.draft.trim().toUpperCase()
           if (!name) return
-          const profiles = s.profiles.slice(); profiles[+m[1]] = name
-          const progress = s.progress.slice(); progress[+m[1]] = null
-          set({ profiles, progress, prog: null, active: +m[1], last: +m[1] }); t = 'mainmenu'
+          const profiles = s.profiles.slice()
+          profiles[+m[1]] = name
+          const progress = s.progress.slice()
+          progress[+m[1]] = null
+          set({ profiles, progress, prog: null, active: +m[1], last: +m[1] })
+          t = 'mainmenu'
         } else if ((m = /^delete_user(\d)$/.exec(t))) {
-          const i = +m[1], profiles = s.profiles.slice(); profiles[i] = ''
-          const started = s.started.slice(); started[i] = false
-          const progress = s.progress.slice(); progress[i] = null
-          set({ profiles, started, progress, prog: s.active === i ? null : s.prog, active: s.active === i ? -1 : s.active, last: s.last === i ? -1 : s.last }); t = 'profile_select'
+          const i = +m[1],
+            profiles = s.profiles.slice()
+          profiles[i] = ''
+          const started = s.started.slice()
+          started[i] = false
+          const progress = s.progress.slice()
+          progress[i] = null
+          set({
+            profiles,
+            started,
+            progress,
+            prog: s.active === i ? null : s.prog,
+            active: s.active === i ? -1 : s.active,
+            last: s.last === i ? -1 : s.last,
+          })
+          t = 'profile_select'
         } else if (settingsTarget(t)) return
         else if (t === 'quit') t = 'mainmenu'
-        else if (t === 'current_levsel') {   // Play: Granny's dot
-          if ((s.mapDot ?? s.prog?.pos ?? 1) >= 1000) { get().enterShop(s.mapDot ?? s.prog?.pos ?? 1001); return }   // the Shop button
-          const n = s.prog?.pos ?? 1, w = wname(s.prog)
+        else if (t === 'current_levsel') {
+          // Play: Granny's dot
+          if ((s.mapDot ?? s.prog?.pos ?? 1) >= 1000) {
+            get().enterShop(s.mapDot ?? s.prog?.pos ?? 1001)
+            return
+          } // the Shop button
+          const n = s.prog?.pos ?? 1,
+            w = wname(s.prog)
           if (!changeSkin(w, n)) {
             // same skin: loaded before the page changes (the original loads it within the frame)
             if (levelLoading) return
             levelLoading = true
-            prepareLevel(w, n).finally(() => { levelLoading = false; get().open('level') })
+            prepareLevel(w, n).finally(() => {
+              levelLoading = false
+              get().open('level')
+            })
             return
           }
           t = 'level'
-        }
-        else if (t === 'nextlevel') {
+        } else if (t === 'nextlevel') {
           /* levelsummary (0x4327f5): the world's map; Granny walks to the level's first unlock. The world's last level (no or one
              unlock and it is the map's last_level): its "<world>_outro" cutscene if there is one, else the overworld; then a Ride
              Ticket bought earlier opens the next world (worlds 0-2), a VIP Pass Transylfangia (from world 3) */
-          const p = s.prog, n = p?.pos ?? 1, w = curWorld(p), u = unlocksOf(p, n).filter(x => x !== -1)
+          const p = s.prog,
+            n = p?.pos ?? 1,
+            w = curWorld(p),
+            u = unlocksOf(p, n).filter(x => x !== -1)
           if (p && u.length <= 1 && n === w.last) {
             const q: Progress = structuredClone(p)
-            if (w.index < 3 && 0 < q.owned[9] && !q.unlocked[w.index + 1]) { q.owned[9] -= 1; unlockWorld(q, w.index + 1) }
-            if (0 < q.owned[8] && w.index === 3) { q.owned[8] -= 1; unlockWorld(q, 4) }
-            const progress = s.progress.slice(); progress[s.active] = q
+            if (w.index < 3 && 0 < q.owned[9] && !q.unlocked[w.index + 1]) {
+              q.owned[9] -= 1
+              unlockWorld(q, w.index + 1)
+            }
+            if (0 < q.owned[8] && w.index === 3) {
+              q.owned[8] -= 1
+              unlockWorld(q, 4)
+            }
+            const progress = s.progress.slice()
+            progress[s.active] = q
             set({ progress, prog: q })
             t = pages[w.name + '_outro'] ? w.name + '_outro' : 'overworld_map'
           } else {
             if (u.length) set({ walkTo: u[0] })
             t = w.name + '_map'
           }
-        }
-        else if ((m = /^(\w+)_map$/.exec(t)) && WORLDS.includes(m[1])) {
+        } else if ((m = /^(\w+)_map$/.exec(t)) && WORLDS.includes(m[1])) {
           /* 0x4357xx: the world becomes current (app+0xf2c8, its theme app+0xd0cc = index + 1) with Granny at her dot there;
              its "<world>_intro" cutscene first when it has one, which then sends after_scene_intro */
           const wi = WORLDS.indexOf(m[1])
           if (s.prog) {
             const q: Progress = { ...s.prog, posW: s.prog.posW.slice() }
             q.posW[q.world] = q.pos
-            q.world = wi; q.pos = q.posW[wi] ?? 1
-            const progress = s.progress.slice(); progress[s.active] = q
+            q.world = wi
+            q.pos = q.posW[wi] ?? 1
+            const progress = s.progress.slice()
+            progress[s.active] = q
             set({ progress, prog: q, mapDot: q.pos })
           }
           if (pages[m[1] + '_intro']) t = m[1] + '_intro'
-          else { get().showMenuTip(m[1] + '_scene', wi + 3); t = m[1] + '_map' }
-        }
-        else if (t === 'after_scene_intro') {   // 0x435743: the world's map and its one-time scene tip (slot theme + 2)
+          else {
+            get().showMenuTip(m[1] + '_scene', wi + 3)
+            t = m[1] + '_map'
+          }
+        } else if (t === 'after_scene_intro') {
+          // 0x435743: the world's map and its one-time scene tip (slot theme + 2)
           const w = wname(s.prog)
           get().showMenuTip(w + '_scene', (s.prog?.world ?? 0) + 3)
           t = w + '_map'
-        }
-        else if (t === 'overworld_map') get().showMenuTip('overworld', 2)
+        } else if (t === 'overworld_map') get().showMenuTip('overworld', 2)
         else if (t === 'finished_main_game') set({ extra: { ...s.extra, points: String(totals(s.prog).score) } })
         get().open(t)
       },
@@ -269,57 +383,69 @@ export const useStore = create<State>()(
         lv.best = Math.max(lv.best, r.score)
         lv.bestFlowers = Math.max(lv.bestFlowers, r.picked)
         lv.totalFlowers = r.total
-        lv.coins = r.coins   // +0x154 = the map's MapCoin count (0x4483b0), written on every completion
+        lv.coins = r.coins // +0x154 = the map's MapCoin count (0x4483b0), written on every completion
         const first = !lv.completed
-        if (first) mapFadeClock.t = 60            // app+0xf2cc (0x422aba)
+        if (first) mapFadeClock.t = 60 // app+0xf2cc (0x422aba)
         lv.completed = true
         p.levels[k] = lv
         for (const u of unlocksOf(p, n)) if (u !== -1) p.levels[key(p, u)] = { ...levelRec(p, key(p, u)), unlocked: true }
         p.pos = n
-        const progress = s.progress.slice(); progress[s.active] = p
+        const progress = s.progress.slice()
+        progress[s.active] = p
         const extra = {
-          flowers_found: r.total ? 'Flowers Found : ' + Math.trunc((r.picked * 100) / r.total) + '%' : 'No bonus flowers in level',
-          label_points: '',   // "All Hearts Collected +500 points!" only in a level with hearts
+          flowers_found: r.total
+            ? 'Flowers Found : ' + Math.trunc((r.picked * 100) / r.total) + '%'
+            : 'No bonus flowers in level',
+          label_points: '', // "All Hearts Collected +500 points!" only in a level with hearts
           completion_time: 'Time: ' + Math.trunc(r.time / 30),
           next_level: 'Next Level',
-          ranking: rankingOf(r.score),   // 0x413950, for the end of the game's page
+          ranking: rankingOf(r.score), // 0x413950, for the end of the game's page
         }
         set({ progress, prog: p, extra, ...(first ? { mapFade: true } : {}) })
         get().open('levelsummary')
       },
       /** Granny reached a dot on the map: it becomes the selected level (app+0xd19c) */
       setPos: n => {
-        const s = get(), p = { ...(s.prog ?? newProgress()), pos: n }, progress = s.progress.slice(); progress[s.active] = p
+        const s = get(),
+          p = { ...(s.prog ?? newProgress()), pos: n },
+          progress = s.progress.slice()
+        progress[s.active] = p
         set({ progress, prog: p })
       },
       /** MapCoin touched (0x4547d0): the coin's slot is marked taken and DAT_004ef6cc += 10, straight away */
       takeCoin: (level, num) => {
-        const s = get(), p: Progress = structuredClone(s.prog ?? newProgress())
+        const s = get(),
+          p: Progress = structuredClone(s.prog ?? newProgress())
         const k = key(p, level)
         const lv = { ...levelRec(p, k) }
         if (num >= 0 && !(lv.taken ?? []).includes(num)) lv.taken = [...(lv.taken ?? []), num]
         p.levels[k] = lv
         p.coins += 10
-        const progress = s.progress.slice(); progress[s.active] = p
+        const progress = s.progress.slice()
+        progress[s.active] = p
         set({ progress, prog: p })
       },
       /** DAT_004ef6c0 -= 1 (retry / abandon outside tutorials) */
       markTip: slot => {
-        const s = get(), p = { ...(s.prog ?? newProgress()) }
+        const s = get(),
+          p = { ...(s.prog ?? newProgress()) }
         p.tipsShown = [...(p.tipsShown ?? []), slot]
-        const progress = s.progress.slice(); progress[s.active] = p
+        const progress = s.progress.slice()
+        progress[s.active] = p
         set({ progress, prog: p })
       },
       loseLife: () => {
-        const s = get(), p = { ...(s.prog ?? newProgress()) }
+        const s = get(),
+          p = { ...(s.prog ?? newProgress()) }
         p.lives -= 1
-        const progress = s.progress.slice(); progress[s.active] = p
+        const progress = s.progress.slice()
+        progress[s.active] = p
         set({ progress, prog: p })
       },
       /** levsel100N on the shop's dot (0x4348xx): its stock and prices (app+0xb4ac + idx*0x48) are the shop's, nothing is
           selected, and the dark item of the flicker is rand() % 8 (DAT_004ef800) */
       enterShop: n => {
-        const r = rand() % 8   // C: (r & 0x80000007), negative fixed -> r % 8
+        const r = rand() % 8 // C: (r & 0x80000007), negative fixed -> r % 8
         set({ shop: { idx: n - 1001, sel: -1, bought: -1, msg: '', moneyBefore: get().prog?.coins ?? 0, flickItem: r } })
         get().open('shop')
       },
@@ -332,22 +458,26 @@ export const useStore = create<State>()(
       },
       /** buyitem (0x434ad0) */
       buyItem: () => {
-        const s = get(), sh = s.shop
+        const s = get(),
+          sh = s.shop
         if (!sh || !s.prog) return
-        const p: Progress = structuredClone(s.prog), n = sh.sel + 1, moneyBefore = p.coins
+        const p: Progress = structuredClone(s.prog),
+          n = sh.sel + 1,
+          moneyBefore = p.coins
         const cost = price(p, sh.idx, n)
         const cant = () => {
           set({ shop: { ...sh, sel: -1, msg: idleText('cant_buy'), moneyBefore } })
           uiSound('/sfx/shop/cannot_buy')
         }
-        if (n < 1 || n > 9) return   // the switch's default: nothing
+        if (n < 1 || n > 9) return // the switch's default: nothing
         const flags = { ...s.flags }
         if (n === 6 && flags.stick) return cant()
         if (n === 7 && flags.jet) return cant()
         if (p.coins < cost) return cant()
         p.shops[sh.idx][SLOT_OF[n]] -= 1
         p.coins -= cost
-        if (n === 2) p.lives += 1        // Park Pass: an extra life, not an item
+        if (n === 2)
+          p.lives += 1 // Park Pass: an extra life, not an item
         else p.owned[n] += 1
         if (n === 6) flags.stick = true
         if (n === 7) flags.jet = true
@@ -355,10 +485,18 @@ export const useStore = create<State>()(
         // Transylfangia when The American FUNtier's last level is done
         if (n === 9) {
           const w = curWorld(p)
-          if (w.index + 1 < 5 && !p.unlocked[w.index + 1] && p.levels[recKey(w.index, w.last)]?.completed) { p.owned[9] -= 1; unlockWorld(p, w.index + 1) }
+          if (w.index + 1 < 5 && !p.unlocked[w.index + 1] && p.levels[recKey(w.index, w.last)]?.completed) {
+            p.owned[9] -= 1
+            unlockWorld(p, w.index + 1)
+          }
         }
-        if (n === 8 && !p.vipUsed && p.levels[recKey(3, getWorld(WORLDS[3]).last)]?.completed) { p.owned[8] -= 1; p.vipUsed = true; unlockWorld(p, 4) }   // the pass is used up (the exe takes a Ride Ticket here instead: a bug, deliberately not ported)
-        const progress = s.progress.slice(); progress[s.active] = p
+        if (n === 8 && !p.vipUsed && p.levels[recKey(3, getWorld(WORLDS[3]).last)]?.completed) {
+          p.owned[8] -= 1
+          p.vipUsed = true
+          unlockWorld(p, 4)
+        } // the pass is used up (the exe takes a Ride Ticket here instead: a bug, deliberately not ported)
+        const progress = s.progress.slice()
+        progress[s.active] = p
         fx.buyFadeT = 60
         set({ progress, prog: p, flags, shop: { ...sh, sel: -1, bought: sh.sel, msg: itemText(n, 'bought_msg'), moneyBefore } })
         uiSound('/sfx/shop/item_buy')
@@ -374,15 +512,20 @@ export const useStore = create<State>()(
         const s = get()
         if (!s.prog) return
         const p: Progress = structuredClone(s.prog)
-        if (n === 2) { p.owned[2] -= 1; p.lives += 1 }   // never visible: DAT_004ef6d4 is never raised
+        if (n === 2) {
+          p.owned[2] -= 1
+          p.lives += 1
+        } // never visible: DAT_004ef6d4 is never raised
         else if (n === 1 || n === 3 || n === 4 || n === 5) {
           if (s.powerups[n]) return
           p.owned[n] -= 1
           if (n === 3) uiSound('/sfx/shop/dogbone_use')
           if (n === 5) uiSound('/sfx/shop/monkeyoff_use')
         } else return
-        const progress = s.progress.slice(); progress[s.active] = p
-        const powerups = s.powerups.slice(); powerups[n] = true
+        const progress = s.progress.slice()
+        progress[s.active] = p
+        const powerups = s.powerups.slice()
+        powerups[n] = true
         set({ progress, prog: p, powerups })
       },
       /** UIGate slot 10 (0x45e300): with a Gate Key, one is used and the gate's level record gets +0x100 */
@@ -392,8 +535,10 @@ export const useStore = create<State>()(
         const p: Progress = structuredClone(s.prog)
         p.owned[1] -= 1
         p.gates = [...(p.gates ?? []), level]
-        const progress = s.progress.slice(); progress[s.active] = p
-        const powerups = s.powerups.slice(); powerups[1] = false   // DAT_004ef6fc = 0
+        const progress = s.progress.slice()
+        progress[s.active] = p
+        const powerups = s.powerups.slice()
+        powerups[1] = false // DAT_004ef6fc = 0
         set({ progress, prog: p, powerups })
         return true
       },
@@ -419,10 +564,13 @@ export const useStore = create<State>()(
         set({ scores })
       },
       dev: f => {
-        const s = get(), p: Progress = structuredClone(fixProgress(s.prog) ?? newProgress())
+        const s = get(),
+          p: Progress = structuredClone(fixProgress(s.prog) ?? newProgress())
         f(p)
-        const progress = s.progress.slice(); progress[s.active] = p
-        const started = s.started.slice(); if (s.active >= 0) started[s.active] = true
+        const progress = s.progress.slice()
+        progress[s.active] = p
+        const started = s.started.slice()
+        if (s.active >= 0) started[s.active] = true
         set({ progress, prog: p, started })
       },
       clearFade: () => {
@@ -430,8 +578,12 @@ export const useStore = create<State>()(
         if (s.mapFade) set({ mapFade: false })
       },
     }),
-    { name: 'sg3-menu', storage, partialize: s => ({ profiles: s.profiles, started: s.started, last: s.last, progress: s.progress, scores: s.scores }) }
-  )
+    {
+      name: 'sg3-menu',
+      storage,
+      partialize: s => ({ profiles: s.profiles, started: s.started, last: s.last, progress: s.progress, scores: s.scores }),
+    },
+  ),
 )
 
 /* Start-up (0x4284xx): mainmenu with the last used profile, else the profile list, else a new profile. (The game's first run
@@ -439,6 +591,7 @@ export const useStore = create<State>()(
 export function start() {
   const s = useStore.getState()
   const hasAny = s.profiles.some(Boolean)
-  if (s.last >= 0 && s.profiles[s.last]) useStore.setState({ active: s.last, prog: fixProgress(s.progress[s.last] ?? null), page: 'mainmenu' })
+  if (s.last >= 0 && s.profiles[s.last])
+    useStore.setState({ active: s.last, prog: fixProgress(s.progress[s.last] ?? null), page: 'mainmenu' })
   else useStore.setState({ active: -1, page: hasAny ? 'profile_select' : 'create_user0' })
 }

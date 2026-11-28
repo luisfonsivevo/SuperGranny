@@ -4,19 +4,34 @@ export type XNode = { tag: string; attrs: Record<string, string>; kids: XNode[];
 
 export function parseXml(src: string): XNode {
   const root: XNode = { tag: '#root', attrs: {}, kids: [], text: '', parent: null }
-  let cur = root, i = 0
+  let cur = root,
+    i = 0
   const n = src.length
   while (i < n) {
     const lt = src.indexOf('<', i)
-    if (lt < 0) { cur.text += src.slice(i); break }
+    if (lt < 0) {
+      cur.text += src.slice(i)
+      break
+    }
     if (lt > i) cur.text += src.slice(i, lt)
-    if (src.startsWith('<!--', lt)) { const e = src.indexOf('-->', lt); i = e < 0 ? n : e + 3; continue }
-    if (src[lt + 1] === '?' || src[lt + 1] === '!') { const e = src.indexOf('>', lt); i = e < 0 ? n : e + 1; continue }
+    if (src.startsWith('<!--', lt)) {
+      const e = src.indexOf('-->', lt)
+      i = e < 0 ? n : e + 3
+      continue
+    }
+    if (src[lt + 1] === '?' || src[lt + 1] === '!') {
+      const e = src.indexOf('>', lt)
+      i = e < 0 ? n : e + 1
+      continue
+    }
     const gt = src.indexOf('>', lt)
     if (gt < 0) break
     let body = src.slice(lt + 1, gt)
     i = gt + 1
-    if (body[0] === '/') { if (cur.parent) cur = cur.parent; continue }
+    if (body[0] === '/') {
+      if (cur.parent) cur = cur.parent
+      continue
+    }
     const self = body.endsWith('/')
     if (self) body = body.slice(0, -1)
     const m = /^\s*([^\s/>]+)/.exec(body)

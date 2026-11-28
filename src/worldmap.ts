@@ -8,7 +8,15 @@ import type { Progress } from './types.ts'
 import { pages } from './ui.ts'
 import { node } from './db.ts'
 
-export type MapNode = { n: number; x: number; y: number; next: number[]; access: number; gateFrom: number | null; unlockedBy?: number }
+export type MapNode = {
+  n: number
+  x: number
+  y: number
+  next: number[]
+  access: number
+  gateFrom: number | null
+  unlockedBy?: number
+}
 export type World = { name: string; index: number; nodes: Map<number, MapNode>; first: number; last: number }
 
 /** app+0xf2c8: the worlds in their index order (the "<name>_map" targets of the dispatcher, 0x4357xx) */
@@ -23,22 +31,53 @@ export function getWorld(name: string): World {
   if (c) return c
   const w = at(parseXml(text('assets/xml/world_map.txt')), 'world_map/' + name)
   const nodes = new Map<number, MapNode>()
-  for (const k of child(w, 'marks')?.kids ?? []) nodes.set(+k.tag, { n: +k.tag, x: +k.attrs.x, y: +k.attrs.y, next: [], access: parseInt(child(k, 'mark')?.attrs.access ?? '0', 10) || 0, gateFrom: null })
+  for (const k of child(w, 'marks')?.kids ?? [])
+    nodes.set(+k.tag, {
+      n: +k.tag,
+      x: +k.attrs.x,
+      y: +k.attrs.y,
+      next: [],
+      access: parseInt(child(k, 'mark')?.attrs.access ?? '0', 10) || 0,
+      gateFrom: null,
+    })
   for (const k of child(w, 'unlocks')?.kids ?? []) {
     const mark = nodes.get(+k.tag)
     if (!mark) continue
     const seen = new Set<string>()
-    for (const u of k.kids) if (/^u\d$/.test(u.tag) && !seen.has(u.tag)) { seen.add(u.tag); mark.next.push(parseInt(u.text, 10)) }
+    for (const u of k.kids)
+      if (/^u\d$/.test(u.tag) && !seen.has(u.tag)) {
+        seen.add(u.tag)
+        mark.next.push(parseInt(u.text, 10))
+      }
   }
   // the shops: <shops><n x y unlocked_by><mark level_number="100x" prev next/></n></shops>
   for (const k of child(w, 'shops')?.kids ?? []) {
-    const m = child(k, 'mark'), id = parseInt(m?.attrs.level_number ?? String(1000 + +k.tag), 10)
-    nodes.set(id, { n: id, x: +k.attrs.x, y: +k.attrs.y, next: [+(m?.attrs.prev ?? 0), +(m?.attrs.next ?? 0)].filter(Boolean), access: 0, gateFrom: null, unlockedBy: parseInt(k.attrs.unlocked_by ?? '0', 10) || 0 })
+    const m = child(k, 'mark'),
+      id = parseInt(m?.attrs.level_number ?? String(1000 + +k.tag), 10)
+    nodes.set(id, {
+      n: id,
+      x: +k.attrs.x,
+      y: +k.attrs.y,
+      next: [+(m?.attrs.prev ?? 0), +(m?.attrs.next ?? 0)].filter(Boolean),
+      access: 0,
+      gateFrom: null,
+      unlockedBy: parseInt(k.attrs.unlocked_by ?? '0', 10) || 0,
+    })
   }
   // UIGate init (0x45e380): the mark it unlocks gets its 'from' level (+0x40)
-  for (const it of pages[name + '_map'] ?? []) if (it.cls === 'UIGate' && it.unlocks) { const nd = nodes.get(it.unlocks); if (nd) nd.gateFrom = it.unlocksFrom ?? null }
+  for (const it of pages[name + '_map'] ?? [])
+    if (it.cls === 'UIGate' && it.unlocks) {
+      const nd = nodes.get(it.unlocks)
+      if (nd) nd.gateFrom = it.unlocksFrom ?? null
+    }
   const path = node(`ui/pages/${name}_map/path`)
-  const world = { name, index: WORLDS.indexOf(name), nodes, first: parseInt(path?.attrs.first_level ?? '1', 10) || 1, last: parseInt(path?.attrs.last_level ?? '1', 10) || 1 }
+  const world = {
+    name,
+    index: WORLDS.indexOf(name),
+    nodes,
+    first: parseInt(path?.attrs.first_level ?? '1', 10) || 1,
+    last: parseInt(path?.attrs.last_level ?? '1', 10) || 1,
+  }
   cache.set(name, world)
   return world
 }
@@ -48,17 +87,19 @@ export const curWorld = (p: Progress | null) => getWorld(WORLDS[p?.world ?? 0])
 
 export function unlockedNode(p: Progress | null, n: number, w: World = curWorld(p)) {
   if (n >= 1000) return !!p?.levels[recKey(w.index, w.nodes.get(n)?.unlockedBy ?? 0)]?.unlocked
-  return (n === 1 && w.index === 0) ? true : !!p?.levels[recKey(w.index, n)]?.unlocked
+  return n === 1 && w.index === 0 ? true : !!p?.levels[recKey(w.index, n)]?.unlocked
 }
 /** 0x4673c0's step test: a dot behind a closed gate (its +0x40 is the dot coming from, the record's +0x100 clear) is closed from
     that side, and the gate's own dot cannot be left towards it either; a mark's access 1 needs the Walking Stick or the Jetpack
     (DAT_004ef6dc / 6e0), access 2 the Jetpack */
 function passable(w: World, p: Progress | null, a: number, b: number) {
   const gateOpen = (n: number) => !!p?.gates?.includes(recKey(w.index, n))
-  const B = w.nodes.get(b), A = w.nodes.get(a)
+  const B = w.nodes.get(b),
+    A = w.nodes.get(a)
   if (B?.gateFrom === a && !gateOpen(b)) return false
   if (A?.gateFrom === b && !gateOpen(a)) return false
-  const stick = (p?.owned[6] ?? 0) !== 0, jet = (p?.owned[7] ?? 0) !== 0
+  const stick = (p?.owned[6] ?? 0) !== 0,
+    jet = (p?.owned[7] ?? 0) !== 0
   if (B?.access === 1 && !stick && !jet) return false
   if (B?.access === 2 && !jet) return false
   return true
@@ -67,8 +108,15 @@ function passable(w: World, p: Progress | null, a: number, b: number) {
 export function findPath(w: World, p: Progress | null, from: number, to: number): number[] | null {
   if (!unlockedNode(p, to, w)) return null
   const links = new Map<number, number[]>()
-  const link = (a: number, b: number) => { (links.get(a) ?? links.set(a, []).get(a)!).push(b) }
-  for (const nd of w.nodes.values()) for (const t of nd.next) if (w.nodes.has(t)) { link(nd.n, t); link(t, nd.n) }
+  const link = (a: number, b: number) => {
+    ;(links.get(a) ?? links.set(a, []).get(a)!).push(b)
+  }
+  for (const nd of w.nodes.values())
+    for (const t of nd.next)
+      if (w.nodes.has(t)) {
+        link(nd.n, t)
+        link(t, nd.n)
+      }
   const prev = new Map<number, number>([[from, from]])
   const q = [from]
   while (q.length) {
@@ -76,7 +124,8 @@ export function findPath(w: World, p: Progress | null, from: number, to: number)
     if (c === to) break
     for (const t of links.get(c) ?? []) {
       if (prev.has(t) || !unlockedNode(p, t, w) || !passable(w, p, c, t)) continue
-      prev.set(t, c); q.push(t)
+      prev.set(t, c)
+      q.push(t)
     }
   }
   if (!prev.has(to)) return null
@@ -100,16 +149,19 @@ export function neighbourFor(w: World, from: number, key: 'L' | 'R' | 'U' | 'D')
   for (const n of [...fwd, ...back, ...shops]) {
     const shop = n >= 1000
     const t = w.nodes.get(n)!
-    const dx = Math.trunc(t.x - here.x), dy = Math.trunc(t.y - here.y)
+    const dx = Math.trunc(t.x - here.x),
+      dy = Math.trunc(t.y - here.y)
     const hTaken = (claimed.L && dx < 0) || (claimed.R && dx > 0)
     const vTaken = (claimed.U && dy < 0) || (claimed.D && dy > 0)
     let hit = false
     if ((shop ? Math.abs(dy) < Math.abs(dx) : Math.abs(dy) <= Math.abs(dx)) || vTaken) {
-      const d = dx < 0 ? 'L' : 'R'; claimed[d] = true
+      const d = dx < 0 ? 'L' : 'R'
+      claimed[d] = true
       if (d === key) hit = true
     }
     if (Math.abs(dx) <= Math.abs(dy) || hTaken) {
-      const d = dy < 0 ? 'U' : 'D'; claimed[d] = true
+      const d = dy < 0 ? 'U' : 'D'
+      claimed[d] = true
       if (d === key) hit = true
     }
     if (hit) return n

@@ -7,7 +7,17 @@ import { node, val } from './db.ts'
 import type { Progress } from './types.ts'
 
 /** 0x420650: the name test order = the slot order of a shop's stock and prices */
-export const SLOTS = ['shield', 'parkpass', 'gatekey', 'walking_stick', 'jetpack', 'kitty_suit', 'monkey_off', 'vip_pass', 'ride_ticket']
+export const SLOTS = [
+  'shield',
+  'parkpass',
+  'gatekey',
+  'walking_stick',
+  'jetpack',
+  'kitty_suit',
+  'monkey_off',
+  'vip_pass',
+  'ride_ticket',
+]
 /** item number (ui.txt itemN, /shop/items/N) -> slot: the buyitem switch on DAT_004ef638 = N - 1 (prices 0x4ef664 + slot*4) */
 export const SLOT_OF = [-1, 2, 1, 5, 0, 6, 3, 4, 7, 8]
 
@@ -28,7 +38,8 @@ export function newShops(): number[][] {
 }
 
 /** /shop/items/<n>/<field> (the db's child by index n - 1) */
-export const itemText = (n: number, field: 'name' | 'description' | 'bought_msg') => val(node('shop/items')?.kids[n - 1], field) ?? ''
+export const itemText = (n: number, field: 'name' | 'description' | 'bought_msg') =>
+  val(node('shop/items')?.kids[n - 1], field) ?? ''
 export const idleText = (field: 'name' | 'description' | 'cant_buy') => val(node('shop/idle'), field) ?? ''
 
 export const stock = (p: Progress | null, shop: number, n: number) => p?.shops[shop]?.[SLOT_OF[n]] ?? 0
@@ -44,7 +55,10 @@ export function tickShop(dt: number, rnd: () => number, onForget: () => void) {
   fx.flickerCooldownT = Math.fround(fx.flickerCooldownT - dt)
   fx.flickerT = Math.fround(fx.flickerT - dt)
   let burst = fx.flickerCooldownT > 0
-  if (!(7 < rnd() % 1000 || 0 <= fx.flickerCooldownT)) { fx.flickerCooldownT = 20; burst = true }
+  if (!(7 < rnd() % 1000 || 0 <= fx.flickerCooldownT)) {
+    fx.flickerCooldownT = 20
+    burst = true
+  }
   if (burst && fx.flickerT < 0) {
     fx.lightOff = !fx.lightOff
     fx.flickerT = fx.lightOff ? Math.fround((rnd() / 32767) * 15 + 3) : 1.5

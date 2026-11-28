@@ -23,8 +23,11 @@ import { familyOf } from './bitmapFonts.ts'
 
 /* ---- fonts: the five bitmap fonts by their bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
 const FONT_BY_BITMAP: Record<string, FontName> = {
-  'assets/fonts/sf-slapstick-comic-24.png': 'slapstick', 'assets/fonts/sf-slapstick-comic-24-vara.png': 'slapstickVar',
-  'assets/fonts/gill-sans-mt-11.png': 'gill', 'assets/fonts/gill-sans-mt-14.png': 'gillLarge', 'assets/fonts/microsoft-sans-serif-8.png': 'tahoma',
+  'assets/fonts/sf-slapstick-comic-24.png': 'slapstick',
+  'assets/fonts/sf-slapstick-comic-24-vara.png': 'slapstickVar',
+  'assets/fonts/gill-sans-mt-11.png': 'gill',
+  'assets/fonts/gill-sans-mt-14.png': 'gillLarge',
+  'assets/fonts/microsoft-sans-serif-8.png': 'tahoma',
   'assets/fonts/catdoor-12.png': 'catDoor',
 }
 export const fonts = {} as Record<FontName, FontMetrics>
@@ -46,16 +49,28 @@ function fontOf(n: XNode | null): FontName | null {
   return f
 }
 /** the web font of a font node's bitmap (bitmapFonts.ts names each after its bitmap's file) */
-const faceOf = (n: XNode | null) => { const bm = child(n, 'bitmap')?.attrs.bitmap; return bm ? familyOf(bm.toLowerCase()) : null }
+const faceOf = (n: XNode | null) => {
+  const bm = child(n, 'bitmap')?.attrs.bitmap
+  return bm ? familyOf(bm.toLowerCase()) : null
+}
 
 /** a PNG's or JPEG's size, from its header */
 export function imageSize(path: string): { w: number; h: number } {
   const b = bytes(path)
-  if (b[0] === 0x89 && b[1] === 0x50) return { w: (b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, h: (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0 }
+  if (b[0] === 0x89 && b[1] === 0x50)
+    return {
+      w: ((b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]) >>> 0,
+      h: ((b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23]) >>> 0,
+    }
   for (let i = 2; i < b.length;) {
-    if (b[i] !== 0xff) { i++; continue }
-    const m = b[i + 1], len = b[i + 2] << 8 | b[i + 3]
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: b[i + 5] << 8 | b[i + 6], w: b[i + 7] << 8 | b[i + 8] }
+    if (b[i] !== 0xff) {
+      i++
+      continue
+    }
+    const m = b[i + 1],
+      len = (b[i + 2] << 8) | b[i + 3]
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+      return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] }
     i += 2 + len
   }
   throw new Error('no image size: ' + path)
@@ -78,9 +93,21 @@ const bool = (s: string | undefined) => int(s) !== 0
 
 function base(tag: string, cls: Item['cls'], n: XNode): Item {
   return {
-    tag, cls, dir: 0, font: null, text: null, usertext: null, target: null,
-    xoff: int(n.attrs.xoff), yoff: int(n.attrs.yoff), help: bool(n.attrs.help_line), abs: bool(n.attrs.absolute),
-    visible: n.attrs.visible ?? null, toggle: n.attrs.toggle ?? null, length: null, height: 0,
+    tag,
+    cls,
+    dir: 0,
+    font: null,
+    text: null,
+    usertext: null,
+    target: null,
+    xoff: int(n.attrs.xoff),
+    yoff: int(n.attrs.yoff),
+    help: bool(n.attrs.help_line),
+    abs: bool(n.attrs.absolute),
+    visible: n.attrs.visible ?? null,
+    toggle: n.attrs.toggle ?? null,
+    length: null,
+    height: 0,
   }
 }
 
@@ -109,8 +136,8 @@ function bitmap(it: Item, n: XNode): boolean {
   const a = artOf(n)
   if (a) it.bitmap = a.key
   it.w = n.attrs.width !== undefined ? int(n.attrs.width) : a ? a.w : -1
-  it.height = n.attrs.height !== undefined ? int(n.attrs.height) : a ? a.h : -1   // the layout's advance
-  it.h = a ? a.h : it.height   // the hover test uses the image's own size (0x465c90 / 0x465fa0: +0x58 / +0x80 width, height)
+  it.height = n.attrs.height !== undefined ? int(n.attrs.height) : a ? a.h : -1 // the layout's advance
+  it.h = a ? a.h : it.height // the hover test uses the image's own size (0x465c90 / 0x465fa0: +0x58 / +0x80 width, height)
   fades(it, n)
   if (n.attrs.alpha !== undefined) it.alpha = n.attrs.alpha
   if (n.attrs.tip !== undefined) it.tip = n.attrs.tip
@@ -120,59 +147,100 @@ function bitmap(it: Item, n: XNode): boolean {
 function widget(tag: string, n: XNode, out: Item[]) {
   const cls = n.attrs._class
   switch (cls) {
-    case 'UIBuffer': { const it = base(tag, cls, n); it.height = int(n.attrs.height); out.push(it); return }
-    case 'UIHelpLine': out.push(base(tag, cls, n)); return
-    case 'UIText': { const it = text(base(tag, cls, n), n); if (it) out.push(it); return }
+    case 'UIBuffer': {
+      const it = base(tag, cls, n)
+      it.height = int(n.attrs.height)
+      out.push(it)
+      return
+    }
+    case 'UIHelpLine':
+      out.push(base(tag, cls, n))
+      return
+    case 'UIText': {
+      const it = text(base(tag, cls, n), n)
+      if (it) out.push(it)
+      return
+    }
     case 'UILink': {
       const it = text(base(tag, cls, n), n)
       if (!it) return
       // 0x45b4f0: a link fails its init without a hilightfont and a pushedfont; 0x465aa0 draws with the hilightfont while the
       // mouse is over it, the pushedfont while the button is also down
-      const hilight = faceOf(child(n, 'hilightfont')), pushed = faceOf(child(n, 'pushedfont'))
+      const hilight = faceOf(child(n, 'hilightfont')),
+        pushed = faceOf(child(n, 'pushedfont'))
       if (!hilight || !pushed) return
       it.linkFaces = { hilight, pushed }
       it.target = n.attrs.target ?? ''
       if (n.attrs.key !== undefined) it.key = int(n.attrs.key)
-      out.push(it); return
+      out.push(it)
+      return
     }
     case 'UIBitmap': {
       const it = base(tag, cls, n)
       if (!bitmap(it, n)) return
       if (n.attrs.target !== undefined) it.target = n.attrs.target
-      out.push(it); return
+      out.push(it)
+      return
     }
-    case 'UIBitmapLink': case 'UITableButton': {
+    case 'UIBitmapLink':
+    case 'UITableButton': {
       const it = base(tag, 'UIBitmapLink', n)
       const ok = bitmap(it, n)
       it.target = n.attrs.target ?? ''
       const hi = artOf(child(n, 'hilight'))
       if (!hi) return
       it.hi = hi.key
-      if (!ok) { it.w = hi.w; it.height = it.h = hi.h }
+      if (!ok) {
+        it.w = hi.w
+        it.height = it.h = hi.h
+      }
       if (n.attrs.key !== undefined) it.key = int(n.attrs.key)
       it.usesounds = n.attrs.usesounds === undefined ? true : bool(n.attrs.usesounds)
-      if (n.attrs.is_button !== undefined) { it.isButton = int(n.attrs.is_button) !== 0; it.oneFlower = int(n.attrs.is_button) === 2 }   // +0x76, +0x20 (0x45ba30)
-      out.push(it); return
+      if (n.attrs.is_button !== undefined) {
+        it.isButton = int(n.attrs.is_button) !== 0
+        it.oneFlower = int(n.attrs.is_button) === 2
+      } // +0x76, +0x20 (0x45ba30)
+      out.push(it)
+      return
     }
     case 'UISlider': {
       const it = base(tag, cls, n)
-      const u = artOf(child(n, 'underlay')), o = artOf(child(n, 'overlay'))
+      const u = artOf(child(n, 'underlay')),
+        o = artOf(child(n, 'overlay'))
       if (!u || !o) return
-      it.under = u.key; it.over = o.key; it.w = u.w; it.height = it.h = u.h
+      it.under = u.key
+      it.over = o.key
+      it.w = u.w
+      it.height = it.h = u.h
       it.setting = n.attrs.setting ?? ''
       it.checksound = child(n, 'checksound')?.attrs.file ?? null
-      it.left = n.attrs.left ?? ''; it.right = n.attrs.right ?? ''
-      out.push(it); return
+      it.left = n.attrs.left ?? ''
+      it.right = n.attrs.right ?? ''
+      out.push(it)
+      return
     }
-    case 'UIMusic': { const it = base(tag, cls, n); it.file = n.attrs.file ?? ''; it.loop = bool(n.attrs.loop) || n.attrs.loop === 'true'; out.push(it); return }
-    case 'UIVoice': { const it = base(tag, cls, n); it.file = child(n, 'sound')?.attrs.file ?? ''; if (n.attrs.max_music_volume !== undefined) it.maxMusic = int(n.attrs.max_music_volume); out.push(it); return }
+    case 'UIMusic': {
+      const it = base(tag, cls, n)
+      it.file = n.attrs.file ?? ''
+      it.loop = bool(n.attrs.loop) || n.attrs.loop === 'true'
+      out.push(it)
+      return
+    }
+    case 'UIVoice': {
+      const it = base(tag, cls, n)
+      it.file = child(n, 'sound')?.attrs.file ?? ''
+      if (n.attrs.max_music_volume !== undefined) it.maxMusic = int(n.attrs.max_music_volume)
+      out.push(it)
+      return
+    }
     case 'UIInputText': {
       const it = base(tag, cls, n)
       it.font = fontOf(child(n, 'font'))
       if (n.attrs.length !== undefined) it.length = n.attrs.length
       if (n.attrs.target !== undefined) it.target = n.attrs.target
       it.uppercase = bool(n.attrs.uppercase)
-      out.push(it); return
+      out.push(it)
+      return
     }
     case 'UIPath': {
       // the level marks and the shops of the map, centred on their points
@@ -182,8 +250,12 @@ function widget(tag: string, n: XNode, out: Item[]) {
         const it = base('mark', 'UILevelMark', m)
         const a = artOf(m)
         if (!a) return
-        it.bitmap = a.key; it.w = a.w; it.h = a.h; it.abs = true
-        it.xoff = int(pt.attrs.x) - (a.w >> 1); it.yoff = int(pt.attrs.y) - (a.h >> 1)
+        it.bitmap = a.key
+        it.w = a.w
+        it.h = a.h
+        it.abs = true
+        it.xoff = int(pt.attrs.x) - (a.w >> 1)
+        it.yoff = int(pt.attrs.y) - (a.h >> 1)
         it.hi = artOf(child(m, 'hilight'))?.key
         it.cur = artOf(child(m, 'unlocked'))?.key
         it.done = artOf(child(m, 'completed'))?.key
@@ -200,31 +272,60 @@ function widget(tag: string, n: XNode, out: Item[]) {
       const it = base(tag, cls, n)
       const sheet = artOf(child(child(n, 'art'), 'bitmap'))
       if (!sheet) return
-      const fr = (i: number) => artKey({ ...recipeOf(child(child(n, 'art'), 'bitmap')!), crop: [(i % (sheet.w >> 5)) * 32, Math.trunc(i / (sheet.w >> 5)) * 32, 32, 32] }, { w: 32, h: 32 })
-      const anims: Record<string, number[]> = {}, durs: Record<string, number[]> = {}
+      const fr = (i: number) =>
+        artKey(
+          {
+            ...recipeOf(child(child(n, 'art'), 'bitmap')!),
+            crop: [(i % (sheet.w >> 5)) * 32, Math.trunc(i / (sheet.w >> 5)) * 32, 32, 32],
+          },
+          { w: 32, h: 32 },
+        )
+      const anims: Record<string, number[]> = {},
+        durs: Record<string, number[]> = {}
       for (const k of child(n, 'animations')?.kids ?? []) {
         const parts = textOf(k).split(/\s+/).filter(Boolean)
-        anims[k.tag] = parts.map(s => int(s.split(':')[0])); durs[k.tag] = parts.map(s => num(s.split(':')[1], 1))
+        anims[k.tag] = parts.map(s => int(s.split(':')[0]))
+        durs[k.tag] = parts.map(s => num(s.split(':')[1], 1))
       }
-      it.frames = { closed: (anims.closed ?? [0]).map(fr), opening: (anims.opening ?? []).map(fr), opened: (anims.opened ?? [0]).map(fr), openingDur: durs.opening ?? [] }
-      it.bitmap = it.frames.closed[0]; it.w = 32; it.h = 32
+      it.frames = {
+        closed: (anims.closed ?? [0]).map(fr),
+        opening: (anims.opening ?? []).map(fr),
+        opened: (anims.opened ?? [0]).map(fr),
+        openingDur: durs.opening ?? [],
+      }
+      it.bitmap = it.frames.closed[0]
+      it.w = 32
+      it.h = 32
       it.target = n.attrs.target ?? ''
-      it.unlocksFrom = int(n.attrs.unlocks_from); it.unlocks = int(n.attrs.unlocks)
-      out.push(it); return
+      it.unlocksFrom = int(n.attrs.unlocks_from)
+      it.unlocks = int(n.attrs.unlocks)
+      out.push(it)
+      return
     }
-    case 'UIGranny': out.push(base(tag, cls, n)); return
-    case 'UIMedalParticles': case 'UISceneParticles': case 'UIPreviewGranny': {
+    case 'UIGranny':
+      out.push(base(tag, cls, n))
+      return
+    case 'UIMedalParticles':
+    case 'UISceneParticles':
+    case 'UIPreviewGranny': {
       const it = base(tag, cls, n)
       const a = artOf(n)
-      if (a) { it.bitmap = a.key; it.w = a.w; it.h = a.h }
-      out.push(it); return
+      if (a) {
+        it.bitmap = a.key
+        it.w = a.w
+        it.h = a.h
+      }
+      out.push(it)
+      return
     }
-    default: return   // classes no page of this port shows (the editor's tables and panes)
+    default:
+      return // classes no page of this port shows (the editor's tables and panes)
   }
 }
 
 function recipeOf(n: XNode): Recipe {
-  const b = val(n, 'bitmap')!, a = val(n, 'alphamap')
+  const b = val(n, 'bitmap')!,
+    a = val(n, 'alphamap')
   return a && has(a) ? { b, a } : { b }
 }
 
@@ -246,9 +347,21 @@ export function buildPages() {
   delete pages.ask_fullscreen
   // the port's "Reset to Defaults" (not in the game): beside the options pages' View Credits / Back, on the same line
   const reset = (page: string, beside: string, move: number, x: number) => {
-    const l = pages[page], i = l.findIndex(it => it.cls === 'UILink' && it.target === beside)
+    const l = pages[page],
+      i = l.findIndex(it => it.cls === 'UILink' && it.target === beside)
     l[i] = { ...l[i], xoff: move }
-    l.splice(i + 1, 0, { ...l[i], tag: 'reset', text: 'Reset to Defaults', usertext: null, target: 'reset_volume', key: undefined, dir: -l[i].dir || 1, xoff: x, yoff: -fonts[l[i].font!].h, adv: 0 })
+    l.splice(i + 1, 0, {
+      ...l[i],
+      tag: 'reset',
+      text: 'Reset to Defaults',
+      usertext: null,
+      target: 'reset_volume',
+      key: undefined,
+      dir: -l[i].dir || 1,
+      xoff: x,
+      yoff: -fonts[l[i].font!].h,
+      adv: 0,
+    })
   }
   reset('options', '/credits', -150, 140)
   reset('ingame_options', 'back', -150, 90)
@@ -262,7 +375,8 @@ export { artSize }
 
 /** app.txt <mouse>: a cell of its <image> per cursor, with the hot spot */
 export function cursorArt() {
-  const m = node('application/mouse'), img = child(m, 'image')!
+  const m = node('application/mouse'),
+    img = child(m, 'image')!
   const cell = (tag: string) => {
     const c = child(m, tag)!.attrs
     const r: Recipe = { ...recipeOf(img), crop: [int(c.x), int(c.y), int(c.w), int(c.h)] }
@@ -277,10 +391,20 @@ export function upsellArt() {
 }
 /** registers the art the menu chrome uses besides the pages' own */
 /** a tip's template window art (its <bitmap> and <alpha>, merged in by _extends) */
-export const tipWindowArt = (n: XNode) => artOf({ tag: 'b', attrs: { bitmap: child(n, 'bitmap')?.attrs.bitmap ?? '', alphamap: child(n, 'alpha')?.attrs.bitmap ?? '' }, kids: [], text: '', parent: null })
+export const tipWindowArt = (n: XNode) =>
+  artOf({
+    tag: 'b',
+    attrs: { bitmap: child(n, 'bitmap')?.attrs.bitmap ?? '', alphamap: child(n, 'alpha')?.attrs.bitmap ?? '' },
+    kids: [],
+    text: '',
+    parent: null,
+  })
 export function buildChrome() {
-  fontOf(node('tiles/82/font'))   // the cat gate's count
+  fontOf(node('tiles/82/font')) // the cat gate's count
   hudFont()
-  flower(); tooltipBack(); cursorArt(); upsellArt()
+  flower()
+  tooltipBack()
+  cursorArt()
+  upsellArt()
   for (const t of node('tips/tips')?.kids ?? []) tipWindowArt(t)
 }

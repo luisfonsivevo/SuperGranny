@@ -5,7 +5,22 @@
 import { text, has } from './archive.ts'
 import { parseXml, child, type XNode } from './xml.ts'
 
-const FILES = ['app', 'game', 'ui', 'skin', 'objects', 'tiles', 'animations', 'sfx', 'strings', 'tips', 'shop', 'world_map', 'cutscenes', 'levelskin']
+const FILES = [
+  'app',
+  'game',
+  'ui',
+  'skin',
+  'objects',
+  'tiles',
+  'animations',
+  'sfx',
+  'strings',
+  'tips',
+  'shop',
+  'world_map',
+  'cutscenes',
+  'levelskin',
+]
 
 let roots: Map<string, XNode> | null = null
 function load() {
@@ -46,7 +61,10 @@ function resolve(n: XNode, busy: Set<XNode>) {
 }
 
 /** the resolved node at a path */
-export const node = (path: string): XNode | null => { if (!roots) load(); return find(path) }
+export const node = (path: string): XNode | null => {
+  if (!roots) load()
+  return find(path)
+}
 
 /** an attribute, or a child's text, by name (the game's lookups 0x401210 / 0x4011a0 see both) */
 export function val(n: XNode | null | undefined, name: string): string | undefined {

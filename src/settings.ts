@@ -8,11 +8,19 @@ import { useStore } from './store.ts'
 
 const KEY = 'sg3-settings'
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ sfx: volumes.sfx, voice: volumes.voice, music: getMusic() })) } catch { /* private mode */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ sfx: volumes.sfx, voice: volumes.voice, music: getMusic() }))
+  } catch {
+    /* private mode */
+  }
 }
 export function loadSettings() {
   let s: { sfx?: number; voice?: number; music?: number } = {}
-  try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { /* defaults */ }
+  try {
+    s = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+  } catch {
+    /* defaults */
+  }
   volumes.sfx = typeof s.sfx === 'number' ? s.sfx : 0.75
   volumes.voice = typeof s.voice === 'number' ? s.voice : 1
   setMusic(typeof s.music === 'number' ? s.music : 128)
@@ -35,7 +43,9 @@ export async function setFullscreen(on: boolean) {
       // Escape stays with the page: a short press is a key press, holding it leaves fullscreen
       await (navigator as Navigator & { keyboard?: { lock(keys?: string[]): Promise<void> } }).keyboard?.lock(['Escape'])
     } else if (!on && isFullscreen()) await document.exitFullscreen()
-  } catch { /* refused (no permission in this frame): the toggle shows the real state */ }
+  } catch {
+    /* refused (no permission in this frame): the toggle shows the real state */
+  }
   useStore.setState({ fullscreen: isFullscreen() })
 }
 
@@ -44,16 +54,35 @@ const clampUnit = (v: number) => (v < 0 ? 0 : 1 < v ? 1 : v)
 /** handles a settings target; returns false when it is not one */
 export function settingsTarget(t: string): boolean {
   switch (t) {
-    case 'inc_sfx': volumes.sfx = clampUnit(Math.fround(volumes.sfx + Math.fround(0.1))); break
-    case 'dec_sfx': volumes.sfx = clampUnit(Math.fround(volumes.sfx - Math.fround(0.1))); break
-    case 'inc_voice': volumes.voice = clampUnit(Math.fround(volumes.voice + Math.fround(0.1))); break
-    case 'dec_voice': volumes.voice = clampUnit(Math.fround(volumes.voice - Math.fround(0.1))); break
-    case 'inc_music': setMusic(Math.min(255, getMusic() + 25)); break
-    case 'dec_music': setMusic(Math.max(0, getMusic() - 25)); break
+    case 'inc_sfx':
+      volumes.sfx = clampUnit(Math.fround(volumes.sfx + Math.fround(0.1)))
+      break
+    case 'dec_sfx':
+      volumes.sfx = clampUnit(Math.fround(volumes.sfx - Math.fround(0.1)))
+      break
+    case 'inc_voice':
+      volumes.voice = clampUnit(Math.fround(volumes.voice + Math.fround(0.1)))
+      break
+    case 'dec_voice':
+      volumes.voice = clampUnit(Math.fround(volumes.voice - Math.fround(0.1)))
+      break
+    case 'inc_music':
+      setMusic(Math.min(255, getMusic() + 25))
+      break
+    case 'dec_music':
+      setMusic(Math.max(0, getMusic() - 25))
+      break
     // added by the port: the volume defaults of 0x41e690, leaving the screen mode alone
-    case 'reset_volume': volumes.sfx = 0.75; volumes.voice = 1; setMusic(128); break
-    case 'togglefs': setFullscreen(!isFullscreen()); return true
-    default: return false
+    case 'reset_volume':
+      volumes.sfx = 0.75
+      volumes.voice = 1
+      setMusic(128)
+      break
+    case 'togglefs':
+      setFullscreen(!isFullscreen())
+      return true
+    default:
+      return false
   }
   save()
   bump()
@@ -75,4 +104,6 @@ export function setSetting(name: string, v: number) {
   bump()
 }
 /** widgets re-read the settings when this changes (0x45a290 refreshes every widget of the dialog) */
-function bump() { useStore.setState(s => ({ settingsRev: s.settingsRev + 1 })) }
+function bump() {
+  useStore.setState(s => ({ settingsRev: s.settingsRev + 1 }))
+}

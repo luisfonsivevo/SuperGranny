@@ -15,7 +15,8 @@ const xml = (name: string) => (xmlCache[name] ??= parseXml(text(A + 'xml/' + nam
 function arts(n: XNode | null, want: Map<string, Recipe>): string[] {
   const out: string[] = []
   for (const k of n?.kids ?? []) {
-    const b = k.attrs.bitmap, a = k.attrs.alphamap
+    const b = k.attrs.bitmap,
+      a = k.attrs.alphamap
     if (!b) continue
     const key = base(b)
     if (!want.has(key)) want.set(key, a ? { b, a } : { b })
@@ -56,13 +57,22 @@ export function changeSkin(world: string, n: number) {
 }
 /** a level loaded ahead of its page (same skin), picked up by the Level page */
 let prepared: { key: string; p: Promise<Loaded> } | null = null
-export function prepareLevel(world: string, n: number) { const p = loadLevel(world, n); prepared = { key: world + n, p }; return p }
-export function takePrepared(world: string, n: number) { const r = prepared?.key === world + n ? prepared.p : null; prepared = null; return r }
+export function prepareLevel(world: string, n: number) {
+  const p = loadLevel(world, n)
+  prepared = { key: world + n, p }
+  return p
+}
+export function takePrepared(world: string, n: number) {
+  const r = prepared?.key === world + n ? prepared.p : null
+  prepared = null
+  return r
+}
 /** upsell/loadscreen: image, background, the text lines and autocontinue (ticks) */
 export function upsellScreen() {
   const ls = at(xml('game.txt'), 'game/upsell/loadscreen')
   return {
-    image: child(ls, 'image')?.attrs ?? {}, background: child(ls, 'background')?.attrs ?? {},
+    image: child(ls, 'image')?.attrs ?? {},
+    background: child(ls, 'background')?.attrs ?? {},
     texts: (ls?.kids ?? []).filter(k => k.tag === 'text').map(k => ({ x: +k.attrs.x, y: +k.attrs.y, text: k.attrs.text ?? '' })),
     autocontinue: parseFloat(textOf(child(ls, 'autocontinue')) || '-666'),
   }
@@ -76,21 +86,44 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     if (sets[s]) return
     const b = child(anims, s)
     if (!b) return
-    sets[s] = { anims: animList(b), left: arts(child(b, 'art_left'), want), right: arts(child(b, 'art_right'), want), art: arts(child(b, 'art'), want), sound }
+    sets[s] = {
+      anims: animList(b),
+      left: arts(child(b, 'art_left'), want),
+      right: arts(child(b, 'art_right'), want),
+      art: arts(child(b, 'art'), want),
+      sound,
+    }
   }
   for (const s of SETS_LR) addSet(s, s === 'granny' ? 'granny' : 'cat')
   for (const s of SETS_ONE) addSet(s, s === 'fx' ? undefined : s)
-  addSet('shine_fx')   // game.txt <fx><shine>
+  addSet('shine_fx') // game.txt <fx><shine>
   // particle images (the Game constructor: +0xc fx/white, +0x10 fx/blue, +0x14 fx/yellow)
-  for (const k of ['white', 'blue', 'yellow']) want.set('fx_' + k, { b: `${A}graphics/fx/${k}.png`, a: `${A}graphics/fx/alpha.png` })
+  for (const k of ['white', 'blue', 'yellow'])
+    want.set('fx_' + k, { b: `${A}graphics/fx/${k}.png`, a: `${A}graphics/fx/alpha.png` })
 
   const map = parseXml(text(`${A}maps/${world}/${n}.map`))
   const m = child(map, 'map')!
   const skinName = skinOf(textOf(child(m, 'skin')))
   const skin = child(at(xml('levelskin.txt'), 'levelskin'), skinName)
-  for (const k of ['dirt', 'rock', 'ladder', 'escapeladder', 'monkeybars', 'superrock', 'ice', 'discoveredfakegrass', 'discoveredfakerock', 'lava', 'water', 'lavabubbles', 'moving_platform', 'darkness']) {
+  for (const k of [
+    'dirt',
+    'rock',
+    'ladder',
+    'escapeladder',
+    'monkeybars',
+    'superrock',
+    'ice',
+    'discoveredfakegrass',
+    'discoveredfakerock',
+    'lava',
+    'water',
+    'lavabubbles',
+    'moving_platform',
+    'darkness',
+  ]) {
     const s = child(skin, k)
-    if (s?.attrs.bitmap) want.set('skin_' + k, s.attrs.alphamap ? { b: s.attrs.bitmap, a: s.attrs.alphamap } : { b: s.attrs.bitmap })
+    if (s?.attrs.bitmap)
+      want.set('skin_' + k, s.attrs.alphamap ? { b: s.attrs.bitmap, a: s.attrs.alphamap } : { b: s.attrs.bitmap })
   }
   // skin parts with their own animation (<crumbling><animator _extends=.../>): their sets, by part name
   const skinSets: Record<string, string> = {}
@@ -108,7 +141,10 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
   const flags: string[] = []
   const bgAnims: LevelData['bgAnims'] = []
   for (const o of child(skin, 'background')?.kids ?? []) {
-    const num = (p: string, d: number) => { const v = at(o, p); return v ? parseFloat(v.attrs.x ?? textOf(v)) : d }
+    const num = (p: string, d: number) => {
+      const v = at(o, p)
+      return v ? parseFloat(v.attrs.x ?? textOf(v)) : d
+    }
     if (o.attrs._class === 'SimpleMapBackgroundObject') {
       const b = child(o, 'bitmap')?.attrs.bitmap
       if (b && !want.has('bg')) want.set('bg', { b })
@@ -120,17 +156,32 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
         want.set(k, fr.attrs.alphamap ? { b: fr.attrs.bitmap, a: fr.attrs.alphamap } : { b: fr.attrs.bitmap })
         frames.push(k)
       }
-      const pos = child(o, 'position'), vel = child(o, 'velocity')
-      bgAnims.push({ frames, x: +(pos?.attrs.x ?? 0), y: +(pos?.attrs.y ?? 0), vx: +(vel?.attrs.x ?? 0), vy: +(vel?.attrs.y ?? 0),
-        frameTime: child(o, 'frame_time') ? num('frame_time', 2) : 2, pause: num('animpause', 0), initPause: child(o, 'initpause') ? num('initpause', 0) : 0,
-        loop: child(o, 'dont_loop') ? !(parseInt(textOf(child(o, 'dont_loop')), 10) || 0) : true })
+      const pos = child(o, 'position'),
+        vel = child(o, 'velocity')
+      bgAnims.push({
+        frames,
+        x: +(pos?.attrs.x ?? 0),
+        y: +(pos?.attrs.y ?? 0),
+        vx: +(vel?.attrs.x ?? 0),
+        vy: +(vel?.attrs.y ?? 0),
+        frameTime: child(o, 'frame_time') ? num('frame_time', 2) : 2,
+        pause: num('animpause', 0),
+        initPause: child(o, 'initpause') ? num('initpause', 0) : 0,
+        loop: child(o, 'dont_loop') ? !(parseInt(textOf(child(o, 'dont_loop')), 10) || 0) : true,
+      })
     }
   }
   const g = (k: string, f: string) => want.set(k, { b: `${A}graphics/${f}.png`, a: `${A}graphics/${f}-alpha.png` })
   g('hud', 'hud')
-  { const sb = dbNode('tiles/8/granny/shield_bitmap'); if (sb?.attrs.bitmap) want.set('granny_shield', { b: sb.attrs.bitmap, a: sb.attrs.alphamap }) }   // Grandma init: <shield_bitmap>
+  {
+    const sb = dbNode('tiles/8/granny/shield_bitmap')
+    if (sb?.attrs.bitmap) want.set('granny_shield', { b: sb.attrs.bitmap, a: sb.attrs.alphamap })
+  } // Grandma init: <shield_bitmap>
   const hudButton = at(xml('game.txt'), 'game/hud/button')
-  if (hudButton?.attrs.bitmap) want.set('hud_button', { b: hudButton.attrs.bitmap, a: hudButton.attrs.alphamap }); g('leftarrow', 'leftarrow'); g('rightarrow', 'rightarrow'); g('bottom_rightarrow', 'bottom_rightarrow')
+  if (hudButton?.attrs.bitmap) want.set('hud_button', { b: hudButton.attrs.bitmap, a: hudButton.attrs.alphamap })
+  g('leftarrow', 'leftarrow')
+  g('rightarrow', 'rightarrow')
+  g('bottom_rightarrow', 'bottom_rightarrow')
 
   const cellNodes = child(m, 'tiles')?.kids ?? []
   const cells = cellNodes.map(k => parseInt(k.tag, 10) || 0)
@@ -171,15 +222,23 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
   // the bomb's explosion (0x470120): animations/bomb_blow_animation, and the dirt and rock chunks cut by fx/blow_alpha
   if (cells.includes(57)) {
     addSet('bomb_blow_animation')
-    for (const k of ['dirt', 'rock']) { const sn = child(skin, k); if (sn?.attrs.bitmap) want.set('debris_' + k, { b: sn.attrs.bitmap, a: at(xml('game.txt'), 'game/fx/blow_alpha')?.attrs.bitmap }) }
+    for (const k of ['dirt', 'rock']) {
+      const sn = child(skin, k)
+      if (sn?.attrs.bitmap)
+        want.set('debris_' + k, { b: sn.attrs.bitmap, a: at(xml('game.txt'), 'game/fx/blow_alpha')?.attrs.bitmap })
+    }
   }
   // the shopping bag's throwable (/objects/throwable, 0x46c540)
   let throwable: LevelData['throwable']
   if (cells.includes(69)) {
     const th = at(xml('objects.txt'), 'objects/throwable')
     want.set('throwable', { b: textOf(child(th, 'bitmap')), a: textOf(child(th, 'alphamap')) })
-    throwable = { count: parseInt(textOf(child(th, 'count')), 10) || 1, gravity: parseFloat(textOf(child(th, 'gravity'))) || 0,
-      vx: parseFloat(textOf(child(th, 'velocityX'))) || 0, vy: parseFloat(textOf(child(th, 'velocityY'))) || 0 }
+    throwable = {
+      count: parseInt(textOf(child(th, 'count')), 10) || 1,
+      gravity: parseFloat(textOf(child(th, 'gravity'))) || 0,
+      vx: parseFloat(textOf(child(th, 'velocityX'))) || 0,
+      vy: parseFloat(textOf(child(th, 'velocityY'))) || 0,
+    }
   }
   // caged objects (<caged> n) get a Cage (animations/cage)
   if (cellData.some(c => c.caged !== undefined)) addSet('cage', 'cage')
@@ -209,8 +268,15 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     const set = child(a, 'animator')?.attrs._extends?.split('/').pop() ?? ''
     const sound = child(a, 'sfx')?.attrs._extends?.split('/').pop()
     addSet(set, sound)
-    agents[kind] = { set, sound, walk: parseFloat(a.attrs.walk_speed ?? '1'), climbDown: parseFloat(a.attrs.climb_down_speed ?? '1'),
-      climbUp: parseFloat(a.attrs.climb_up_speed ?? '1'), msg: textOf(child(a, 'granny_dead_msg')), name: a.attrs.name ?? '' }
+    agents[kind] = {
+      set,
+      sound,
+      walk: parseFloat(a.attrs.walk_speed ?? '1'),
+      climbDown: parseFloat(a.attrs.climb_down_speed ?? '1'),
+      climbUp: parseFloat(a.attrs.climb_up_speed ?? '1'),
+      msg: textOf(child(a, 'granny_dead_msg')),
+      name: a.attrs.name ?? '',
+    }
   }
   // the bat: /levelskin/<skin>/flying_creature (0x44ff00)
   if (cells.includes(91)) {
@@ -222,32 +288,62 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     }
   }
   // the poodle's eyes with the lights off (<104><spawn><demon_eyes>)
-  { const e = dbNode('tiles/104/spawn/demon_eyes'); if (cells.includes(104) && e?.attrs.bitmap) want.set('demon_eyes', e.attrs.alphamap ? { b: e.attrs.bitmap, a: e.attrs.alphamap } : { b: e.attrs.bitmap }) }
+  {
+    const e = dbNode('tiles/104/spawn/demon_eyes')
+    if (cells.includes(104) && e?.attrs.bitmap)
+      want.set('demon_eyes', e.attrs.alphamap ? { b: e.attrs.bitmap, a: e.attrs.alphamap } : { b: e.attrs.bitmap })
+  }
   // the robot's lightning (animator/animations_lightning, art_left_lightning, art_right_lightning)
   const lightning = (set: string) => {
     const b = child(anims, set)
     if (!b || sets[set + '_lightning']) return
     const an: Record<string, string> = {}
     for (const k of child(b, 'animations_lightning')?.kids ?? []) an[k.tag] = textOf(k)
-    sets[set + '_lightning'] = { anims: an, left: arts(child(b, 'art_left_lightning'), want), right: arts(child(b, 'art_right_lightning'), want), art: [] }
+    sets[set + '_lightning'] = {
+      anims: an,
+      left: arts(child(b, 'art_left_lightning'), want),
+      right: arts(child(b, 'art_right_lightning'), want),
+      art: [],
+    }
   }
   // enemies defined in tiles.txt itself (<10><spawn _class="Dog" walk_speed run_speed>, <104><spawn _class="DemonPoodle" ...>,
   // <102><monkey ...>, <103><spawn _class="WeinerDog">, <105><spawn _class="RobotSpawn" ...>)
-  for (const [t, kind, sub] of [[102, 'monkey', 'monkey'], [103, 'weinerdog', 'spawn'], [105, 'robot', 'spawn']] as [number, string, string][]) {
+  for (const [t, kind, sub] of [
+    [102, 'monkey', 'monkey'],
+    [103, 'weinerdog', 'spawn'],
+    [105, 'robot', 'spawn'],
+  ] as [number, string, string][]) {
     if (!cells.includes(t)) continue
-    const ty = types[t], a = ty?.attrs ?? {}
+    const ty = types[t],
+      a = ty?.attrs ?? {}
     const node = child(child(at(xml('tiles.txt'), 'tiles'), String(t)), sub)
-    agents[kind] = { set: ty?.extra?.[sub + '/animator'] ?? '', walk: parseFloat(a[sub + '/walk_speed'] ?? '1'), climbDown: parseFloat(a[sub + '/climb_down_speed'] ?? '1'),
-      climbUp: parseFloat(a[sub + '/climb_up_speed'] ?? '1'), msg: textOf(child(node, 'granny_dead_msg')), name: a[sub + '/name'] ?? '' }
+    agents[kind] = {
+      set: ty?.extra?.[sub + '/animator'] ?? '',
+      walk: parseFloat(a[sub + '/walk_speed'] ?? '1'),
+      climbDown: parseFloat(a[sub + '/climb_down_speed'] ?? '1'),
+      climbUp: parseFloat(a[sub + '/climb_up_speed'] ?? '1'),
+      msg: textOf(child(node, 'granny_dead_msg')),
+      name: a[sub + '/name'] ?? '',
+    }
     agents[kind].sound = sets[agents[kind].set]?.sound
     if (kind === 'robot') lightning(agents[kind].set)
   }
-  for (const [t, kind] of [[10, 'dog'], [104, 'demonpoodle']] as [number, string][]) {
+  for (const [t, kind] of [
+    [10, 'dog'],
+    [104, 'demonpoodle'],
+  ] as [number, string][]) {
     if (!cells.includes(t)) continue
     const ty = types[t]
     const a = ty?.attrs ?? {}
-    agents[kind] = { set: ty?.extra?.['spawn/animator'] ?? '', walk: parseFloat(a['spawn/walk_speed'] ?? '1'), run: parseFloat(a['spawn/run_speed'] ?? '1'),
-      climbDown: parseFloat(a['spawn/climb_down_speed'] ?? '1'), climbUp: parseFloat(a['spawn/climb_up_speed'] ?? '1'), msg: '', name: a['spawn/name'] ?? '' }
+    agents[kind] = {
+      set: ty?.extra?.['spawn/animator'] ?? '',
+      walk: parseFloat(a['spawn/walk_speed'] ?? '1'),
+      run: parseFloat(a['spawn/run_speed'] ?? '1'),
+      climbDown: parseFloat(a['spawn/climb_down_speed'] ?? '1'),
+      climbUp: parseFloat(a['spawn/climb_up_speed'] ?? '1'),
+      msg: '',
+      name: a['spawn/name'] ?? '',
+    }
     agents[kind].sound = sets[agents[kind].set]?.sound
   }
   // the skeleton poodle (<106><spawn _class="SkeletonPoodle">): its init (0x408ed0) reads only the animator and sfx -- no speeds,
@@ -257,21 +353,61 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     agents.skeletonpoodle = { set, sound: sets[set]?.sound, walk: 0, climbDown: 0, climbUp: 0, msg: '', name: '' }
   }
   const imgs = new Map<string, Img>()
-  await Promise.all([...want].map(async ([k, r]) => { imgs.set(k, await image(r)) }))
-  const music = parseInt(textOf(child(m, 'music')), 10) || 0, bonus = (parseInt(textOf(child(m, 'bonus')), 10) || 0) !== 0   // 0x479490
-  return { data: { throwable, world, strings: Object.fromEntries((at(xml('strings.txt'), 'strings')?.kids ?? []).map(k => ['strings/' + k.tag, textOf(k)])), name: textOf(child(m, 'name')), cells, cellData, types, sets, tips, first, flags, bgAnims, tutorial: isTut, bonus, drmeow: soundList(child(skin, 'drmeow')), skinName, agents, skinSets }, imgs, music, bonus }
+  await Promise.all(
+    [...want].map(async ([k, r]) => {
+      imgs.set(k, await image(r))
+    }),
+  )
+  const music = parseInt(textOf(child(m, 'music')), 10) || 0,
+    bonus = (parseInt(textOf(child(m, 'bonus')), 10) || 0) !== 0 // 0x479490
+  return {
+    data: {
+      throwable,
+      world,
+      strings: Object.fromEntries((at(xml('strings.txt'), 'strings')?.kids ?? []).map(k => ['strings/' + k.tag, textOf(k)])),
+      name: textOf(child(m, 'name')),
+      cells,
+      cellData,
+      types,
+      sets,
+      tips,
+      first,
+      flags,
+      bgAnims,
+      tutorial: isTut,
+      bonus,
+      drmeow: soundList(child(skin, 'drmeow')),
+      skinName,
+      agents,
+      skinSets,
+    },
+    imgs,
+    music,
+    bonus,
+  }
 }
 
 function tipOf(k: XNode, want: Map<string, Recipe>): TipData {
-  const rect = child(k, 'rect'), off = child(k, 'offset')
-  const bm = child(k, 'bitmap')?.attrs.bitmap ?? '', al = child(k, 'alpha')?.attrs.bitmap
+  const rect = child(k, 'rect'),
+    off = child(k, 'offset')
+  const bm = child(k, 'bitmap')?.attrs.bitmap ?? '',
+    al = child(k, 'alpha')?.attrs.bitmap
   const img = 'tipwin_' + base(bm)
   if (bm) want.set(img, al ? { b: bm, a: al } : { b: bm })
   const flag = (a: string) => (k.attrs[a] !== undefined ? (parseInt(k.attrs[a], 10) || 0) !== 0 : false)
-  const d: TipData = { x: +k.attrs.x, y: +k.attrs.y, strings: [], arrows: [], img,
+  const d: TipData = {
+    x: +k.attrs.x,
+    y: +k.attrs.y,
+    strings: [],
+    arrows: [],
+    img,
     rect: [+(rect?.attrs.x ?? 0), +(rect?.attrs.y ?? 0), +(rect?.attrs.w ?? 0), +(rect?.attrs.h ?? 0)],
-    off: [+(off?.attrs.x ?? 0), +(off?.attrs.y ?? 0)], dynamic: flag('dynamic'), blocking: flag('blocking'), disabled: flag('disabled'),
-    sound: child(k, 'soundfx')?.attrs.file }
+    off: [+(off?.attrs.x ?? 0), +(off?.attrs.y ?? 0)],
+    dynamic: flag('dynamic'),
+    blocking: flag('blocking'),
+    disabled: flag('disabled'),
+    sound: child(k, 'soundfx')?.attrs.file,
+  }
   for (const s of child(k, 'strings')?.kids ?? []) d.strings.push(s.text.replace(/\r/g, '').trim())
   for (const a of k.kids.filter(c => c.tag === 'arrow')) {
     const arrowArt = child(a, 'bitmap')
@@ -293,8 +429,11 @@ function tipOf(k: XNode, want: Map<string, Recipe>): TipData {
 
 /** the HUD menu button's art and size, and the HUD height (for the in-game menu button) */
 export async function hudButtonArt() {
-  const b = at(xml('game.txt'), 'game/hud/button'), hb = at(xml('game.txt'), 'game/hud/bitmap')
+  const b = at(xml('game.txt'), 'game/hud/button'),
+    hb = at(xml('game.txt'), 'game/hud/bitmap')
   if (!b?.attrs.bitmap || !hb?.attrs.bitmap) return null
-  const recipe = { b: b.attrs.bitmap, a: b.attrs.alphamap }, im = await image(recipe), hud = await image({ b: hb.attrs.bitmap, a: hb.attrs.alphamap })
+  const recipe = { b: b.attrs.bitmap, a: b.attrs.alphamap },
+    im = await image(recipe),
+    hud = await image({ b: hb.attrs.bitmap, a: hb.attrs.alphamap })
   return { recipe, w: im.w, h: im.h, hudH: hud.h }
 }

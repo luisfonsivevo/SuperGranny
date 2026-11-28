@@ -19,13 +19,22 @@ export function commonCenter(a: Rect, b: Rect): Vec {
   const xs = [a.x, b.x, single(a.w + a.x), single(b.w + b.x)]
   const ys = [a.y, b.y, single(a.h + a.y), single(b.h + b.y)]
   const mid = (v: number[]) => {
-    let lo = v[1] < v[0] ? 1 : 0, hi = v[0] < v[1] ? 1 : 0
+    let lo = v[1] < v[0] ? 1 : 0,
+      hi = v[0] < v[1] ? 1 : 0
     if (v[2] < v[lo]) lo = 2
     if (v[hi] < v[2]) hi = 2
     if (v[3] < v[lo]) lo = 3
     if (v[hi] < v[3]) hi = 3
-    let p = -1, q = -1
-    for (let i = 0; i < 4; i++) if (i !== lo && i !== hi) { if (p !== -1) { q = i; break } p = i }
+    let p = -1,
+      q = -1
+    for (let i = 0; i < 4; i++)
+      if (i !== lo && i !== hi) {
+        if (p !== -1) {
+          q = i
+          break
+        }
+        p = i
+      }
     return single((v[q] + v[p]) * 0.5)
   }
   return { x: mid(xs), y: mid(ys), z: 0 }
@@ -35,10 +44,16 @@ export function commonCenter(a: Rect, b: Rect): Vec {
 export function contactSide(r: Rect, c: Vec, vel: Vec, dt: number): number {
   let side = 4
   let d = Math.abs(single(r.h + r.y) - c.y)
-  if (Math.abs(c.y - r.y) < d) { side = 3; d = Math.abs(c.y - r.y) }
+  if (Math.abs(c.y - r.y) < d) {
+    side = 3
+    d = Math.abs(c.y - r.y)
+  }
   if (Math.abs(vel.y) * dt + 3.0 <= d) {
     const dr = Math.abs(single(r.w + r.x) - c.x)
-    if (dr < d) { side = 2; d = dr }
+    if (dr < d) {
+      side = 2
+      d = dr
+    }
     if (Math.abs(c.x - r.x) < d) side = 1
   }
   return side

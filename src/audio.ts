@@ -8,39 +8,74 @@ import { pages } from './ui.ts'
    which sandboxed previewers may block for media. The context starts suspended and resumes on the first click or key. */
 let ctx: AudioContext | null = null
 const ac = () => (ctx ??= new AudioContext())
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { void ac().resume() }, { capture: true })
+for (const ev of ['pointerdown', 'keydown'])
+  addEventListener(
+    ev,
+    () => {
+      void ac().resume()
+    },
+    { capture: true },
+  )
 
 const buffers = new Map<string, Promise<AudioBuffer | null>>()
 function decode(path: string) {
   let b = buffers.get(path)
-  if (!b) { b = ac().decodeAudioData(bytes(path).slice().buffer).catch(() => null); buffers.set(path, b) }
+  if (!b) {
+    b = ac()
+      .decodeAudioData(bytes(path).slice().buffer)
+      .catch(() => null)
+    buffers.set(path, b)
+  }
   return b
 }
 
-let current = '', track: AudioBufferSourceNode | null = null, gen = 0
+let current = '',
+  track: AudioBufferSourceNode | null = null,
+  gen = 0
 /* the music volume (0x4ef7dc+0x94 -> a 0..1 float; the game reads and sets it as 0..255) */
 let musicGain: GainNode | null = null
 let musicF = Math.fround(128 / 255)
-const mg = () => { if (!musicGain) { musicGain = ac().createGain(); musicGain.gain.value = musicF; musicGain.connect(ac().destination) } return musicGain }
+const mg = () => {
+  if (!musicGain) {
+    musicGain = ac().createGain()
+    musicGain.gain.value = musicF
+    musicGain.connect(ac().destination)
+  }
+  return musicGain
+}
 /** 0x47d380: set from 0..255, clamped to 0..1 */
-export function setMusic(n: number) { musicF = Math.fround(Math.min(1, Math.max(0, n / 255))); if (musicGain) musicGain.gain.value = musicF }
+export function setMusic(n: number) {
+  musicF = Math.fround(Math.min(1, Math.max(0, n / 255)))
+  if (musicGain) musicGain.gain.value = musicF
+}
 /** 0x47d3d0: ftol(volume * 255) */
-export function getMusic() { return Math.trunc(Math.fround(musicF * 255)) }
-export const volumes = { sfx: 0.75, voice: 1 }   // 0x4ef7ec / 0x4ef7e8
+export function getMusic() {
+  return Math.trunc(Math.fround(musicF * 255))
+}
+export const volumes = { sfx: 0.75, voice: 1 } // 0x4ef7ec / 0x4ef7e8
 /** UIMusic / the level track: the same file keeps playing; another replaces it */
 export function music(path: string, loop = true) {
   if (!has(path) || current === path) return
   current = path
   const my = ++gen
-  track?.stop(); track = null
+  track?.stop()
+  track = null
   decode(path).then(buf => {
     if (!buf || my !== gen) return
     const s = ac().createBufferSource()
-    s.buffer = buf; s.loop = loop; s.connect(mg()); s.start()
+    s.buffer = buf
+    s.loop = loop
+    s.connect(mg())
+    s.start()
     track = s
   })
 }
-export function stopMusic() { current = ''; gen++; track?.stop(); track = null }
+export function stopMusic() {
+  current = ''
+  gen++
+  track?.stop()
+  track = null
+}
 
 /* ---- which page plays what: the page's UIMusic (its own, or one inherited through _extends) ---- */
 export function musicForPage(name: string) {
@@ -61,9 +96,12 @@ export function sfx(path: string, volume = volumes.sfx) {
   if (!has(path)) return
   decode(path).then(buf => {
     if (!buf) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     g.gain.value = volume
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start()
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
   })
 }
 
@@ -80,9 +118,13 @@ export function sfxTables() {
   for (const set of root?.kids ?? []) {
     const t: Record<string, SfxEntry[]> = {}
     for (const a of set.kids) {
-      const list = a.kids.filter(k => k.tag === 'sfx' && k.attrs.file).map(k => ({
-        file: k.attrs.file, voice: k.attrs.type === 'voice', weight: parseInt(k.attrs.weight ?? '1', 10) || 1,
-      }))
+      const list = a.kids
+        .filter(k => k.tag === 'sfx' && k.attrs.file)
+        .map(k => ({
+          file: k.attrs.file,
+          voice: k.attrs.type === 'voice',
+          weight: parseInt(k.attrs.weight ?? '1', 10) || 1,
+        }))
       if (list.length) t[a.tag] = list
     }
     tables[set.tag] = t
@@ -92,42 +134,83 @@ export function sfxTables() {
 let voiceSource: AudioBufferSourceNode | null = null
 const spoken = new Set<string>()
 export const voiceRules = { tutorial: false }
-export function newLevelVoices(tutorial: boolean) { spoken.clear(); voiceRules.tutorial = tutorial }
-function canPlay(e: SfxEntry) { return !e.voice || (!voiceRules.tutorial && !voiceSource && !spoken.has(e.file)) }
+export function newLevelVoices(tutorial: boolean) {
+  spoken.clear()
+  voiceRules.tutorial = tutorial
+}
+function canPlay(e: SfxEntry) {
+  return !e.voice || (!voiceRules.tutorial && !voiceSource && !spoken.has(e.file))
+}
 function playEntry(e: SfxEntry) {
   if (!has(e.file)) return
   if (e.voice) spoken.add(e.file)
   const isVoice = e.voice
   decode(e.file).then(buf => {
     if (!buf) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     // 0x470db0 -> 0x480b10/0x480b90: the channel volume is the global sfx (or voice) volume
     g.gain.value = isVoice ? volumes.voice : volumes.sfx
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start()
-    if (isVoice) { voiceSource = s; s.onended = () => { if (voiceSource === s) voiceSource = null } }
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
+    if (isVoice) {
+      voiceSource = s
+      s.onended = () => {
+        if (voiceSource === s) voiceSource = null
+      }
+    }
   })
 }
 /** 0x471db0 on any node: each child (whatever its tag) is one entry (file, type voice/sfx, weight) */
 export function soundList(n: XNode | null | undefined): SfxEntry[] {
-  return (n?.kids ?? []).filter(k => k.attrs.file).map(k => ({ file: k.attrs.file, voice: k.attrs.type === 'voice', weight: parseInt(k.attrs.weight ?? '1', 10) || 1 }))
+  return (n?.kids ?? [])
+    .filter(k => k.attrs.file)
+    .map(k => ({ file: k.attrs.file, voice: k.attrs.type === 'voice', weight: parseInt(k.attrs.weight ?? '1', 10) || 1 }))
 }
 /** 0x471290 on a sound list: a random entry (retried up to 10 times while it cannot play); stop() is 0x470f10 */
 export function playList(list: SfxEntry[], rnd: () => number): { stop: () => void } {
-  let src: AudioBufferSourceNode | null = null, stopped = false
-  const h = { stop: () => { stopped = true; try { src?.stop() } catch { /* not started */ } } }
+  let src: AudioBufferSourceNode | null = null,
+    stopped = false
+  const h = {
+    stop: () => {
+      stopped = true
+      try {
+        src?.stop()
+      } catch {
+        /* not started */
+      }
+    },
+  }
   if (!list.length) return h
   const total = list.reduce((s, e) => s + e.weight, 0)
-  const pick = () => { let r = rnd() % total; for (const e of list) { if (r < e.weight) return e; r -= e.weight } return list[0] }
+  const pick = () => {
+    let r = rnd() % total
+    for (const e of list) {
+      if (r < e.weight) return e
+      r -= e.weight
+    }
+    return list[0]
+  }
   let e = pick()
   for (let i = 0; !canPlay(e) && i < 10; i++) e = pick()
   if (!canPlay(e) || !has(e.file)) return h
   if (e.voice) spoken.add(e.file)
   decode(e.file).then(buf => {
     if (!buf || stopped) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     g.gain.value = e.voice ? volumes.voice : volumes.sfx
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start(); src = s
-    if (e.voice) { voiceSource = s; s.onended = () => { if (voiceSource === s) voiceSource = null } }
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
+    src = s
+    if (e.voice) {
+      voiceSource = s
+      s.onended = () => {
+        if (voiceSource === s) voiceSource = null
+      }
+    }
   })
   return h
 }
@@ -136,7 +219,14 @@ export function playTable(set: string | undefined, name: string, rnd: () => numb
   const list = set ? sfxTables()[set]?.[name] : undefined
   if (!list) return
   const total = list.reduce((s, e) => s + e.weight, 0)
-  const pick = () => { let r = rnd() % total; for (const e of list) { if (r < e.weight) return e; r -= e.weight } return list[0] }
+  const pick = () => {
+    let r = rnd() % total
+    for (const e of list) {
+      if (r < e.weight) return e
+      r -= e.weight
+    }
+    return list[0]
+  }
   // 0x471290: a given index plays that entry (a random one is picked instead while it cannot play)
   let e = 0 <= idx && idx < list.length ? list[idx] : pick()
   for (let i = 0; !canPlay(e) && i < 10; i++) e = pick()
@@ -148,19 +238,36 @@ export function playTable(set: string | undefined, name: string, rnd: () => numb
 let voGen = 0
 let voSource: AudioBufferSourceNode | null = null
 /** 0x4147b0: the tips' channel stopped when the map goes */
-export function stopVoiceover() { voGen++; try { voSource?.stop() } catch { /* not started */ } voSource = null }
+export function stopVoiceover() {
+  voGen++
+  try {
+    voSource?.stop()
+  } catch {
+    /* not started */
+  }
+  voSource = null
+}
 export function voiceover(file: string) {
   if (!has(file)) return
   const mine = ++voGen
-  try { voSource?.stop() } catch { /* not started */ }
+  try {
+    voSource?.stop()
+  } catch {
+    /* not started */
+  }
   voSource = null
   decode(file).then(buf => {
     if (!buf || mine !== voGen) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     g.gain.value = volumes.voice
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start()
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
     voSource = s
-    s.onended = () => { if (voSource === s) voSource = null }
+    s.onended = () => {
+      if (voSource === s) voSource = null
+    }
   })
 }
 
@@ -191,14 +298,27 @@ export function voiceForPage(name: string): (() => void) | undefined {
   const max = v!.maxMusic ?? 0x4b
   const saved = getMusic()
   setMusic(Math.min(saved, max))
-  let src: AudioBufferSourceNode | null = null, closed = false
+  let src: AudioBufferSourceNode | null = null,
+    closed = false
   decode(file).then(buf => {
     if (!buf || closed) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     g.gain.value = volumes.voice
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start(); src = s
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
+    src = s
   })
-  return () => { closed = true; setMusic(saved); try { src?.stop() } catch { /* already ended */ } }
+  return () => {
+    closed = true
+    setMusic(saved)
+    try {
+      src?.stop()
+    } catch {
+      /* already ended */
+    }
+  }
 }
 /** tips.txt /tips/tips/<name>: position, strings and its template bitmap, read from the archive */
 export function tipDef(name: string) {
@@ -207,21 +327,33 @@ export function tipDef(name: string) {
   if (!t) return null
   const tpl = t.attrs._extends?.split('/').pop() ?? 'template'
   const tn = at(root, 'tips/' + tpl)
-  return { x: +(t.attrs.x ?? 0), y: +(t.attrs.y ?? 0), strings: (child(t, 'strings')?.kids ?? []).map(k => k.text.replace(/\r/g, '').trim()),
-    bitmap: child(tn, 'bitmap')?.attrs.bitmap ?? '', alpha: child(tn, 'alpha')?.attrs.bitmap }
+  return {
+    x: +(t.attrs.x ?? 0),
+    y: +(t.attrs.y ?? 0),
+    strings: (child(t, 'strings')?.kids ?? []).map(k => k.text.replace(/\r/g, '').trim()),
+    bitmap: child(tn, 'bitmap')?.attrs.bitmap ?? '',
+    alpha: child(tn, 'alpha')?.attrs.bitmap,
+  }
 }
 
 /** UISlider's <checksound> (0x45bd50): the slider's own channel is stopped and the sound restarted at the slider's value */
 const checks = new Map<string, AudioBufferSourceNode>()
 export function checkSound(file: string, volume: number) {
   if (!has(file)) return
-  try { checks.get(file)?.stop() } catch { /* ended */ }
+  try {
+    checks.get(file)?.stop()
+  } catch {
+    /* ended */
+  }
   checks.delete(file)
   decode(file).then(buf => {
     if (!buf) return
-    const s = ac().createBufferSource(), g = ac().createGain()
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
     g.gain.value = volume
-    s.buffer = buf; s.connect(g).connect(ac().destination); s.start()
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.start()
     checks.set(file, s)
   })
 }

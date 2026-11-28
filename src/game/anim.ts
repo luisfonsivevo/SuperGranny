@@ -9,15 +9,19 @@ import type { Img } from '../archive.ts'
 
 type Frame = {
   img: Img
-  sx: number; sy: number; sw: number; sh: number
-  ax: number; ay: number   // anchor (+0x10/+0x14), already mirrored for flipped sets
-  dur: number              // ticks (float)
+  sx: number
+  sy: number
+  sw: number
+  sh: number
+  ax: number
+  ay: number // anchor (+0x10/+0x14), already mirrored for flipped sets
+  dur: number // ticks (float)
 }
 
 class Animation {
   frames: Frame[] = []
-  frame = 0      // +0x20
-  timer = 0      // +0x24
+  frame = 0 // +0x20
+  timer = 0 // +0x24
   constructor(readonly name: string) {}
 }
 
@@ -27,7 +31,11 @@ function parseFrame(tok: string, arts: Img[], flip: boolean): Frame {
     const [ns, ts] = tok.split(':')
     const n = parseInt(ns, 10)
     const dur = single(parseFloat(ts))
-    let img = arts[0], acc = 0, i = 0, perRow = 1, cells = 0
+    let img = arts[0],
+      acc = 0,
+      i = 0,
+      perRow = 1,
+      cells = 0
     if (n >= 0) {
       for (;;) {
         img = arts[i]
@@ -41,7 +49,10 @@ function parseFrame(tok: string, arts: Img[], flip: boolean): Frame {
     const local = n + (cells - acc)
     return { img, sx: (local % perRow) << 5, sy: ((local / perRow) | 0) << 5, sw: 32, sh: 32, ax: 16, ay: 32, dur }
   }
-  const p = tok.split(/[(),:]+/).filter(Boolean).map(Number)
+  const p = tok
+    .split(/[(),:]+/)
+    .filter(Boolean)
+    .map(Number)
   let [x, y, w, h, ax, ay, dur] = p
   if (flip) ax = w - ax
   const img = arts[(x / 256) | 0]
@@ -50,7 +61,7 @@ function parseFrame(tok: string, arts: Img[], flip: boolean): Frame {
 
 export class AnimSet {
   private anims = new Map<string, Animation>()
-  cur: Animation | null = null   // +0x28
+  cur: Animation | null = null // +0x28
   /** the object's sfx.txt set (+0x14): play(name) also plays that set's entry of the same name */
   sound?: string
   constructor(table: Record<string, string>, arts: Img[], flip = false, sound?: string) {
@@ -67,12 +78,17 @@ export class AnimSet {
   play(name: string, sound = true, idx = -1) {
     const a = this.anims.get(name) ?? null
     this.cur = a
-    if (a) { a.frame = 0; a.timer = a.frames[0].dur }
+    if (a) {
+      a.frame = 0
+      a.timer = a.frames[0].dur
+    }
     if (sound && this.sound) playTable(this.sound, name, rand, idx)
     return a
   }
   /** Total length in ticks (+0x1c of the animation). */
-  length() { return this.cur ? this.cur.frames.reduce((s, fr) => single(s + fr.dur), 0) : 0 }
+  length() {
+    return this.cur ? this.cur.frames.reduce((s, fr) => single(s + fr.dur), 0) : 0
+  }
   /** 0x403b50: returns false once a non-looping animation has passed its last frame. */
   advance(dt: number, loop: boolean): boolean {
     const a = this.cur
@@ -82,7 +98,10 @@ export class AnimSet {
     while (a.timer < 0) {
       a.frame++
       if (!loop) {
-        if (a.frames.length <= a.frame) { a.frame = a.frames.length - 1; ok = false }
+        if (a.frames.length <= a.frame) {
+          a.frame = a.frames.length - 1
+          ok = false
+        }
       } else a.frame %= a.frames.length
       a.timer = single(a.frames[a.frame].dur + a.timer)
     }

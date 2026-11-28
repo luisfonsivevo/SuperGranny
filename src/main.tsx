@@ -28,10 +28,17 @@ async function boot() {
   await screen.ready
   // the first half of the bar is the data as it downloads; the second half the menu art (how much there is is only known
   // once the pages have been read from the data)
-  const total = screen.total, half = total >> 1
-  await loadData(async f => { while (screen.steps < Math.round(f * half)) await step() })
+  const total = screen.total,
+    half = total >> 1
+  await loadData(async f => {
+    while (screen.steps < Math.round(f * half)) await step()
+  })
   // the fonts' bitmaps as web fonts for the text (bitmapFonts.ts), each one a load step
-  for (const f of fontFiles(names().filter(n => /^assets\/xml\/.*\.txt$/.test(n)).map(text))) {
+  for (const f of fontFiles(
+    names()
+      .filter(n => /^assets\/xml\/.*\.txt$/.test(n))
+      .map(text),
+  )) {
     const family = familyOf(f.bitmap)
     if (!hasFont(family)) await addFont(await makeFont(family, bytes(f.bitmap), bytes(f.alpha), text(f.metrics)))
     await step()
@@ -40,7 +47,11 @@ async function boot() {
   buildChrome()
   const n = artCount()
   let done = 0
-  await loadMenuArt(async () => { done++; const want = half + Math.round((done / n) * (total - half)); while (screen.steps < want) await step() })
+  await loadMenuArt(async () => {
+    done++
+    const want = half + Math.round((done / n) * (total - half))
+    while (screen.steps < want) await step()
+  })
   loadSettings()
   start()
   initGame()
@@ -50,6 +61,8 @@ async function boot() {
   flushSync(() => root.render(<App />))
   screen.close()
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { boot() })
+if (document.readyState === 'loading')
+  document.addEventListener('DOMContentLoaded', () => {
+    boot()
+  })
 else boot()
-

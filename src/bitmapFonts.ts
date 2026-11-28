@@ -26,39 +26,69 @@ async function inflate(parts: Uint8Array[]): Promise<Uint8Array> {
   return new Uint8Array(await new Response(s).arrayBuffer())
 }
 async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Uint8Array }> {
-  let p = 8, w = 0, h = 0, depth = 0, type = 0, interlace = 0
+  let p = 8,
+    w = 0,
+    h = 0,
+    depth = 0,
+    type = 0,
+    interlace = 0
   let pal: Uint8Array = new Uint8Array(0)
   const idat: Uint8Array[] = []
   while (p < b.length) {
-    const len = u32(b, p), tag = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]), d = b.subarray(p + 8, p + 8 + len)
-    if (tag === 'IHDR') { w = u32(d, 0); h = u32(d, 4); depth = d[8]; type = d[9]; interlace = d[12] }
-    else if (tag === 'PLTE') pal = d
+    const len = u32(b, p),
+      tag = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]),
+      d = b.subarray(p + 8, p + 8 + len)
+    if (tag === 'IHDR') {
+      w = u32(d, 0)
+      h = u32(d, 4)
+      depth = d[8]
+      type = d[9]
+      interlace = d[12]
+    } else if (tag === 'PLTE') pal = d
     else if (tag === 'IDAT') idat.push(d)
     else if (tag === 'IEND') break
     p += 12 + len
   }
   const bpp = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[type]
   if (depth !== 8 || !bpp || interlace) throw new Error(`unsupported PNG: depth ${depth} type ${type} interlace ${interlace}`)
-  const raw = await inflate(idat), stride = w * bpp
+  const raw = await inflate(idat),
+    stride = w * bpp
   const px = new Uint8Array(stride * h)
   for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, o = y * stride
+    const f = raw[y * (stride + 1)],
+      src = y * (stride + 1) + 1,
+      o = y * stride
     for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? px[o + x - bpp] : 0, up = y ? px[o - stride + x] : 0, c = x >= bpp && y ? px[o - stride + x - bpp] : 0
+      const a = x >= bpp ? px[o + x - bpp] : 0,
+        up = y ? px[o - stride + x] : 0,
+        c = x >= bpp && y ? px[o - stride + x - bpp] : 0
       let v = raw[src + x]
       if (f === 1) v += a
       else if (f === 2) v += up
       else if (f === 3) v += (a + up) >> 1
-      else if (f === 4) { const q = a + up - c, pa = Math.abs(q - a), pb = Math.abs(q - up), pc = Math.abs(q - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c }
+      else if (f === 4) {
+        const q = a + up - c,
+          pa = Math.abs(q - a),
+          pb = Math.abs(q - up),
+          pc = Math.abs(q - c)
+        v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c
+      }
       px[o + x] = v & 255
     }
   }
   const rgb = new Uint8Array(w * h * 3)
   for (let i = 0; i < w * h; i++) {
     const s = i * bpp
-    if (type === 3) { rgb[i * 3] = pal[px[s] * 3]; rgb[i * 3 + 1] = pal[px[s] * 3 + 1]; rgb[i * 3 + 2] = pal[px[s] * 3 + 2] }
-    else if (type === 0 || type === 4) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = px[s]
-    else { rgb[i * 3] = px[s]; rgb[i * 3 + 1] = px[s + 1]; rgb[i * 3 + 2] = px[s + 2] }
+    if (type === 3) {
+      rgb[i * 3] = pal[px[s] * 3]
+      rgb[i * 3 + 1] = pal[px[s] * 3 + 1]
+      rgb[i * 3 + 2] = pal[px[s] * 3 + 2]
+    } else if (type === 0 || type === 4) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = px[s]
+    else {
+      rgb[i * 3] = px[s]
+      rgb[i * 3 + 1] = px[s + 1]
+      rgb[i * 3 + 2] = px[s + 2]
+    }
   }
   return { w, h, rgb }
 }
@@ -67,10 +97,13 @@ async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Ui
 type Pt = [number, number]
 function trace(on: (x: number, y: number) => boolean, cw: number, ch: number): Pt[][] {
   // directed edges around every pixel, filled side on the right in y-down coordinates; shared edges cancel out
-  const out = new Map<number, number[]>()   // start vertex -> end vertices
+  const out = new Map<number, number[]>() // start vertex -> end vertices
   const key = (x: number, y: number) => y * (cw + 1) + x
   const add = (x0: number, y0: number, x1: number, y1: number) => {
-    const k = key(x0, y0); let l = out.get(k); if (!l) out.set(k, l = []); l.push(key(x1, y1))
+    const k = key(x0, y0)
+    let l = out.get(k)
+    if (!l) out.set(k, (l = []))
+    l.push(key(x1, y1))
   }
   for (let y = 0; y < ch; y++)
     for (let x = 0; x < cw; x++) {
@@ -85,11 +118,16 @@ function trace(on: (x: number, y: number) => boolean, cw: number, ch: number): P
     while (l.length) {
       const pts: number[] = [start]
       let at = l.pop()!
-      while (at !== start) { pts.push(at); at = out.get(at)!.pop()! }
+      while (at !== start) {
+        pts.push(at)
+        at = out.get(at)!.pop()!
+      }
       // corners only
-      const n = pts.length, xy = pts.map(k => [k % (cw + 1), Math.trunc(k / (cw + 1))] as Pt)
+      const n = pts.length,
+        xy = pts.map(k => [k % (cw + 1), Math.trunc(k / (cw + 1))] as Pt)
       const c = xy.filter((q, i) => {
-        const a = xy[(i + n - 1) % n], b = xy[(i + 1) % n]
+        const a = xy[(i + n - 1) % n],
+          b = xy[(i + 1) % n]
         return (q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0]) !== 0
       })
       loops.push(c)
@@ -101,38 +139,65 @@ function trace(on: (x: number, y: number) => boolean, cw: number, ch: number): P
 /* ---- the sfnt tables ---- */
 class W {
   private b: number[] = []
-  u8(v: number) { this.b.push(v & 255); return this }
-  u16(v: number) { return this.u8(v >> 8).u8(v) }
-  i16(v: number) { return this.u16(v & 0xffff) }
-  u32(v: number) { return this.u16(v >>> 16).u16(v & 0xffff) }
-  bytes(a: ArrayLike<number>) { for (let i = 0; i < a.length; i++) this.b.push(a[i]); return this }
-  get length() { return this.b.length }
-  buf() { return Uint8Array.from(this.b) }
+  u8(v: number) {
+    this.b.push(v & 255)
+    return this
+  }
+  u16(v: number) {
+    return this.u8(v >> 8).u8(v)
+  }
+  i16(v: number) {
+    return this.u16(v & 0xffff)
+  }
+  u32(v: number) {
+    return this.u16(v >>> 16).u16(v & 0xffff)
+  }
+  bytes(a: ArrayLike<number>) {
+    for (let i = 0; i < a.length; i++) this.b.push(a[i])
+    return this
+  }
+  get length() {
+    return this.b.length
+  }
+  buf() {
+    return Uint8Array.from(this.b)
+  }
 }
 
-type Glyph = { contours: Pt[][]; adv: number }   // points in font units
+type Glyph = { contours: Pt[][]; adv: number } // points in font units
 
 function glyf(g: Glyph): { data: Uint8Array; xMin: number; yMin: number; xMax: number; yMax: number; points: number } {
   const pts = g.contours.flat()
   if (!pts.length) return { data: new Uint8Array(0), xMin: 0, yMin: 0, xMax: 0, yMax: 0, points: 0 }
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1])
+  const xs = pts.map(p => p[0]),
+    ys = pts.map(p => p[1])
   const box = { xMin: Math.min(...xs), yMin: Math.min(...ys), xMax: Math.max(...xs), yMax: Math.max(...ys) }
   const w = new W().i16(g.contours.length).i16(box.xMin).i16(box.yMin).i16(box.xMax).i16(box.yMax)
   let end = -1
-  for (const c of g.contours) w.u16(end += c.length)
-  w.u16(0)   // no instructions
-  const flags: number[] = [], dx = new W(), dy = new W()
-  let px = 0, py = 0
+  for (const c of g.contours) w.u16((end += c.length))
+  w.u16(0) // no instructions
+  const flags: number[] = [],
+    dx = new W(),
+    dy = new W()
+  let px = 0,
+    py = 0
   for (const [x, y] of pts) {
-    let f = 1   // on curve
-    const ax = x - px, ay = y - py
+    let f = 1 // on curve
+    const ax = x - px,
+      ay = y - py
     if (ax === 0) f |= 0x10
-    else if (Math.abs(ax) < 256) { f |= 0x02 | (ax > 0 ? 0x10 : 0); dx.u8(Math.abs(ax)) }
-    else dx.i16(ax)
+    else if (Math.abs(ax) < 256) {
+      f |= 0x02 | (ax > 0 ? 0x10 : 0)
+      dx.u8(Math.abs(ax))
+    } else dx.i16(ax)
     if (ay === 0) f |= 0x20
-    else if (Math.abs(ay) < 256) { f |= 0x04 | (ay > 0 ? 0x20 : 0); dy.u8(Math.abs(ay)) }
-    else dy.i16(ay)
-    flags.push(f); px = x; py = y
+    else if (Math.abs(ay) < 256) {
+      f |= 0x04 | (ay > 0 ? 0x20 : 0)
+      dy.u8(Math.abs(ay))
+    } else dy.i16(ay)
+    flags.push(f)
+    px = x
+    py = y
   }
   w.bytes(flags).bytes(dx.buf()).bytes(dy.buf())
   while (w.length & 3) w.u8(0)
@@ -145,21 +210,40 @@ function cmap(map: [number, number][]): Uint8Array {
   const segs: Seg[] = []
   for (const [c, g] of map) {
     const s = segs[segs.length - 1]
-    if (s && s.end === c - 1) { s.end = c; s.ids.push(g) } else segs.push({ start: c, end: c, ids: [g] })
+    if (s && s.end === c - 1) {
+      s.end = c
+      s.ids.push(g)
+    } else segs.push({ start: c, end: c, ids: [g] })
   }
   segs.push({ start: 0xffff, end: 0xffff, ids: [0] })
   const n = segs.length
-  const delta = (s: Seg) => s.ids.every((g, i) => g - i === s.ids[0]) ? s.ids[0] - s.start : null
-  const arr: number[] = [], ro: number[] = []
+  const delta = (s: Seg) => (s.ids.every((g, i) => g - i === s.ids[0]) ? s.ids[0] - s.start : null)
+  const arr: number[] = [],
+    ro: number[] = []
   segs.forEach((s, i) => {
-    if (s.start === 0xffff) { ro.push(0); return }
-    if (delta(s) !== null) { ro.push(0); return }
-    ro.push((n - i + arr.length) * 2); arr.push(...s.ids)
+    if (s.start === 0xffff) {
+      ro.push(0)
+      return
+    }
+    if (delta(s) !== null) {
+      ro.push(0)
+      return
+    }
+    ro.push((n - i + arr.length) * 2)
+    arr.push(...s.ids)
   })
   const sub = new W()
   const len = 16 + n * 8 + arr.length * 2
-  let es = 0; while (2 << es <= n) es++
-  sub.u16(4).u16(len).u16(0).u16(n * 2).u16((1 << es) * 2).u16(es).u16(n * 2 - (1 << es) * 2)
+  let es = 0
+  while (2 << es <= n) es++
+  sub
+    .u16(4)
+    .u16(len)
+    .u16(0)
+    .u16(n * 2)
+    .u16((1 << es) * 2)
+    .u16(es)
+    .u16(n * 2 - (1 << es) * 2)
   for (const s of segs) sub.u16(s.end)
   sub.u16(0)
   for (const s of segs) sub.u16(s.start)
@@ -170,55 +254,91 @@ function cmap(map: [number, number][]): Uint8Array {
 }
 
 /** a string as UTF-16 big-endian */
-const utf16be = (s: string) => { const w = new W(); for (let i = 0; i < s.length; i++) w.u16(s.charCodeAt(i)); return w.buf() }
+const utf16be = (s: string) => {
+  const w = new W()
+  for (let i = 0; i < s.length; i++) w.u16(s.charCodeAt(i))
+  return w.buf()
+}
 const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0))
 function concat(parts: Uint8Array[]) {
   const out = new Uint8Array(parts.reduce((a, b) => a + b.length, 0))
   let o = 0
-  for (const p of parts) { out.set(p, o); o += p.length }
+  for (const p of parts) {
+    out.set(p, o)
+    o += p.length
+  }
   return out
 }
 
 function name(family: string): Uint8Array {
-  const recs: [number, string][] = [[1, family], [2, 'Regular'], [3, family], [4, family], [6, family.replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '')]]
+  const recs: [number, string][] = [
+    [1, family],
+    [2, 'Regular'],
+    [3, family],
+    [4, family],
+    [6, family.replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '')],
+  ]
   const strs = recs.map(([, s]) => utf16be(s))
-  const w = new W().u16(0).u16(recs.length).u16(6 + recs.length * 12)
+  const w = new W()
+    .u16(0)
+    .u16(recs.length)
+    .u16(6 + recs.length * 12)
   let off = 0
-  recs.forEach(([id], i) => { w.u16(3).u16(1).u16(0x409).u16(id).u16(strs[i].length).u16(off); off += strs[i].length })
+  recs.forEach(([id], i) => {
+    w.u16(3).u16(1).u16(0x409).u16(id).u16(strs[i].length).u16(off)
+    off += strs[i].length
+  })
   for (const s of strs) w.bytes(s)
   return w.buf()
 }
 
 function checksum(b: Uint8Array) {
   let s = 0
-  for (let i = 0; i < b.length; i += 4) s = (s + ((b[i] << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0))) >>> 0
+  for (let i = 0; i < b.length; i += 4)
+    s = (s + ((b[i] << 24) | ((b[i + 1] ?? 0) << 16) | ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0))) >>> 0
   return s
 }
 
 /* windows-1252's characters above 0x7f that are not U+0080..U+00FF */
-const CP1252 = [0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x017d, 0x2018,
-  0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x017e, 0x0178]
+const CP1252 = [
+  0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x017d, 0x2018, 0x2019, 0x201c,
+  0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x017e, 0x0178,
+]
 
 /** the tables as a TrueType file (sorted directory, 4-byte aligned tables, checksums and head.checkSumAdjustment) */
 function sfnt(tables: Map<string, Uint8Array>): ArrayBuffer {
   const tags = [...tables.keys()].sort()
-  let es = 0; while (2 << es <= tags.length) es++
-  const dir = new W().u32(0x00010000).u16(tags.length).u16((1 << es) * 16).u16(es).u16(tags.length * 16 - (1 << es) * 16)
+  let es = 0
+  while (2 << es <= tags.length) es++
+  const dir = new W()
+    .u32(0x00010000)
+    .u16(tags.length)
+    .u16((1 << es) * 16)
+    .u16(es)
+    .u16(tags.length * 16 - (1 << es) * 16)
   const head = tables.get('head')!
   head.fill(0, 8, 12)
-  let off = 12 + tags.length * 16, sum = 0
+  let off = 12 + tags.length * 16,
+    sum = 0
   const body: Uint8Array[] = []
   for (const t of tags) {
-    const b = tables.get(t)!, cs = checksum(b), padded = new Uint8Array((b.length + 3) & ~3)
+    const b = tables.get(t)!,
+      cs = checksum(b),
+      padded = new Uint8Array((b.length + 3) & ~3)
     padded.set(b)
     dir.bytes(latin1(t)).u32(cs).u32(off).u32(b.length)
-    body.push(padded); sum = (sum + cs) >>> 0; off += padded.length
+    body.push(padded)
+    sum = (sum + cs) >>> 0
+    off += padded.length
   }
   const d = dir.buf()
   const adj = (0xb1b0afba - ((sum + checksum(d)) >>> 0)) >>> 0
   const file = concat([d, ...body])
   const at = 12 + tags.length * 16 + body.slice(0, tags.indexOf('head')).reduce((a, b) => a + b.length, 0) + 8
-  file[at] = adj >>> 24; file[at + 1] = adj >>> 16; file[at + 2] = adj >>> 8; file[at + 3] = adj
+  file[at] = adj >>> 24
+  file[at + 1] = adj >>> 16
+  file[at + 2] = adj >>> 8
+  file[at + 3] = adj
   return file.buffer
 }
 
@@ -226,30 +346,38 @@ function sfnt(tables: Map<string, Uint8Array>): ArrayBuffer {
 export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Array, fm: string): Promise<BitmapFont> {
   const [img, am] = await Promise.all([decodePng(bmp), decodePng(alpha)])
   if (am.w !== img.w || am.h !== img.h) throw new Error(family + ': alphamap size differs')
-  const tx = parseInt(/<tilesx>(\d+)/.exec(fm)![1], 10), ty = parseInt(/<tilesy>(\d+)/.exec(fm)![1], 10)
-  const cw = Math.trunc(img.w / tx), ch = Math.trunc(img.h / ty)
+  const tx = parseInt(/<tilesx>(\d+)/.exec(fm)![1], 10),
+    ty = parseInt(/<tilesy>(\d+)/.exec(fm)![1], 10)
+  const cw = Math.trunc(img.w / tx),
+    ch = Math.trunc(img.h / ty)
   const adv = new Array<number>(96).fill(0)
   for (const m of fm.matchAll(/<l\s+c="(\d+)"\s+w="([^"]+)"/g)) adv[+m[1]] = Math.trunc(parseFloat(m[2]))
   const upem = ch * U
 
   // colours: the palette, BGRA
-  const palette: number[] = [], palIdx = new Map<number, number>()
+  const palette: number[] = [],
+    palIdx = new Map<number, number>()
   const colour = (rgba: number) => {
     let i = palIdx.get(rgba)
-    if (i === undefined) { palIdx.set(rgba, i = palette.length); palette.push(rgba) }
+    if (i === undefined) {
+      palIdx.set(rgba, (i = palette.length))
+      palette.push(rgba)
+    }
     return i
   }
   const glyphs: Glyph[] = []
-  const base: { layers: [number, number][] }[] = []   // per cell: (layer glyph, palette index)
+  const base: { layers: [number, number][] }[] = [] // per cell: (layer glyph, palette index)
   const cells: Glyph[] = []
   for (let c = 0; c < 96; c++) {
-    const ox = (c % tx) * cw, oy = Math.trunc(c / tx) * ch
+    const ox = (c % tx) * cw,
+      oy = Math.trunc(c / tx) * ch
     const shift = Math.trunc((cw - adv[c]) / 2)
     // the cell's pixels as RGBA (alpha: the alphamap's luminance, as the archive's images take it); 0 where it is clear
     const px = new Uint32Array(cw * ch)
     for (let y = 0; y < ch; y++)
       for (let x = 0; x < cw; x++) {
-        const i = (oy + y) * img.w + ox + x, a = Math.round((am.rgb[i * 3] * 299 + am.rgb[i * 3 + 1] * 587 + am.rgb[i * 3 + 2] * 114) / 1000)
+        const i = (oy + y) * img.w + ox + x,
+          a = Math.round((am.rgb[i * 3] * 299 + am.rgb[i * 3 + 1] * 587 + am.rgb[i * 3 + 2] * 114) / 1000)
         px[y * cw + x] = a === 0 ? 0 : ((img.rgb[i * 3] << 24) | (img.rgb[i * 3 + 1] << 16) | (img.rgb[i * 3 + 2] << 8) | a) >>> 0
       }
     const units = (loops: Pt[][]) => loops.map(l => l.map(([x, y]) => [(x - shift) * U, (ch - y) * U] as Pt).reverse())
@@ -280,33 +408,135 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
   const enc = all.map(glyf)
 
   const tables = new Map<string, Uint8Array>()
-  const locaW = new W(), glyfParts: Uint8Array[] = []
+  const locaW = new W(),
+    glyfParts: Uint8Array[] = []
   let o = 0
-  for (const e of enc) { locaW.u32(o); glyfParts.push(e.data); o += e.data.length }
+  for (const e of enc) {
+    locaW.u32(o)
+    glyfParts.push(e.data)
+    o += e.data.length
+  }
   locaW.u32(o)
   tables.set('glyf', concat(glyfParts))
   tables.set('loca', locaW.buf())
   const drawn = enc.filter(e => e.points)
-  const xMin = Math.min(0, ...drawn.map(e => e.xMin)), yMin = Math.min(0, ...drawn.map(e => e.yMin))
-  const xMax = Math.max(0, ...drawn.map(e => e.xMax)), yMax = Math.max(0, ...drawn.map(e => e.yMax))
-  tables.set('head', new W().u32(0x00010000).u32(0x00010000).u32(0).u32(0x5f0f3cf5).u16(1).u16(upem)
-    .u32(0).u32(0).u32(0).u32(0).i16(xMin).i16(yMin).i16(xMax).i16(yMax).u16(0).u16(8).i16(2).i16(1).i16(0).buf())
+  const xMin = Math.min(0, ...drawn.map(e => e.xMin)),
+    yMin = Math.min(0, ...drawn.map(e => e.yMin))
+  const xMax = Math.max(0, ...drawn.map(e => e.xMax)),
+    yMax = Math.max(0, ...drawn.map(e => e.yMax))
+  tables.set(
+    'head',
+    new W()
+      .u32(0x00010000)
+      .u32(0x00010000)
+      .u32(0)
+      .u32(0x5f0f3cf5)
+      .u16(1)
+      .u16(upem)
+      .u32(0)
+      .u32(0)
+      .u32(0)
+      .u32(0)
+      .i16(xMin)
+      .i16(yMin)
+      .i16(xMax)
+      .i16(yMax)
+      .u16(0)
+      .u16(8)
+      .i16(2)
+      .i16(1)
+      .i16(0)
+      .buf(),
+  )
   const advs = all.map(g => g.adv * U)
-  tables.set('hhea', new W().u32(0x00010000).i16(upem).i16(0).i16(0).u16(Math.max(...advs))
-    .i16(Math.min(0, ...enc.map((e, i) => (all[i].contours.length ? e.xMin : 0))))
-    .i16(Math.min(0, ...enc.map((e, i) => (all[i].contours.length ? advs[i] - e.xMax : 0))))
-    .i16(xMax).i16(1).i16(0).i16(0).i16(0).i16(0).i16(0).i16(0).i16(0).u16(all.length).buf())
+  tables.set(
+    'hhea',
+    new W()
+      .u32(0x00010000)
+      .i16(upem)
+      .i16(0)
+      .i16(0)
+      .u16(Math.max(...advs))
+      .i16(Math.min(0, ...enc.map((e, i) => (all[i].contours.length ? e.xMin : 0))))
+      .i16(Math.min(0, ...enc.map((e, i) => (all[i].contours.length ? advs[i] - e.xMax : 0))))
+      .i16(xMax)
+      .i16(1)
+      .i16(0)
+      .i16(0)
+      .i16(0)
+      .i16(0)
+      .i16(0)
+      .i16(0)
+      .i16(0)
+      .u16(all.length)
+      .buf(),
+  )
   const hm = new W()
   all.forEach((_, i) => hm.u16(advs[i]).i16(enc[i].points ? enc[i].xMin : 0))
   tables.set('hmtx', hm.buf())
-  tables.set('maxp', new W().u32(0x00010000).u16(all.length).u16(Math.max(...enc.map(e => e.points)))
-    .u16(Math.max(...all.map(g => g.contours.length))).u16(0).u16(0).u16(2).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).buf())
+  tables.set(
+    'maxp',
+    new W()
+      .u32(0x00010000)
+      .u16(all.length)
+      .u16(Math.max(...enc.map(e => e.points)))
+      .u16(Math.max(...all.map(g => g.contours.length)))
+      .u16(0)
+      .u16(0)
+      .u16(2)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .u16(0)
+      .buf(),
+  )
   const avg = Math.round(advs.slice(1, 97).reduce((a, b) => a + b, 0) / 96)
-  tables.set('OS/2', new W().u16(4).i16(avg).u16(400).u16(5).u16(0)
-    .i16(upem >> 1).i16(upem >> 1).i16(0).i16(0).i16(upem >> 1).i16(upem >> 1).i16(0).i16(upem >> 1)
-    .i16(U).i16(upem >> 1).i16(0).bytes(new Array(10).fill(0)).u32(3).u32(0).u32(0).u32(0).bytes(latin1('NONE'))
-    .u16(0x40 | 0x80).u16(0).u16(0xffff).i16(upem).i16(0).i16(0).u16(Math.max(upem, yMax)).u16(Math.max(0, -yMin))
-    .u32(1).u32(0).i16(upem >> 1).i16(upem).u16(0).u16(32).u16(0).buf())
+  tables.set(
+    'OS/2',
+    new W()
+      .u16(4)
+      .i16(avg)
+      .u16(400)
+      .u16(5)
+      .u16(0)
+      .i16(upem >> 1)
+      .i16(upem >> 1)
+      .i16(0)
+      .i16(0)
+      .i16(upem >> 1)
+      .i16(upem >> 1)
+      .i16(0)
+      .i16(upem >> 1)
+      .i16(U)
+      .i16(upem >> 1)
+      .i16(0)
+      .bytes(new Array(10).fill(0))
+      .u32(3)
+      .u32(0)
+      .u32(0)
+      .u32(0)
+      .bytes(latin1('NONE'))
+      .u16(0x40 | 0x80)
+      .u16(0)
+      .u16(0xffff)
+      .i16(upem)
+      .i16(0)
+      .i16(0)
+      .u16(Math.max(upem, yMax))
+      .u16(Math.max(0, -yMin))
+      .u32(1)
+      .u32(0)
+      .i16(upem >> 1)
+      .i16(upem)
+      .u16(0)
+      .u16(32)
+      .u16(0)
+      .buf(),
+  )
   tables.set('post', new W().u32(0x00030000).u32(0).i16(0).i16(U).u32(0).u32(0).u32(0).u32(0).u32(0).buf())
   tables.set('name', name(family))
   // chars: 32..127 to their cells; everything else (control chars, the bytes above 0x7f) to cell 0
@@ -315,15 +545,29 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
   for (const c of CP1252) map.set(c, 1)
   tables.set('cmap', cmap([...map].sort((a, b) => a[0] - b[0])))
   // COLR v0
-  const colr = new W(), baseRecs = base.map((b, c) => ({ gid: 1 + c, layers: b.layers })).filter(b => b.layers.length)
+  const colr = new W(),
+    baseRecs = base.map((b, c) => ({ gid: 1 + c, layers: b.layers })).filter(b => b.layers.length)
   const nLayers = baseRecs.reduce((a, b) => a + b.layers.length, 0)
-  colr.u16(0).u16(baseRecs.length).u32(14).u32(14 + baseRecs.length * 6).u16(nLayers)
+  colr
+    .u16(0)
+    .u16(baseRecs.length)
+    .u32(14)
+    .u32(14 + baseRecs.length * 6)
+    .u16(nLayers)
   let first = 0
-  for (const b of baseRecs) { colr.u16(b.gid).u16(first).u16(b.layers.length); first += b.layers.length }
+  for (const b of baseRecs) {
+    colr.u16(b.gid).u16(first).u16(b.layers.length)
+    first += b.layers.length
+  }
   for (const b of baseRecs) for (const [g, p] of b.layers) colr.u16(layerGid(g)).u16(p)
   tables.set('COLR', colr.buf())
   const cpal = new W().u16(0).u16(palette.length).u16(1).u16(palette.length).u32(14).u16(0)
-  for (const v of palette) cpal.u8(v >>> 8).u8(v >>> 16).u8(v >>> 24).u8(v)   // B G R A
+  for (const v of palette)
+    cpal
+      .u8(v >>> 8)
+      .u8(v >>> 16)
+      .u8(v >>> 24)
+      .u8(v) // B G R A
   tables.set('CPAL', cpal.buf())
   return { family, h: ch, w: adv, ttf: sfnt(tables) }
 }
@@ -342,11 +586,14 @@ export function fontFiles(xml: Iterable<string>): FontFiles[] {
       // the font node: a metrics attribute on the tag that opens it, or a <metrics> child before it closes
       const open = x.lastIndexOf('<', m.index - 1)
       const attr = /\bmetrics="([^"]+)"/.exec(x.slice(open, x.indexOf('>', open)))?.[1]
-      const child = /^\s*<metrics>\s*([^<\s]+)\s*<\/metrics>/.exec(x.slice(m.index + m[0].length))?.[1]
-        ?? /<metrics>\s*([^<\s]+)\s*<\/metrics>\s*$/.exec(x.slice(x.indexOf('>', open) + 1, m.index))?.[1]
+      const child =
+        /^\s*<metrics>\s*([^<\s]+)\s*<\/metrics>/.exec(x.slice(m.index + m[0].length))?.[1] ??
+        /<metrics>\s*([^<\s]+)\s*<\/metrics>\s*$/.exec(x.slice(x.indexOf('>', open) + 1, m.index))?.[1]
       const metrics = (attr ?? child)?.toLowerCase()
       if (!metrics) throw new Error('no metrics for ' + m[1])
-      const bitmap = m[1].toLowerCase(), alpha = m[2].toLowerCase(), had = found.get(bitmap)
+      const bitmap = m[1].toLowerCase(),
+        alpha = m[2].toLowerCase(),
+        had = found.get(bitmap)
       if (had && (had.alpha !== alpha || had.metrics !== metrics)) throw new Error(`${bitmap}: two different font nodes`)
       found.set(bitmap, { bitmap, alpha, metrics })
     }
