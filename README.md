@@ -11,7 +11,7 @@ Requires Node.js 20.19+ / 22.12+ (Vite 8).
 
 `npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`).
 
-The site's front page (`index.html`) links to each game. A game is a page of its own, `<game>/index.html` (`sg3`), with
+The site's front page (`index.html`) links to each game. A game is a page of its own, `<game>/index.html` (`sg1`, `sg3`), with
 its source in `src/<game>/` and its files in `assets/<game>/`, served beside the page as they are: the game's data
 (`GrannyData00.data`, fetched at start-up), the icon, the help pages, and the loading screen's files (`loadscreen/`,
 extracted from the data, since the loading screen shows before the data arrives). SG3's loading screen font is made in

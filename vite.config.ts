@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 // the games, each a page (<game>/index.html) with its files in assets/<game>/ served beside it
-const GAMES = ['sg3']
+const GAMES = ['sg1', 'sg3']
 
 // The help pages are the games' own files, encoded as windows-1252. Static hosts such as GitHub Pages send html as
 // utf-8 and can't be told otherwise, so their few non-ASCII characters (©, ®, ’, no-break space) would show as �.
