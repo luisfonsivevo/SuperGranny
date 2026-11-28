@@ -8,7 +8,8 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write .",
     "build": "tsc -p . && oxlint --deny-warnings && prettier --check . && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "loadscreen-font": "node scripts/loadscreen-font.ts"
   },
   "keywords": [],
   "author": "",

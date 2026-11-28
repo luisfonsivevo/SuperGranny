@@ -603,11 +603,12 @@ export function fontFiles(xml: Iterable<string>): FontFiles[] {
 
 /** families already handed to the browser */
 const added = new Set<string>()
-/** a font for the page's text (its FontFace, loaded); a family already added is left as it is */
-export async function addFont(f: BitmapFont) {
-  if (added.has(f.family)) return
-  added.add(f.family)
-  const face = new FontFace(f.family, f.ttf)
+/** a font for the page's text (its FontFace, loaded); a family already added is left as it is. `source` is the font file's
+    bytes, or a CSS src (url(...)) for one made in advance (the loading screen's, scripts/loadscreen-font.ts) */
+export async function addFont(family: string, source: ArrayBuffer | string) {
+  if (added.has(family)) return
+  added.add(family)
+  const face = new FontFace(family, source)
   await face.load()
   document.fonts.add(face)
 }

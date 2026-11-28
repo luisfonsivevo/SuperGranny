@@ -40,7 +40,7 @@ async function boot() {
       .map(text),
   )) {
     const family = familyOf(f.bitmap)
-    if (!hasFont(family)) await addFont(await makeFont(family, bytes(f.bitmap), bytes(f.alpha), text(f.metrics)))
+    if (!hasFont(family)) await addFont(family, (await makeFont(family, bytes(f.bitmap), bytes(f.alpha), text(f.metrics))).ttf)
     await step()
   }
   buildPages()

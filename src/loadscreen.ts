@@ -2,15 +2,15 @@
    redraws it: the background tile moves 2 px left (wrapping), the title at ((640 - w) / 2, 35), the bar cut to
    round(w * min(1, steps / loadcount) / 28) * 28 at (320 - loadcount / 6, 235), the Sandlot logo centred at y 265, and the
    build string right-aligned at (637, 460). The data is not there yet, so its own files are static ones extracted from it
-   (assets/loadscreen: app.txt's <loadscreen> and <version> as app.xml, and the files they name). The text is an HTML
-   element in the font's web font, like the rest of the game's text. */
+   (assets/loadscreen: app.txt's <loadscreen> and <version> as app.xml, and the images they name). The text is an HTML
+   element in the font's web font, like the rest of the game's text; that font is made in advance from the data
+   (scripts/loadscreen-font.ts: <family>.woff2, and <family>.json with its cell height and advances). */
 import { advance } from './cells.ts'
-import { addFont, familyOf, makeFont } from './bitmapFonts.ts'
+import { addFont, familyOf } from './bitmapFonts.ts'
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 
 /** a file of assets/loadscreen, by the data path that names it */
 const url = (path: string) => import.meta.env.BASE_URL + 'loadscreen/' + path.replace(/^.*\//, '')
-const fetchBytes = async (path: string) => new Uint8Array(await (await fetch(url(path))).arrayBuffer())
 
 /** build_number (0x435c9x): version/pre, then the number 75, then version/post */
 export const buildNumber = (version: XNode | null) => (version?.attrs.pre ?? '') + '75' + (version?.attrs.post ?? '')
@@ -72,14 +72,13 @@ export class LoadScreen {
     const ls = at(app, 'application/loadscreen'),
       build = buildNumber(at(app, 'application/version'))
     this.loadcount = parseInt(textOf(child(ls, 'loadcount')), 10)
-    // the build string, in the <loadscreen><font> (made into a web font from its bitmap here), ending at x 637 (0x27d - its
-    // width), y 460
-    const fn = child(child(ls, 'font'), 'bitmap')!,
-      fm = textOf(child(child(ls, 'font'), 'metrics'))
-    const font = Promise.all([fetchBytes(fn.attrs.bitmap), fetchBytes(fn.attrs.alphamap), fetchBytes(fm)])
-      .then(([b, a, m]) => makeFont(familyOf(fn.attrs.bitmap.toLowerCase()), b, a, new TextDecoder('windows-1252').decode(m)))
+    // the build string, in the <loadscreen><font> (its web font, made in advance and named after its bitmap), ending at x 637
+    // (0x27d - its width), y 460
+    const family = familyOf(child(child(ls, 'font'), 'bitmap')!.attrs.bitmap.toLowerCase())
+    const font = fetch(url(family + '.json'))
+      .then(r => r.json() as Promise<{ family: string; h: number; w: number[] }>)
       .then(async f => {
-        await addFont(f)
+        await addFont(f.family, `url("${url(f.family + '.woff2')}")`)
         const t = document.createElement('div')
         t.className = 'gt'
         Object.assign(t.style, {
