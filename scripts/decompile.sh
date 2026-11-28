@@ -9,4 +9,5 @@ here=$(dirname "$(realpath "$0")")
 project=$(mktemp -d)
 trap 'rm -rf "$project"' EXIT
 "$ghidra/support/analyzeHeadless" "$project" decompile -import "$exe" -scriptPath "$here/ghidra" \
-  -preScript EnableDecompilerParameterId.java -postScript DecompileAll.java "$out" -deleteProject
+  -preScript EnableDecompilerParameterId.java -postScript CreateFunctionsFromPointers.java \
+  -postScript DecompileAll.java "$out" -deleteProject

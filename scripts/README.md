@@ -22,4 +22,6 @@ Python 3.9+ with `pip install -r scripts/requirements.txt` (pefile, capstone). A
 | `function_constants.py EXE DECOMPILED.c ADDRESS...`        | The values of the constants the decompiled functions use.                              |
 
 `decompile.sh` needs [Ghidra](https://ghidra-sre.org/) (tested with 12.2) and a JDK; `ghidra/` holds its scripts
-(`EnableDecompilerParameterId.java` before the analysis, `DecompileAll.java` after it).
+(`EnableDecompilerParameterId.java` before the analysis; after it, `CreateFunctionsFromPointers.java` makes a function
+at every code address the data holds that no function covers, such as vtable slots nothing calls directly, then
+`DecompileAll.java` writes them all).
