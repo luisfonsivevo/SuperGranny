@@ -864,7 +864,7 @@ export default function App() {
             const hide = idle ? { animationDelay: `${10000 - (performance.now() - cursor.moved)}ms` } : {}
             return (
               <img
-                key={cursor.n}
+                key={`cursor${cursor.n}`}
                 className={idle ? 'cursor idle' : 'cursor'}
                 src={ASSETS[k.key]}
                 alt=""
