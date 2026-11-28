@@ -1,5 +1,6 @@
 import type { Ctx, FontName, Item, LevelRec, Progress, TipSpec } from './types.ts'
 import { pages, fonts } from './ui.ts'
+import { advance, cellOf } from './cells.ts'
 import { text } from './archive.ts'
 import { parseXml, at, textOf as xtext } from './xml.ts'
 import { node } from './db.ts'
@@ -18,15 +19,10 @@ function sums(p: Progress | null) {
   if (p) for (const r of Object.values(p.levels)) { score += r.best; flowers += r.bestFlowers }
   return { score, flowers }
 }
-const CSSFONT: Record<FontName, string> = {
-  slapstick: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
-  slapstickVar: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
-  gill: '600 13px "Gill Sans MT","Trebuchet MS",sans-serif',
-  gillLarge: '600 16px "Gill Sans MT","Trebuchet MS",sans-serif',
-  tahoma: '10px Tahoma,sans-serif',
-  catDoor: '700 14px "Comic Sans MS",cursive',
-}
-export const cssFont = (f: FontName) => CSSFONT[f]
+/** The CSS of a font's text: its web font (made of its bitmap while the game loads, bitmapFonts.ts) at the size where one font pixel is one
+    pixel, a line its cell height. Its glyphs carry the bitmap's colours. */
+export const face = (f: FontName) => familyCss(fonts[f].family, fonts[f].h)
+export const familyCss = (family: string, h: number) => ({ fontFamily: `"${family}"`, fontSize: h + 'px', lineHeight: h + 'px' })
 
 /** the item number's owned counter (selhuditem / countitem): DAT_004ef6d8, 6d4, 6e4, 6d0, 6e8, 6dc, 6e0, 6ec, 6f0 */
 const owned = (ctx: Ctx, n: number) => ctx.prog?.owned?.[n] ?? 0
@@ -146,7 +142,7 @@ export function textOf(it: Item, ctx: Ctx): string {
     none, after the glyph itself. Returns the lines' texts. */
 export function wrapLines(font: FontName, s: string, wrap: number): string[] {
   const w = fonts[font].w
-  const adv = (ch: string) => { let c = ch.charCodeAt(0) - 32; if (c < 0 || c > 95) c = c < 0 ? 0 : 95; return w[c] }
+  const adv = (ch: string) => w[cellOf(ch)]
   const lines: string[] = []
   let start = 0, x = 0
   for (let i = 0; i < s.length; i++) {
@@ -165,13 +161,8 @@ export function wrapLines(font: FontName, s: string, wrap: number): string[] {
   return lines
 }
 
-/* advance widths from the game's .fm files */
-export function textWidth(font: FontName, s: string): number {
-  const w = fonts[font].w
-  let t = 0
-  for (const ch of s) { let c = ch.charCodeAt(0) - 32; if (c < 0 || c > 95) c = 95; t += w[c] }
-  return t
-}
+/** the width of a string in a font (0x47ff00) */
+export const textWidth = (font: FontName, s: string) => advance(fonts[font].w, s)
 
 /* Menu update loop (0x465781..0x465986): vertical cursor, help_line restore, heights. Pure function. */
 export type Row = { it: Item; y: number; vis: boolean; text: string; W: number }

@@ -4,22 +4,22 @@ input{user-select:text;-webkit-user-select:text}
 body{display:flex;align-items:center;justify-content:center}
 /* the game's window is exactly 640x480 (assets/xml/app.txt); scaled uniformly to fit */
 #wrap{position:relative;width:min(100vw,calc(100vh*4/3));aspect-ratio:4/3}
-#stage{position:absolute;left:0;top:0;width:640px;height:480px;transform-origin:0 0;overflow:hidden;background:#000;font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",cursive}
-.w{position:absolute;font-family:inherit;letter-spacing:normal;white-space:nowrap;display:flex;align-items:center;background:none;border:0;padding:0;margin:0}
-.w>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
-.ink{text-shadow:2px 2px 0 #2a1a6e,-1px -1px 0 #2a1a6e,1px -1px 0 #2a1a6e,-1px 1px 0 #2a1a6e}
-.slapstick{font-weight:700;font-size:30px;color:#fff}
-.slapstickVar{font-weight:700;font-size:30px;color:#e8c7ff}
-.gill{font:600 13px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff}
-.gillLarge{font:600 16px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff}
-.catDoor{font:700 14px "Comic Sans MS",cursive;color:#fff}
-.tahoma{font:10px Tahoma,sans-serif;color:#fff}
-.lnk{cursor:pointer}.lnk:hover>span{color:#ffc84d}.lnk:active>span{color:#f25b5b}
+#stage{position:absolute;left:0;top:0;width:640px;height:480px;transform-origin:0 0;overflow:hidden;background:#000}
+/* text: the game's fonts as web fonts (bitmapFonts.ts), set inline at their cell height; each glyph is its bitmap cell, colours
+   and all, starting where the pen is (it may reach left of it) and advancing by the .fm width, so nothing here may space,
+   kern, synthesise or clip it */
+.w,.tl,.gt{font-kerning:none;font-variant-ligatures:none;font-synthesis:none;letter-spacing:0;word-spacing:0;color:#fff;white-space:pre}
+.w{position:absolute;overflow:visible;background:none;border:0;padding:0;margin:0;text-align:left}
+.w>span,.tl>span,.gt>span{display:block;white-space:pre}
+/* UILink (0x465aa0): the hilightfont under the mouse, the pushedfont while the button is down there too */
+.lnk{cursor:pointer}.lnk:hover>span{font-family:var(--hilight)}#stage.down .lnk:hover>span{font-family:var(--pushed)}
 /* slide: text width / 50 px per tick, 30 ticks per second, linear */
 .slide{transform:translateX(0);transition:transform var(--dur) linear}
 @starting-style{.slide{transform:translateX(var(--from))}}
 .slide.out{transform:translateX(var(--to));transition-duration:1s;pointer-events:none}
-.inp{position:absolute;width:260px;height:43px;box-sizing:border-box;font:700 26px "Comic Sans MS",cursive;text-transform:uppercase;color:#e8c7ff;background:#0003;border:2px solid #2a1a6e;border-radius:4px;text-align:center;outline:none}
+/* UIInputText: the keys go to an unseen input over the drawn text; the caret '|' shows while (ms / 500) is odd */
+.inp{position:absolute;box-sizing:border-box;margin:0;padding:0;border:0;outline:none;background:none;color:transparent;caret-color:transparent;opacity:0}
+.caret{font-style:normal;animation:caret 1s step-end infinite}@keyframes caret{0%{visibility:hidden}50%{visibility:visible}}
 .sld{position:absolute;touch-action:none}
 
 
@@ -35,18 +35,15 @@ body{display:flex;align-items:center;justify-content:center}
 .hit{position:absolute}
 .tip{position:absolute;background:rgb(0,100,160);pointer-events:none}
 .tipw{position:absolute;pointer-events:none;max-width:none}
-.tl{position:absolute;pointer-events:none;display:flex;align-items:center;white-space:pre}
-.tl>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
+.tl{position:absolute;pointer-events:none}
 
 .mk{position:absolute}.mk>img{position:absolute;left:0;top:0;max-width:none;pointer-events:none}.mk .under{opacity:0}.mk:has(.hit:hover) .under{opacity:1}.mk .hit{position:absolute}
 /* the game's paw replaces the OS cursor only while the page has focus (it is hidden otherwise, so the OS one shows) */
 #stage.own-cursor,#stage.own-cursor *{cursor:none!important}
 .cursor{position:absolute;pointer-events:none;z-index:1000;max-width:none}
-/* in-game text (game/text.ts): gill-sans-mt-11 is white with a soft black edge */
+/* in-game text (game/text.ts) */
 .lvl{position:absolute;left:0;top:0;width:640px;height:480px;overflow:hidden;pointer-events:none}
-.gt{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;align-items:center;white-space:pre;pointer-events:none;
-  font:600 13px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #0008}
-.gt>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
+.gt{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
 /* UILevelMark after a first completion (0x466f84): the current-level art stays while the completed art is drawn over it with
    alpha = the 60-tick map timer (60/255 falling to 0), then the completed art alone */
 .mk .mcur{animation:mkcur 2s step-end both}.mk .mdone{animation:mkdone 2s linear both}

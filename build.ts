@@ -28,6 +28,9 @@ const url = (path?: string) => {
   const b = entries.get(path.toLowerCase())!
   return `data:image/${path.endsWith('.png') ? 'png' : 'jpeg'};base64,` + b.toString('base64')
 }
+/* its font (the build string's): the bitmap, alphamap and .fm, made into a web font by the loading screen itself */
+const lsFont = /<font>\s*<bitmap\s+bitmap="([^"]+)"\s+alphamap="([^"]+)"\s*\/>\s*<metrics>\s*([^<\s]+)\s*<\/metrics>/.exec(ls)!
+const b64 = (path: string) => entries.get(path.toLowerCase())!.toString('base64')
 const ver = /<version\s+pre="([^"]*)"\s+post="([^"]*)"/.exec(appTxt)
 const LOADSCREEN = {
   loadcount: parseInt(/<loadcount>(\d+)<\/loadcount>/.exec(ls)![1], 10),
@@ -37,6 +40,7 @@ const LOADSCREEN = {
   bar: [url(attr('loading_bar', 'bitmap')), url(attr('loading_bar', 'alphamap'))],
   // build_number (0x435c9x): version/pre, then the number 75 appended, then version/post
   build: (ver?.[1] ?? '') + '75' + (ver?.[2] ?? ''),
+  font: { bitmap: lsFont[1].toLowerCase(), png: b64(lsFont[1]), alpha: b64(lsFont[2]), metrics: b64(lsFont[3]) },
 }
 
 const result = await build({

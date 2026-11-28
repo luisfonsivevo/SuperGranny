@@ -2,7 +2,12 @@
    redraws it: the background tile moves 2 px left (wrapping), the title at ((640 - w) / 2, 35), the bar cut to
    round(w * min(1, steps / loadcount) / 28) * 28 at (320 - loadcount / 6, 235), the Sandlot logo centred at y 265, and the
    build string right-aligned at (637, 460). Its files come inlined by the build (__LOADSCREEN__), as the data itself is not
-   unpacked yet. The text is an HTML element like the rest of the game's text. */
+   unpacked yet. The text is an HTML element in the font's web font, like the rest of the game's text. */
+import { advance } from './cells.ts'
+import { addFont, familyOf, makeFont } from './bitmapFonts.ts'
+
+const unbase64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+
 const L = __LOADSCREEN__
 
 function img(src: string) { const i = new Image(); i.src = src; return i.decode().then(() => i) }
@@ -35,17 +40,23 @@ export class LoadScreen {
     this.stage.id = 'stage'
     this.canvas.width = 640; this.canvas.height = 480
     this.canvas.className = 'bg'
-    const t = document.createElement('div')
-    t.className = 'gt'
-    const span = document.createElement('span'); span.textContent = L.build; t.appendChild(span)
-    this.stage.append(this.canvas, t)
+    this.stage.append(this.canvas)
     this.wrap.appendChild(this.stage)
     document.body.prepend(this.wrap)
-    // right-aligned at x 637, y 460
-    t.style.transform = `translate(${637 - Math.ceil(span.getBoundingClientRect().width)}px, 460px)`
     this.ro = new ResizeObserver(([e]) => { this.stage.style.transform = `scale(${e.contentRect.width / 640})` })
     this.ro.observe(this.wrap)
-    this.ready = Promise.all([img(L.background), withAlpha(L.title), withAlpha(L.sandlot), withAlpha(L.bar)])
+    // the build string, in the <loadscreen><font> (made into a web font from its bitmap here), ending at x 637 (0x27d - its
+    // width), y 460
+    const font = makeFont(familyOf(L.font.bitmap), unbase64(L.font.png), unbase64(L.font.alpha), new TextDecoder('windows-1252').decode(unbase64(L.font.metrics)))
+      .then(async f => {
+        await addFont(f)
+        const t = document.createElement('div')
+        t.className = 'gt'
+        Object.assign(t.style, { fontFamily: `"${f.family}"`, fontSize: f.h + 'px', lineHeight: f.h + 'px', transform: `translate(${637 - advance(f.w, L.build)}px, 460px)` })
+        const span = document.createElement('span'); span.textContent = L.build; t.appendChild(span)
+        this.stage.append(t)
+      })
+    this.ready = Promise.all([img(L.background), withAlpha(L.title), withAlpha(L.sandlot), withAlpha(L.bar), font])
       .then(([bg, title, sandlot, bar]) => { this.art = { bg, title, sandlot, bar }; requestAnimationFrame(this.loop) })
   }
   /** one load step (0x43ad50 runs once per loaded file): it counts toward the bar */

@@ -14,6 +14,7 @@ import { useStore, totals, rankingOf } from './store.ts'
 import { node } from './db.ts'
 
 import { Page } from './App.tsx'
+import { face } from './layout.ts'
 import { pages } from './ui.ts'
 import { WORLDS, recKey } from './worldmap.ts'
 
@@ -293,7 +294,7 @@ function UpsellLoadScreen() {
     <div className="ups">
       <div className="bg" style={{ backgroundImage: `url(${ASSETS[a.background.key]})`, backgroundPosition: `${-a.background.w}px ${-a.background.h}px` }} />
       <img className="bm" src={ASSETS[a.image.key]} alt="" style={{ left: (640 >> 1) - (a.image.w >> 1), top: 0 }} />
-      {u.texts.map((t, i) => <div key={i} className="gt" style={{ transform: `translate(${t.x}px, ${t.y}px)` }}><span>{t.text}</span></div>)}
+      {u.texts.map((t, i) => <div key={i} className="gt" style={{ transform: `translate(${t.x}px, ${t.y}px)`, ...face('gill') }}><span>{t.text}</span></div>)}
     </div>
   )
 }

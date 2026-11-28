@@ -19,6 +19,7 @@ import { node, val } from './db.ts'
 import { child, textOf, type XNode } from './xml.ts'
 import { artKey, artSize } from './assetmap.ts'
 import type { FontMetrics, FontName, Item } from './types.ts'
+import { familyOf } from './bitmapFonts.ts'
 
 /* ---- fonts: the five bitmap fonts by their bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
 const FONT_BY_BITMAP: Record<string, FontName> = {
@@ -37,11 +38,15 @@ function fontOf(n: XNode | null): FontName | null {
   if (!fonts[f]) {
     const fm = new TextDecoder('windows-1252').decode(bytes(n!.attrs.metrics ?? textOf(child(n, 'metrics'))))
     const ty = parseInt(/<tilesy>(\d+)/.exec(fm)![1], 10)
-    const w = [...fm.matchAll(/w="([^"]+)"/g)].map(m => parseFloat(m[1]))
-    fonts[f] = { h: Math.trunc(imageSize(bm!).h / ty), w }
+    // Font::Load (0x47f930): a table of 96 advances, zeroed, each <l> setting entry c to ftol(w)
+    const w = new Array<number>(96).fill(0)
+    for (const m of fm.matchAll(/<l\s+c="(\d+)"\s+w="([^"]+)"/g)) w[+m[1]] = Math.trunc(parseFloat(m[2]))
+    fonts[f] = { family: familyOf(bm!), h: Math.trunc(imageSize(bm!).h / ty), w }
   }
   return f
 }
+/** the web font of a font node's bitmap (bitmapFonts.ts names each after its bitmap's file) */
+const faceOf = (n: XNode | null) => { const bm = child(n, 'bitmap')?.attrs.bitmap; return bm ? familyOf(bm.toLowerCase()) : null }
 
 /** a PNG's or JPEG's size, from its header */
 export function imageSize(path: string): { w: number; h: number } {
@@ -121,6 +126,11 @@ function widget(tag: string, n: XNode, out: Item[]) {
     case 'UILink': {
       const it = text(base(tag, cls, n), n)
       if (!it) return
+      // 0x45b4f0: a link fails its init without a hilightfont and a pushedfont; 0x465aa0 draws with the hilightfont while the
+      // mouse is over it, the pushedfont while the button is also down
+      const hilight = faceOf(child(n, 'hilightfont')), pushed = faceOf(child(n, 'pushedfont'))
+      if (!hilight || !pushed) return
+      it.linkFaces = { hilight, pushed }
       it.target = n.attrs.target ?? ''
       if (n.attrs.key !== undefined) it.key = int(n.attrs.key)
       out.push(it); return

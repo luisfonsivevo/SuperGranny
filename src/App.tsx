@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { getSetting, setSetting } from './settings.ts'
 import { useStore, SPEED, TICKS_PER_SEC } from './store.ts'
 import Level from './Level.tsx'
-import { layout, cssFont, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
+import { layout, face, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
 import { ASSETS, artSize } from './assetmap.ts'
 import { flower, tooltipBack, cursorArt } from './ui.ts'
 import { checkSound, musicForPage, escapeTarget, menuSound, voiceForPage } from './audio.ts'
@@ -30,9 +30,6 @@ const fade = (it: Item): CSSProperties => {
   return vars({ '--fi': t(fi), '--fd': t(it.fd ?? 0), ...(it.fo != null && it.fo > 0 ? { '--fo': t(fi + it.fo) } : {}) })
 }
 const fadeClass = (it: Item) => (it.fi == null && it.fo == null ? '' : it.fo != null && it.fo > 0 ? ' fade fadeout' : ' fade')
-
-const canvas = document.createElement('canvas').getContext('2d')!
-const natural = (font: FontName, s: string) => { canvas.font = cssFont(font); return canvas.measureText(s).width }
 
 /* One line of game text. The slide is a CSS transition, not a loop:
    enter   from translateX(-dir*W) to 0 at 50 px/tick   (@starting-style gives the start state)
@@ -63,10 +60,27 @@ function alphaOf(a: string, ctx: Ctx): number {
   }
   return 1
 }
-/** one line of a font at a position (no slide), stretched to the game's advances */
+/** one line of a font at a position (no slide) */
 function TextAt({ font, text, left, top }: { font: FontName; text: string; left: number; top: number }) {
-  const W = textWidth(font, text), n = natural(font, text)
-  return <div className={'w ink ' + font} style={{ left, top, width: W, height: fonts[font].h }}><span style={{ transform: `scaleX(${n > 0 ? W / n : 1})` }}>{text}</span></div>
+  return <div className="w" style={{ left, top, width: textWidth(font, text), height: fonts[font].h, ...face(font) }}><span>{text}</span></div>
+}
+
+/* UIInputText draw (0x45d260): its text and, while (ms / 500) is odd, a '|', in its font, centred by the width of the text with
+   the '|'; the keys go to an input element that is not seen */
+function InputText({ it, y, value, onChange, onEnter }: { it: Item; y: number; value: string; onChange: (s: string) => void; onEnter: () => void }) {
+  const font = it.font!, shown = it.uppercase ? value.toUpperCase() : value
+  const W = textWidth(font, shown + '|'), left = (it.abs ? 0 : 320) + it.xoff - Math.trunc(W / 2), h = fonts[font].h
+  const [phase] = useState(() => -(Date.now() % 1000))
+  return (
+    <>
+      <div className="w" style={{ left, top: y, width: W, height: h, ...face(font) }}>
+        <span>{shown}<i className="caret" style={{ animationDelay: `${phase}ms` }}>|</i></span>
+      </div>
+      <input className="inp" style={{ left, top: y, width: W, height: h }} autoFocus maxLength={10}
+        value={value} onChange={e => onChange(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) onEnter() }} />
+    </>
+  )
 }
 
 /** UIGate's art (0x466150): "closed", or "opened"; opening it (0x45e300) plays "opening" frame by frame, then "opened" */
@@ -95,23 +109,24 @@ function GateArt({ it, open }: { it: Item; open: boolean }) {
 const lastPt = { x: NaN, y: NaN }
 function Line({ row, leaving, onClick, onMove }: { row: TextRow; leaving?: boolean; onClick: () => void; onMove?: (e: React.PointerEvent) => void }) {
   const { it, y, text, W } = row
-  const sx = useMemo(() => { const n = natural(it.font, text); return n > 0 ? W / n : 1 }, [it.font, text, W])
   const link = it.cls === 'UILink'
   const style: CSSProperties = {
     left: lineLeft(it, W), top: y, width: W, height: fonts[it.font].h,
+    ...face(it.font),
     ...fade(it),
     ...vars({
       '--from': `${-it.dir * W}px`,
       '--dur': `${W / SPEED / TICKS_PER_SEC}s`,
       '--to': `${it.dir * SPEED * 30}px`,
+      ...(it.linkFaces ? { '--hilight': `"${it.linkFaces.hilight}"`, '--pushed': `"${it.linkFaces.pushed}"` } : {}),
     }),
   }
-  const cls = ['w', 'ink', it.font, fadeClass(it).trim(), link && !leaving ? 'lnk' : '', it.dir ? 'slide' : '', leaving ? 'out' : ''].join(' ')
+  const cls = ['w', fadeClass(it).trim(), link && !leaving ? 'lnk' : '', it.dir ? 'slide' : '', leaving ? 'out' : ''].join(' ')
   const Tag = link ? 'button' : 'div'   // stable element type so a leaving line keeps its DOM node
   return (
     <Tag className={cls} style={style} onClick={link && !leaving ? onClick : undefined} 
       onPointerMove={link && !leaving ? onMove : undefined} tabIndex={-1}>
-      <span style={{ transform: `scaleX(${sx})` }}>{text}</span>
+      <span>{text}</span>
     </Tag>
   )
 }
@@ -138,15 +153,9 @@ function useTip() {
   return [tip, handlers] as const
 }
 
-/** One line of gill (gill-sans-mt-11) text stretched to the game's glyph advances (same trick as Line). */
+/** One line of /skin/text/font (gill-sans-mt-11) text: the tooltips' and the menu tips' */
 export function Scaled({ text, left, top }: { text: string; left: number; top: number }) {
-  const w = textWidth('gill', text)
-  const n = natural('gill', text)
-  return (
-    <div className="tl ink gill" style={{ left, top, width: w, height: fonts.gill.h }}>
-      <span style={{ transform: `scaleX(${n > 0 ? w / n : 1})` }}>{text}</span>
-    </div>
-  )
+  return <div className="tl" style={{ left, top, width: textWidth('gill', text), height: fonts.gill.h, ...face('gill') }}><span>{text}</span></div>
 }
 
 /* map_level_window.jpg is 267x77; flag != 0 in SetTip draws it at (x-10, y-10) and the text lines at the anchor + their offsets */
@@ -362,11 +371,7 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
         }
         if (leaving) return null
         if (it.cls === 'UIInputText')
-          return (
-            <input key={i} className="inp" style={{ top: y, left: 320 - 130 + it.xoff }} autoFocus maxLength={10}
-              value={draft} onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.repeat && n) go({ target: 'confirm_user' + n[1] }) }} />
-          )
+          return <InputText key={i} it={it} y={y} value={draft} onChange={setDraft} onEnter={() => { if (n) go({ target: 'confirm_user' + n[1] }) }} />
         if (it.cls === 'UISlider')
           return <Slider key={i} it={it} y={y} onHover={e => pick(i, e)} />
         return null
@@ -512,7 +517,7 @@ export default function App() {
   }, [page, go])
   return (
     <div id="wrap" ref={wrap}>
-      <div id="stage" className={focused ? 'own-cursor' : undefined} style={{ transform: `scale(${scale})` }} {...cursorHandlers}>
+      <div id="stage" className={[focused ? 'own-cursor' : '', down ? 'down' : ''].join(' ').trim() || undefined} style={{ transform: `scale(${scale})` }} {...cursorHandlers}>
         {leaving.map(l => <Page key={l.id} name={l.name} ctx={l.ctx} leaving />)}
         <Page key={pageId} name={page} ctx={ctx} />
         <MenuTip />
@@ -521,3 +526,10 @@ export default function App() {
     </div>
   )
 }
+  /* the mouse button (0x481ea0(1)): a link under the mouse draws with its pushedfont while it is down (0x465aa0) */
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    const d = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(true) }, u = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(false) }, off = () => setDown(false)
+    window.addEventListener('pointerdown', d); window.addEventListener('pointerup', u); window.addEventListener('blur', off)
+    return () => { window.removeEventListener('pointerdown', d); window.removeEventListener('pointerup', u); window.removeEventListener('blur', off) }
+  }, [])

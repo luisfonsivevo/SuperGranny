@@ -2,7 +2,8 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import App from './App.tsx'
 import { start } from './store.ts'
-import { loadEmbedded } from './archive.ts'
+import { loadEmbedded, names, text, bytes } from './archive.ts'
+import { addFont, familyOf, fontFiles, hasFont, makeFont } from './bitmapFonts.ts'
 import { loadMenuArt, artCount } from './assetmap.ts'
 import { buildPages, buildChrome } from './ui.ts'
 import { LoadScreen, LOADCOUNT } from './loadscreen.ts'
@@ -29,6 +30,12 @@ async function boot() {
   // once the pages have been read from the data)
   const half = LOADCOUNT >> 1
   await loadEmbedded(half, step)
+  // the fonts' bitmaps as web fonts for the text (bitmapFonts.ts), each one a load step
+  for (const f of fontFiles(names().filter(n => /^assets\/xml\/.*\.txt$/.test(n)).map(text))) {
+    const family = familyOf(f.bitmap)
+    if (!hasFont(family)) await addFont(await makeFont(family, bytes(f.bitmap), bytes(f.alpha), text(f.metrics)))
+    await step()
+  }
   buildPages()
   buildChrome()
   const n = artCount()

@@ -1,19 +1,8 @@
-/* In-game text as ordinary HTML elements over the canvas (no bitmap font).
-   Each frame the game calls draw() for every string the original would blit with /skin/text/font (gill-sans-mt-11),
-   at the same top-left and with the same advance width: the box is the .fm width and 22 px (the font's cell height),
-   and the browser font is stretched horizontally to that width, the way the menus do it. end() hides what was not drawn.
-   Elements are pooled, so a steady frame creates nothing. */
-import { cssFont, textWidth, fonts } from '../layout.ts'
-
-const measure = document.createElement('canvas').getContext('2d')!
-type FontName = Parameters<typeof cssFont>[0]
-const natural = new Map<string, number>()
-function naturalWidth(s: string, font: FontName) {
-  const k = font + '\u0000' + s
-  let w = natural.get(k)
-  if (w === undefined) { measure.font = cssFont(font); w = measure.measureText(s).width; natural.set(k, w) }
-  return w
-}
+/* In-game text as HTML elements over the canvas, in the game's own fonts (the web fonts made of their bitmaps while the game loads, bitmapFonts.ts).
+   Each frame the game calls draw() for every string the original would blit, at the same top-left (the pen's start and the
+   line's top); end() hides what was not drawn. Elements are pooled, so a steady frame creates nothing. */
+import { face, textWidth, fonts } from '../layout.ts'
+import type { FontName } from '../types.ts'
 
 /** A transform applied to a group of strings: they are laid out in local coordinates, then scaled about (ox, oy) and moved there. */
 export type TextGroup = { ox: number; oy: number; s: number }
@@ -39,14 +28,13 @@ export class TextLayer {
       this.slots.push(slot)
     }
     this.used++
-    const w = this.width(s, font), n = naturalWidth(s, font)
+    const w = this.width(s, font)
     const key = `${font}\u0000${s}\u0000${x}\u0000${y}\u0000${alpha}\u0000${grp ? `${grp.ox},${grp.oy},${grp.s}` : ''}`
     if (slot.key === key) return
     slot.key = key
     if (slot.span.textContent !== s) slot.span.textContent = s
-    if (slot.font !== font) { slot.font = font; slot.el.style.font = font === 'gill' ? '' : cssFont(font) }
-    slot.span.style.transform = `scaleX(${n > 0 ? w / n : 1})`
     const st = slot.el.style
+    if (slot.font !== font || !st.fontFamily) { slot.font = font; Object.assign(st, face(font)) }
     st.display = ''
     st.width = w + 'px'
     st.height = fonts[font].h + 'px'

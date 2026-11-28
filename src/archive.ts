@@ -22,6 +22,8 @@ export function openArchive(buf: ArrayBuffer) {
 }
 
 export const has = (path: string) => files.has(path.toLowerCase())
+/** the archive's file names (lower case) */
+export const names = () => [...files.keys()]
 export function bytes(path: string): Uint8Array {
   const b = files.get(path.toLowerCase())
   if (!b) throw new Error('missing from GrannyData00.data: ' + path)

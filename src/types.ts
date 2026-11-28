@@ -1,8 +1,9 @@
 /** The five bitmap fonts the menus use (ui.ts reads their metrics). */
 export type FontName = 'slapstick' | 'slapstickVar' | 'gill' | 'gillLarge' | 'tahoma' | 'catDoor'
 
-/** Metrics from a game .fm file: line height and the advance width of each printable glyph (0x20..0x7f). */
-export type FontMetrics = { h: number; w: number[] }
+/** A font: the web font the build made of its bitmap (bitmapFonts.ts; named after the bitmap's file), its line height (the
+    cell height) and the advance of each of its 96 cells (chars 0x20..0x7f), from its .fm. */
+export type FontMetrics = { family: string; h: number; w: number[] }
 
 export type WidgetClass =
   | 'UIBitmap' | 'UIBitmapLink' | 'UIBuffer' | 'UIHelpLine' | 'UIInputText' | 'UIVoice' | 'UIGranny' | 'UIMedalParticles'
@@ -15,6 +16,7 @@ export type Item = {
   cls: WidgetClass | null
   dir: number                 // slide direction: -1 left, 1 right, 0 none
   font: FontName | null
+  linkFaces?: { hilight: string; pushed: string }   // UILink: the families of its hilightfont and pushedfont
   text: string | null
   usertext: string | null     // a dynamic string looked up by name (textOf)
   target: string | null       // destination page or action
