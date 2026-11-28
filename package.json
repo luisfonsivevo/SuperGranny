@@ -6,6 +6,7 @@
     "dev": "vite",
     "typecheck": "tsc -p .",
     "lint": "oxlint --deny-warnings",
+    "format": "prettier --write .",
     "build": "tsc -p . && oxlint --deny-warnings && vite build",
     "preview": "vite preview"
   },
@@ -23,6 +24,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.95.0",
+    "prettier": "^3.10.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   },
