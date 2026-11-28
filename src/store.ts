@@ -8,7 +8,7 @@ import { uiSound } from './audio.ts'
 import { rand } from './game/float.ts'
 import { node as dbNode } from './db.ts'
 import type { LevelResult } from './game/game.ts'
-import { settingsTarget } from './settings.ts'
+import { settingsTarget, setFullscreen } from './settings.ts'
 import { changeSkin, prepareLevel } from './game/levels.ts'
 let levelLoading = false
 /** world_map.txt <world><unlocks><n>: completing level n opens these levels (0x422a80) */
@@ -299,7 +299,13 @@ export const useStore = create<State>()(
           })
           t = 'profile_select'
         } else if (settingsTarget(t)) return
-        else if (t === 'quit') t = 'mainmenu'
+        else if (t === 'show_help') {
+          // 0x432xxx: windowed (0x482510(0)), then (0x4389xx) help/introduction.htm opened in the browser (ShellExecute
+          // "open"); the help pages are assets/help, as the game shipped them
+          setFullscreen(false)
+          window.open(import.meta.env.BASE_URL + 'help/introduction.htm', '_blank')
+          return
+        } else if (t === 'quit') t = 'mainmenu'
         else if (t === 'current_levsel') {
           // Play: Granny's dot
           if ((s.mapDot ?? s.prog?.pos ?? 1) >= 1000) {
