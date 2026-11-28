@@ -9,7 +9,8 @@
     "format": "prettier --write .",
     "build": "tsc -p . && oxlint --deny-warnings && prettier --check . && vite build",
     "preview": "vite preview",
-    "loadscreen-font": "node scripts/loadscreen-font.ts"
+    "loadscreen-font": "node scripts/loadscreen-font.ts",
+    "unpack-data": "node scripts/unpack-data.ts"
   },
   "keywords": [],
   "author": "",

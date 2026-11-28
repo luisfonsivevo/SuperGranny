@@ -14,5 +14,7 @@ Requires Node.js 20.19+ / 22.12+ (Vite 8).
 `assets/` is served as it is: the game's data (`GrannyData00.data`, fetched at start-up), the icon, and the loading
 screen's files (`assets/loadscreen`, extracted from the data, since the loading screen shows before the data arrives).
 Its font is made in advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`).
+
+`npm run unpack-data -- OUT_DIR` unpacks the game's data into a folder, its XML files unscrambled, to read and search it.
 The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
 available.

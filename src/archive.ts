@@ -39,8 +39,10 @@ function unscramble(b: Uint8Array): Uint8Array {
   for (let i = 0; i < b.length; i++) out[i] = (b[i] - XKEY[i & 15]) & 255
   return out
 }
+/** a file's contents, unscrambled if it is one of the scrambled XML files */
+export const contents = (path: string) => unscramble(bytes(path))
 /** the game's text files are single-byte (windows-1252) */
-export const text = (path: string) => new TextDecoder('windows-1252').decode(unscramble(bytes(path)))
+export const text = (path: string) => new TextDecoder('windows-1252').decode(contents(path))
 
 /** fetches the archive; `progress` is awaited with the fraction received after each piece (the loading screen counts it) */
 export async function loadData(progress: (fraction: number) => Promise<void>) {

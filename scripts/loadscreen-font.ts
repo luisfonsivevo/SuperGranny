@@ -5,31 +5,18 @@
 import fs from 'node:fs'
 import zlib from 'node:zlib'
 import { familyOf, makeFont } from '../src/bitmapFonts.ts'
+import { bytes, openArchive, text } from '../src/archive.ts'
 
 const root = new URL('../', import.meta.url)
 const raw = fs.readFileSync(new URL('assets/GrannyData00.data', root))
-const entries = new Map<string, Buffer>()
-for (let i = 0, n = raw.readUInt32LE(4), p = 8; i < n; i++) {
-  const e = raw.indexOf(0, p)
-  const off = raw.readUInt32LE(e + 1)
-  entries.set(raw.toString('latin1', p, e).toLowerCase(), raw.subarray(off, off + raw.readUInt32LE(e + 5)))
-  p = e + 9
-}
-const get = (path: string) => {
-  const b = entries.get(path.toLowerCase())
-  if (!b) throw new Error('missing from the data: ' + path)
-  return b
-}
-// the XML files are stored with a repeating 16-byte key added to every byte (src/archive.ts)
-const KEY = Buffer.from('b83dop277ipork62')
-const app = Buffer.from(get('assets/xml/app.txt').map((c, i) => (c - KEY[i & 15]) & 255)).toString('latin1')
+openArchive(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 const m =
   /<loadscreen>[\s\S]*?<font>\s*<bitmap\s+bitmap="([^"]+)"\s+alphamap="([^"]+)"\s*\/>\s*<metrics>\s*([^<\s]+)\s*<\/metrics>/.exec(
-    app,
+    text('assets/xml/app.txt'),
   )
 if (!m) throw new Error('no <loadscreen><font> in app.txt')
 const [, bitmap, alpha, metrics] = m
-const font = await makeFont(familyOf(bitmap.toLowerCase()), get(bitmap), get(alpha), get(metrics).toString('latin1'))
+const font = await makeFont(familyOf(bitmap.toLowerCase()), bytes(bitmap), bytes(alpha), text(metrics))
 
 /* the TrueType file as WOFF2: every table untransformed (glyf and loca with transform version 3, the null transform), the
    table data in one brotli stream */
