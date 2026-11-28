@@ -1,9 +1,11 @@
-# Reverse-engineering tools
+# Scripts
 
-The tools used to port the game from `prog.exe` (the original Windows executable, not in this repository). Every
-address in the source's comments (`0x4548b0`, `app+0xf2cc`, slot numbers) can be looked up with them.
+`loadscreen-font.ts` and `unpack-data.ts` work on the game's data and are run through npm (see the main README).
+The rest are the reverse-engineering tools used to port the game from `prog.exe` (the original Windows executable, not
+in this repository). Every address in the source's comments (`0x4548b0`, `app+0xf2cc`, slot numbers) can be looked up
+with them.
 
-Python 3.9+ with `pip install -r tools/re/requirements.txt` (pefile, capstone). Addresses are hex, with or without `0x`.
+Python 3.9+ with `pip install -r scripts/requirements.txt` (pefile, capstone). Addresses are hex, with or without `0x`.
 
 | Tool                                                       | What it does                                                                           |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -21,5 +23,3 @@ Python 3.9+ with `pip install -r tools/re/requirements.txt` (pefile, capstone). 
 
 `decompile.sh` needs [Ghidra](https://ghidra-sre.org/) (tested with 12.2) and a JDK; `ghidra/` holds its scripts
 (`EnableDecompilerParameterId.java` before the analysis, `DecompileAll.java` after it).
-
-The game's data is unpacked by `npm run unpack-data -- OUT_DIR` (`scripts/unpack-data.ts`).

@@ -1,4 +1,4 @@
-"""Reading a 32-bit Windows executable (prog.exe) by virtual address: the shared part of the tools in this folder."""
+"""Reading a 32-bit Windows executable (prog.exe) by virtual address: the shared part of the Python tools in this folder."""
 import re
 import struct
 
