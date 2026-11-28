@@ -39,6 +39,8 @@ export class PowerupSpawn extends MapObject {
     this.respawn()
   }
   typeId() { return 0 }
+  /** slot 2 0x452580: nothing (not even MapObject's update) */
+  update(_g: CanvasRenderingContext2D, _dt: number) { return true }
   respawn() {
     const p = new Powerup(this)
     p.game = this.game

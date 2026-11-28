@@ -557,7 +557,7 @@ export class AirJetBase extends AnimObject {
 }
 
 /** CatGate (tile 82): slot 0 0x453e80, slot 2 0x457460, slot 27 0x459e40, slot 29 0x453e00, slot 33 0x454000 (<cats_to_open>),
-    slot 34 0x4573d0. A solid door with a count: a cat that touches it while Granny touches it too (her slot 40, 0x41c310: the
+    slot 14 0x459890, slot 34 0x4573d0. A solid door with a count: a cat that touches it while Granny touches it too (her slot 40, 0x41c310: the
     gate she touched last frame) goes in ("opening", the count drops); when the last one is in it unlocks ("unlock") and opens,
     and the cats inside come out where they are, idle. */
 export class CatGate extends AnimObject {
@@ -576,6 +576,19 @@ export class CatGate extends AnimObject {
     this.cats = []
   }
   isClosed() { return this.st === 0 }
+  /** slot 14 0x459890: its own push, not MapObject's (no snapping inside, no bounce, no blocked flags, no touch call): while
+      it is solid, a mover that collides with solids is kept 2 px into its sides, on its top, or under it */
+  onContact(rec: Rec) {
+    const o = rec.other, T = this.getRect()
+    if (!this.isSolid || !o.collidesWithSolids) return
+    this.contacts.push(rec)
+    switch (rec.side) {
+      case 1: if (0 < o.getVel().x) o.setRight(single(T.x + 2.0)); break
+      case 2: if (o.getVel().x < 0) o.setLeft(single(T.w + T.x - 2.0)); break
+      case 3: if (!(o.getVel().y < 0) && 0 <= rec.a && rec.a <= T.w) o.setBottom(T.y); break   // T.w - 0.0 (0x4c4850)
+      case 4: o.setTop(single(T.h + T.y)); break
+    }
+  }
   /** 0x454120 (a retry with the gate open): open at once */
   setOpen() { this.st = 2; this.isSolid = false; this.reportsTouches = false }
   touchedByGranny(o: GameObject) {
