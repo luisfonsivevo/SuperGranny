@@ -1,0 +1,476 @@
+/* Items and the plants they act on, ported from prog.exe:
+     PowerupSpawn  vtable 0x4cb68c  (tiles 22-26, 57, 69, 88-90)  places a Powerup and makes a new one when asked (slot 53)
+     Powerup       vtable 0x4cec7c  the item lying on the map; Granny picks it up by walking within 16 px of it
+     VineBase      vtable 0x4cb314  (tile 19) the plant: watered with the watering can it grows, then the Vines above it
+     Vine          vtable 0x4cb3f4  (tile 27) a vine cell: a ladder once it has grown
+     UsingObject   vtable 0x4c5e0c  the water stream flying from Granny to the plant
+   Drawing happens inside update, as in the original. */
+import { f, ftol, div32, rand } from './f32'
+import { playTable } from '../audio'
+import { AnimSet } from './anim'
+import { FadingParticleEffect, ParticleEffect, v3, type Effect, type V3 } from './fx'
+import type { Rect } from './geom'
+import { MapObject, GameObject, type GameMap, type Rec } from './world'
+import { MovingObject } from './actors'
+import { AnimObject } from './objects'
+import type { Img } from '../archive'
+
+/** item ids (Powerup +0xdd0 / Grandma +0xe14) -> the map-tip slot and name 0x470120 shows on pickup */
+const ITEM_TIP: Record<number, [string, number]> = {
+  1: ['key', 9], 2: ['umbrella', 10], 3: ['watercan', 11], 4: ['jackhammer', 12], 5: ['pan', 13], 6: ['bomb', 14],
+  8: ['shopping_bag', 15], 9: ['shoes', 16], 10: ['whistle', 17], 11: ['atom', 18],
+}
+
+/** PowerupSpawn: slot 0 0x452480 reads <spawn> and the id (the tile type follows the id), slot 34 0x452450 places and spawns,
+    slot 52 0x445440 typeId 0 (not an obstacle for anything), slot 53 0x452590 spawns a new Powerup into the object list */
+export class PowerupSpawn extends MapObject {
+  id = 0          // +0x5c
+  set = ''        // the <spawn><animator> set
+  time = 0        // <spawn time>
+  init() {
+    const t = this.game.data.types[this.tile]
+    this.type = this.tile
+    this.id = parseInt(t?.attrs?.['spawn/id'] ?? '0', 10)
+    this.time = parseFloat(t?.attrs?.['spawn/time'] ?? '0')
+    this.set = t?.extra?.['spawn/animator'] ?? ''
+  }
+  place(map: GameMap, c: number, r: number) {
+    super.place(map, c, r)
+    this.respawn()
+  }
+  typeId() { return 0 }
+  respawn() {
+    const p = new Powerup(this)
+    p.game = this.game
+    p.init()
+    this.game.addObject(p)
+  }
+}
+
+/** Powerup: 0x470b50 ctor, slot 0 0x46ffc0 init (its <animator>, <sfx>, id, time; the bomb, id 7, also its <font>), slot 2
+    0x470120 update, slot 13 0x470b90 rect (a 32x32 box at its point). Lying on the map: Granny picks it up by walking within
+    16 px of it. The bomb Granny puts down (/tiles/57/bomb) counts down instead and explodes. */
+export class Powerup extends GameObject {
+  anim!: AnimSet       // +0xde8
+  id = 0               // +0xdd0
+  time = 0             // +0xdd4
+  time0 = 0            // +0xdf4
+  exploded = false     // +0xdf0
+  pos: V3 = v3()       // +0xdd8
+  constructor(readonly spawner: PowerupSpawn, readonly node: 'spawn' | 'bomb' = 'spawn') { super() }   // +0xde4
+  init() {
+    const t = this.game.data.types[this.spawner.tile]
+    const setName = t?.extra?.[this.node + '/animator'] ?? ''
+    const s = this.game.data.sets[setName]
+    this.anim = new AnimSet(s.anims, s.art.map(k => this.game.img(k)), false, s.sound)
+    this.anim.play('idle')
+    this.id = parseInt(t?.attrs?.[this.node + '/id'] ?? '0', 10)
+    // the bomb is made before its spawn point is set: its position is set afterwards (0x416eb0)
+    if (this.node === 'spawn') { const p = this.spawner.spawnPos(); this.pos = v3(p.x, p.y, p.z) }
+    this.time = f(parseFloat(t?.attrs?.[this.node + '/time'] ?? '0'))
+    this.time0 = this.time
+    this.exploded = false
+  }
+  getRect(): Rect { return { x: this.pos.x, y: this.pos.y, w: 32, h: 32 } }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    const gr = this.game.granny
+    if (!gr) return false
+    const dx = gr.x - this.pos.x, dy = gr.y - this.pos.y, dz = gr.z - this.pos.z
+    const d = f(Math.sqrt(f(f(dz * dz + dx * dx) + dy * dy)))
+    if (d < 16 && this.id !== 7) {
+      const tip = ITEM_TIP[this.id]
+      if (tip) this.game.showTipOnce('/tips/tips/' + tip[0])
+      // the whistle (10) is blown at once instead of being carried (0x4704xx): her item goes back (0x418c10), she whistles
+      if (this.id === 10) { gr.dropItem(true); gr.whistle(); return false }   // 0x4703c5..0x4703e2: gone, not respawned
+      if (gr.pickup(this.id, this.spawner, this.time)) return false
+    }
+    if (this.id === 7) {
+      this.time = f(this.time - dt)
+      if (this.time < -2) { this.spawner.respawn(); return false }
+      if (this.time < 0 && !this.exploded) this.explode()
+      if (0 < this.time) {
+        // the seconds left, 5 .. 1, centred 35 px over it (0x47fc90's centring reads an uninitialised rect width; taken as 0)
+        const n = String(ftol(f(this.time / this.time0) * 5.0 + 1.0))
+        const tx = this.game.text
+        const cw = tx.width(n.charAt(0), 'ms8')
+        tx.draw(n, ftol(this.pos.x) + Math.trunc(cw / 2), ftol(this.pos.y) - 35, 1, undefined, 'ms8')
+      }
+    }
+    this.anim.advance(dt, true)
+    this.anim.draw(g, ftol(this.pos.x), ftol(this.pos.y))
+    return true
+  }
+  /** 0x47041d..0x470a25: "explode"; the smoke; every land tile in the 3x3 cells around is destroyed (slot 50; dirt and rock
+      that were intact throw four 16x16 chunks each, cut by fx/blow_alpha, and every creature within 48 px is flagged to die,
+      0x414360); 150 white or yellow sparks */
+  explode() {
+    const gm = this.game
+    if (this.anim.sound) playTable(this.anim.sound, 'explode', rand)
+    gm.bombSmoke(v3(this.pos.x, this.pos.y, this.pos.z))
+    const cx = div32(ftol(this.pos.x)), cy = div32(ftol(this.pos.y - 16.0))
+    for (let i = -1, ox = -32; ox < 33; i++, ox += 32) {
+      for (let j = -1, oy = -32; oy < 33; j++, oy += 32) {
+        const t = gm.map.cell(cx + i, cy + j) as import('./world').LandTile | null
+        if (!t) continue
+        let img: string | null = null
+        if (t.type === 1 && t.intact?.()) img = 'debris_dirt'
+        else if (t.type === 2 && t.intact?.()) img = 'debris_rock'
+        t.destroy?.()
+        if (!img) continue
+        for (let k = 0; k < 4; k++) {
+          const sx = rand() / 32767 <= 0.5 ? 0x70 : 0x60
+          const sy = rand() / 32767 <= 0.5 ? 0x70 : 0x60
+          const py = f(oy + this.pos.y)
+          const px = f(this.pos.x + ox)
+          const vy = f(f((rand() / 32767) * 8.0) - 8.0)
+          const vx = f(f((rand() / 32767) * 12.0) - 6.0)
+          const spin = f(f((rand() / 32767) * 5.0) - 2.5)
+          gm.blast(this.pos, 48)
+          gm.addBackParticle(new ParticleEffect(gm.img(img), { x: sx, y: sy, w: 16, h: 16 }, v3(px, py, 0), v3(vx, vy, 0), v3(0, f(0.2), 0), spin, 1))
+        }
+      }
+    }
+    for (let k = 0; k < 150; k++) {
+      const sx = rand() / 32767 <= 0.5 ? 4 : 0
+      const sy = rand() / 32767 <= 0.5 ? 4 : 0
+      const vy = f(f((rand() / 32767) * 60.0) - 30.0)
+      const vx = f(f((rand() / 32767) * 60.0) - 30.0)
+      const img = (rand() & 1) === 0 ? 'fx_yellow' : 'fx_white'
+      gm.addParticle(new FadingParticleEffect(gm.img(img), { x: sx, y: sy, w: 4, h: 4 }, v3(this.pos.x, this.pos.y, this.pos.z), v3(vx, vy, 0), v3(0, 0, 0), 5, 0, f(0.9)))
+    }
+    this.exploded = true
+  }
+}
+
+/** Throwable (vtable Throwable, ctor 0x46e9a0: not solid, collides, reports touches): what the shopping bag throws. slot 0
+    0x46c540 reads /objects/throwable (its bitmap, one of <count> 32x32 pictures at random, gravity, velocityX/Y), slot 2
+    0x46e430, slot 13 0x46c6b0 (x - 8, y - 4, 16 x 8), slot 14 0x46c690 (gone when it hits something solid), slot 28 0x46c5e0
+    (an agent it hits is knocked out: slot 23 with Granny, "hard_hit", "bang", untouchable). */
+export class Throwable extends MovingObject {
+  done = false     // +0xdd0
+  pic = 0          // +0xdd4
+  gravity = 0      // +0xddc
+  img!: Img        // +0xdd8
+  constructor() { super(); this.f2d = false; this.f2c = true; this.f31 = true }
+  init() {
+    const d = this.game.data.throwable!
+    this.done = false
+    this.img = this.game.img('throwable')
+    this.pic = rand() % d.count
+    this.gravity = f(d.gravity)
+    this.vx = f(d.vx); this.vy = f(d.vy)
+  }
+  getRect(): Rect { return { x: f(this.x - 8.0), y: f(this.y - 4.0), w: 16, h: 8 } }
+  onContact(rec: Rec) { if (rec.other.f2d) this.done = true }
+  touchedByAgent(a: GameObject) {
+    const ag = a as unknown as { state: number; whacked(by: GameObject): void; f31: boolean; right?: AnimSet | null; left?: AnimSet | null; bang(): void }
+    if (ag.state === 13 || ag.state === 14) return
+    const gr = this.game.granny
+    if (gr) ag.whacked(gr)
+    const snd = ag.left?.sound ?? ag.right?.sound
+    if (snd) playTable(snd, 'hard_hit', rand)
+    ag.bang()
+    ag.f31 = false
+    this.done = true
+  }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    this.mgoUpdate(dt)
+    this.ay = f(this.gravity + this.ay)   // (never reset: it keeps growing)
+    this.d54 = 0; this.d50 = f(0.05)
+    this.integrate(dt)
+    if (this.x < 0 || 640 < this.x || 480 < this.y) this.done = true
+    const R = this.getRect()
+    const n = (this.img.w & 0xffff) >> 5
+    const sx = (this.pic % n) << 5, sy = Math.trunc(this.pic / n) << 5
+    g.drawImage(this.img.el, sx, sy, 32, 32, ftol(R.x - 16.0), ftol(R.y - 16.0), 32, 32)
+    return !this.done
+  }
+}
+
+/** VineBase (tile 19): 0x444e00 ctor (type 0x13, reports touches), slot 0 0x450fb0, slot 2 0x456670, slot 13 0x444e40,
+    slot 29 0x451150, slot 34 0x450f80, slot 39 0x444e30 (grown) */
+export class VineBase extends AnimObject {
+  anim2!: AnimSet      // +0x5c the growing stalk
+  water!: AnimSet      // +0x64 the watering can's animation, flown by the stream
+  grown = false        // +0x60
+  growing = false      // +0x61
+  watered = false      // +0x62 (the stream is on its way or the plant has grown)
+  pointT = 0           // +0x68
+  constructor() { super(); this.type = 0x13; this.f31 = true }
+  init() {
+    const t = this.game.data.types[19]
+    this.build(t?.set ?? 'vinebase')
+    const s = this.game.data.sets[t?.set ?? 'vinebase']
+    this.anim2 = new AnimSet(s.anims, s.art.map(k => this.game.img(k)), false, s.sound)
+    const w = this.game.data.sets[t?.extra?.wateranim ?? 'watercan']
+    this.water = new AnimSet(w.anims, w.art.map(k => this.game.img(k)), false)
+    // idle, started at a random point of its length
+    this.anim.play('idle')
+    this.anim.advance(f((rand() / 32767) * this.anim.length()), true)
+  }
+  place(map: GameMap, c: number, r: number) {
+    super.place(map, c, r)
+    this.grown = false; this.watered = false; this.f2a = false
+  }
+  getRect(): Rect { return { x: f(this.col * 32 + 8), y: f(32 * this.row - 2), w: 16, h: 34 } }
+  isGrown() { return this.grown }
+  /** slot 29: watered by Granny holding the watering can (id 3); otherwise a "point" arrow every 50 ticks shows where to water */
+  touchedByGranny(o: GameObject) {
+    const gr = o as import('./actors').Grandma
+    if (!this.watered) {
+      if (gr.item === 3) {
+        if (!this.grown) {
+          const spawner = gr.itemSpawner
+          gr.dropItem(false)
+          this.watered = true
+          const from = v3(gr.x, f(gr.y - 16), 0)
+          const to = v3(f(this.col * 32 + 16), f(this.row * 32 + 16), 0)
+          this.game.addParticle(new UsingObject(this.game, this.water, this, spawner, from, to, f(20), this.game.img('fx_blue')))
+        }
+      } else if (this.pointT < 0) {
+        this.pointT = f(50)
+        this.game.animEffect('point', v3(f(this.col * 32 + 16), f(this.row * 32 + 16)), v3(), v3(0, -0.02, 0))
+      }
+    }
+    this.game.showTipOnce('/tips/tips/vine')
+  }
+  /** 0x455530: the first call starts the top of the plant; each later call (the stalk's animation ended) grows the Vine above */
+  grow() {
+    if (!this.grown) {
+      this.grown = true
+      this.f2a = true
+      this.anim2.play('grow_top')
+      this.growing = true
+      this.watered = true
+      this.game.trigger('/tips/tutorial/3_3')   // 0x4236c0
+      this.game.sfxFrom(this.anim.sound ?? 'vinebase', 'activate')   // FUN_004038b0: a sound only
+      return
+    }
+    const up = this.map!.col.cell(this.col, this.row - 1)
+    if (up && up.typeId() === 0x1b) {
+      this.growing = (up as Vine).grow()
+      if (this.growing) this.anim2.play('grow_mid')
+    }
+  }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    super.update(g, dt)
+    if (this.grown) {
+      if (this.growing) {
+        this.growing = this.anim2.advance(dt, false)
+        if (!this.growing) this.grow()
+      }
+      this.anim2.draw(g, this.col * 32 + 16, (this.row + 1) * 32)
+    }
+    this.pointT = f(this.pointT - dt)
+    this.anim.advance(dt, true)
+    this.drawAnim(g)
+    return true
+  }
+}
+
+/** Vine (tile 27): 0x444fc0 ctor (type 0x1b), slot 0 0x4513b0, slot 2 0x4514f0, slot 13 0x444ff0, slot 34 0x451380 */
+export class Vine extends AnimObject {
+  grown = false     // +0x5c
+  growing = false   // +0x5d
+  constructor() { super(); this.type = 0x1b }
+  init() { this.build(this.game.data.types[27]?.set ?? 'vinebase') }
+  place(map: GameMap, c: number, r: number) {
+    super.place(map, c, r)
+    this.grown = false; this.f2a = false
+  }
+  getRect(): Rect { return { x: f(this.col * 32 + 8), y: f(32 * this.row - 2), w: 16, h: 34 } }
+  isGrown() { return this.grown }
+  /** 0x451440: grow this cell (true while it is growing), or pass it on to the Vine above once this one has grown */
+  grow(): boolean {
+    if (!this.grown) {
+      this.grown = true
+      this.f2a = true
+      this.anim.play('grow_top')
+      this.growing = true
+    } else if (0 < this.row) {
+      const up = this.map!.col.cell(this.col, this.row - 1)
+      if (up && up.typeId() === 0x1b) {
+        this.growing = (up as Vine).grow()
+        if (!this.growing) return false
+        this.anim.play('grow_mid')
+        return this.growing
+      }
+    }
+    return this.growing
+  }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    super.update(g, dt)
+    if (this.grown) {
+      if (this.growing) this.growing = this.anim.advance(dt, false)
+      this.drawAnim(g)
+    }
+    return true
+  }
+}
+
+/** UsingObject: 0x411ca0 ctor, 0x411cd0 init(anim, target, spawner, from, to, timer, particle image), 0x411eb0 update.
+    It circles in towards the target (1 px/tick closer, swinging sideways 3 px/tick), trailing water drops; within 1 px it
+    bursts into 100 drops and acts on the target. */
+export class UsingObject implements Effect {
+  p: V3; to: V3
+  t24: number          // +0x24 (counted down, never read)
+  dropT = 0            // +0x28
+  constructor(readonly game: import('./game').Game, readonly anim: AnimSet, readonly target: MapObject,
+              readonly spawner: PowerupSpawn | null, from: V3, to: V3, timer: number, readonly img: Img) {
+    anim.play('idle')
+    this.p = v3(from.x, from.y, from.z); this.to = v3(to.x, to.y, to.z); this.t24 = timer
+  }
+  /** 0x411d50: one drop near the stream's centre */
+  drop(vel: V3) {
+    const sx = rand() / 32767 <= 0.5 ? 4 : 0
+    const sy = rand() / 32767 <= 0.5 ? 4 : 0
+    const px = f(f(this.p.x - 8.0) + f((rand() / 32767) * 8.0))
+    const py = f(f(8.0 + f(this.p.y - 4.0)) + f((rand() / 32767) * 8.0))
+    this.game.addParticle(new FadingParticleEffect(this.img, { x: sx, y: sy, w: 4, h: 4 }, v3(px, py, 0), v3(vel.x, vel.y, vel.z), v3(0, 0.01, 0), 10, 0, 1))
+  }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    const p = this.p, t = this.to
+    this.t24 = f(this.t24 - dt)
+    p.x = f(p.x - t.x); p.y = f(p.y - t.y); p.z = f(p.z - t.z)
+    // the sideways direction (y, -x, 0), normalised
+    let sx = p.y, sy = f(-p.x), sz = 0
+    let l = f(Math.sqrt(sx * sx + sy * sy + sz * sz))
+    if (l !== 0) { sx = f(sx / l); sy = f(sy / l); sz = f(sz / l) }
+    const len2 = f(f(p.y * p.y + p.x * p.x) + p.z * p.z)
+    const k = f(dt * 3.0)
+    p.x = f(k * sx + p.x); p.y = f(sy * k + p.y); p.z = f(k * sz + p.z)
+    l = f(Math.sqrt(p.x * p.x + p.y * p.y + p.z * p.z))
+    if (l !== 0) { p.x = f(p.x / l); p.y = f(p.y / l); p.z = f(p.z / l) }
+    const r = f(f(Math.sqrt(len2)) - dt)
+    p.x = f(r * p.x); p.y = f(p.y * r); p.z = f(r * p.z)
+    p.x = f(p.x + t.x); p.y = f(t.y + p.y); p.z = f(t.z + p.z)
+    this.anim.advance(f(dt + dt), true)
+    this.anim.draw(g, ftol(p.x), ftol(p.y) + 16)
+    this.dropT = f(this.dropT - dt)
+    if (this.dropT < 0) {
+      const r1 = rand()
+      this.dropT = f(r1 / 32767 + r1 / 32767)
+      this.drop(v3(0, -0.1, 0))
+    }
+    const dx = t.x - p.x, dy = t.y - p.y, dz = t.z - p.z
+    const d = f(Math.sqrt(f(f(dy * dy + dx * dx) + dz * dz)))
+    if (!(d < 1)) return true
+    for (let i = 0; i < 100; i++) {
+      let a = f(rand() / 32767 - 0.5), b = f(rand() / 32767 - 0.5), c = 0
+      const n = f(Math.sqrt(a * a + b * b + c * c))
+      if (n !== 0) { a = f(a / n); b = f(b / n); c = f(0 / n) }
+      const m = f(rand() / 32767)
+      this.drop(v3(f(m * a), f(b * m), f(m * c)))
+    }
+    const tt = this.target.typeId()
+    const col = this.game.map.col
+    // more plants (or killer tomatoes, 0x14 with +0x64 unset) still to water: the watering can comes back to its spawn point
+    const more = (want: (o: MapObject) => boolean) => {
+      for (let c = 0; c < 20; c++) for (let r = 0; r < 14; r++) { const o = col.cell(c, r); if (o && want(o)) return true }
+      return false
+    }
+    if (tt === 0x13) {
+      (this.target as VineBase).grow()
+      if (more(o => (o.typeId() === 0x13 && !(o as VineBase).grown) || (o.typeId() === 0x14 && !(o as unknown as AgentTrap).grown))) this.spawner?.respawn()
+    }
+    if (tt === 0x14) {
+      // the killer tomato watered: it grows (0x451a00); the same check for more plants
+      ;(this.target as unknown as AgentTrap).grow()
+      if (more(o => (o.typeId() === 0x13 && !(o as VineBase).grown) || (o.typeId() === 0x14 && !(o as unknown as AgentTrap).grown))) this.spawner?.respawn()
+    }
+    if (tt === 0x11) {
+      // the key in the lock: the door opens; more locked doors still to open bring the key back to its spawn point
+      ;(this.target as unknown as { unlock(): void }).unlock()
+      if (more(o => o.typeId() === 0x11 && (o as unknown as { isLocked(): boolean }).isLocked())) this.spawner?.respawn()
+    }
+    return false
+  }
+}
+
+/** AgentTrap, the killer tomato (20; ctor: type 0x14): slot 0 0x451630 (<animator>, <sfx>, <wateranim>; reports touches), slot 2
+    0x451720, slot 13 0x445160 (y + 4, h - 4), slot 28 0x455660, slot 29 0x451b60, slot 34 0x4515e0. Watered with the watering
+    can (Granny within 48 px) it grows; grown, it eats the first agent that touches it ("eat_<name>": robot, monkey, poodle,
+    bulldog, anything else a gnome; not the dog) and keeps it ("caught_idle_<name>"). Until watered it points at itself every
+    50 ticks while Granny touches it without the can. */
+export class AgentTrap extends AnimObject {
+  water!: AnimSet      // +0x5c
+  st = 0               // +0x60: 0 seed, 1 growing, 2 grown, 3..11 eating (6 gnome, 8 robot, 9 monkey, 10 poodle, 11 bulldog), 7 full
+  grown = false        // +0x64
+  watered = false      // +0x65
+  pointT = 0           // +0x68
+  constructor() { super(); this.type = 0x14 }
+  init() {
+    const t = this.game.data.types[this.tile]
+    this.build(t?.set ?? 'venustrap')
+    const w = this.game.data.sets[t?.extra?.wateranim ?? 'watercan']
+    this.water = new AnimSet(w.anims, w.art.map(k => this.game.img(k)), false)
+    this.f31 = true
+  }
+  place(map: GameMap, c: number, r: number) {
+    super.place(map, c, r)
+    this.st = 0; this.grown = false
+    this.anim.play('seed')
+    this.pointT = 0; this.watered = false
+  }
+  getRect(): Rect { const R = super.getRect(); return { x: R.x, y: f(R.y + 4.0), w: R.w, h: f(R.h - 4.0) } }
+  /** 0x451a00 */
+  grow() { this.grown = true; this.st = 1; this.anim.play('grow') }
+  /** 0x451a30 */
+  eat(name: string) {
+    if (this.st !== 2) return
+    if (name === 'robot') this.st = 8
+    else if (name === 'monkey') this.st = 9
+    else if (name === 'poodle') this.st = 10
+    else if (name === 'bulldog') this.st = 11
+    else { this.st = 6; name = 'gnome' }
+    this.anim.play('eat_' + name)
+  }
+  touchedByAgent(a: GameObject) {
+    if (this.st !== 2) return
+    const ag = a as unknown as { kind(): number; def: { name?: string }; eaten: boolean; follower: GameObject | null }
+    const k = ag.kind()
+    if (k === 2 || k === 7) return
+    this.eat(ag.def.name ?? '')
+    ag.eaten = true   // slot 45 0x4025b0
+    const fl = ag.follower as unknown as { follow?: (t: null, force: boolean) => boolean } | null
+    if (fl?.follow) fl.follow(null, false)
+    ag.follower = null
+  }
+  touchedByGranny(o: GameObject) {
+    const gr = o as import('./actors').Grandma
+    if (this.grown || this.watered) return
+    if (gr.item === 3) {
+      const ax = gr.x, ay = f(gr.y - 16.0), az = gr.z
+      const bx = f(this.col * 32.0 + 16.0), by = f(this.row * 32.0)
+      const d = Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by) + az * az)
+      if (d < 48) {
+        const spawner = gr.itemSpawner
+        gr.dropItem(false)
+        this.watered = true
+        const from = v3(gr.x, f(gr.y - 16.0), 0)
+        const to = v3(f(this.col * 32.0 + 16.0), f(this.row * 32.0 + 16.0), 0)
+        this.game.addParticle(new UsingObject(this.game, this.water, this, spawner, from, to, f(20), this.game.img('fx_blue')))
+      }
+    } else if (this.pointT < 0) {
+      this.pointT = f(50)
+      this.game.animEffect('point', v3(f(this.col * 32.0 + 16.0), f(this.row * 32.0 + 16.0)), v3(), v3(0, f(-0.02), 0))
+    }
+  }
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    this.pointT = f(this.pointT - dt)
+    switch (this.st) {
+      case 0: case 2: case 7: this.anim.advance(dt, true); break
+      case 1:
+        if (!this.anim.advance(dt, false)) { this.st = 2; this.anim.play('idle'); this.game.showTipOnce('/tips/tips/agent_trap') }
+        break
+      default:
+        if (!this.anim.advance(dt, false)) {
+          const n: Record<number, string> = { 3: 'gorilla', 4: 'tikiman', 5: 'robocat', 6: 'gnome', 8: 'robot', 9: 'monkey', 10: 'poodle', 11: 'bulldog' }
+          const nm = n[this.st]
+          if (nm) { this.st = 7; this.anim.play('caught_idle_' + nm) }
+        }
+    }
+    this.drawAnim(g)
+    return true
+  }
+}

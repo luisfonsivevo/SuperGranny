@@ -1,0 +1,4 @@
+node_modules/
+sg3.html
+*.log
+.DS_Store

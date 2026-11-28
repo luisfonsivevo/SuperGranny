@@ -1,0 +1,67 @@
+html,body{margin:0;height:100%;background:#000;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+*{user-select:none;-webkit-user-select:none}
+input{user-select:text;-webkit-user-select:text}
+body{display:flex;align-items:center;justify-content:center}
+/* the game's window is exactly 640x480 (assets/xml/app.txt); scaled uniformly to fit */
+#wrap{position:relative;width:min(100vw,calc(100vh*4/3));aspect-ratio:4/3}
+#stage{position:absolute;left:0;top:0;width:640px;height:480px;transform-origin:0 0;overflow:hidden;background:#000;font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",cursive}
+.w{position:absolute;font-family:inherit;letter-spacing:normal;white-space:nowrap;display:flex;align-items:center;background:none;border:0;padding:0;margin:0}
+.w>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
+.ink{text-shadow:2px 2px 0 #2a1a6e,-1px -1px 0 #2a1a6e,1px -1px 0 #2a1a6e,-1px 1px 0 #2a1a6e}
+.sf{font-weight:700;font-size:30px;color:#fff}
+.sfv{font-weight:700;font-size:30px;color:#e8c7ff}
+.g11{font:600 13px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff}
+.g14{font:600 16px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff}
+.cd12{font:700 14px "Comic Sans MS",cursive;color:#fff}
+.ms8{font:10px Tahoma,sans-serif;color:#fff}
+.lnk{cursor:pointer}.lnk:hover>span{color:#ffc84d}.lnk:active>span{color:#f25b5b}
+/* slide: text width / 50 px per tick, 30 ticks per second, linear */
+.slide{transform:translateX(0);transition:transform var(--dur) linear}
+@starting-style{.slide{transform:translateX(var(--from))}}
+.slide.out{transform:translateX(var(--to));transition-duration:1s;pointer-events:none}
+.inp{position:absolute;width:260px;height:43px;box-sizing:border-box;font:700 26px "Comic Sans MS",cursive;text-transform:uppercase;color:#e8c7ff;background:#0003;border:2px solid #2a1a6e;border-radius:4px;text-align:center;outline:none}
+.sld{position:absolute;touch-action:none}
+
+
+
+.bg{position:absolute;left:0;top:0;width:640px;height:480px}.tips{pointer-events:none}
+.titleart{position:absolute;left:120px;width:400px;height:208px}
+
+.bm{position:absolute;pointer-events:none;image-rendering:auto}
+.fade{animation:fadein var(--fd) linear var(--fi) both}.fadeout{animation:fadein var(--fd) linear var(--fi) both,fadeout var(--fd) linear var(--fo) forwards}
+@keyframes fadein{from{opacity:0}to{opacity:1}}@keyframes fadeout{from{opacity:1}to{opacity:0}}
+.bl{position:absolute;padding:0;margin:0;border:0;background:none;cursor:pointer;display:block}
+.bl img{position:absolute;left:-1px;top:-1px;max-width:none;display:block}.bl .hov{opacity:0}.bl:hover .hov{opacity:1}.bl:hover .base{opacity:0}
+.hit{position:absolute}
+.tip{position:absolute;background:rgb(0,100,160);pointer-events:none}
+.tipw{position:absolute;pointer-events:none;max-width:none}
+.tl{position:absolute;pointer-events:none;display:flex;align-items:center;white-space:pre}
+.tl>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
+
+.mk{position:absolute}.mk>img{position:absolute;left:0;top:0;max-width:none;pointer-events:none}.mk .under{opacity:0}.mk:has(.hit:hover) .under{opacity:1}.mk .hit{position:absolute}
+/* the game's paw replaces the OS cursor only while the page has focus (it is hidden otherwise, so the OS one shows) */
+#stage.own-cursor,#stage.own-cursor *{cursor:none!important}
+.cursor{position:absolute;pointer-events:none;z-index:1000;max-width:none}
+/* in-game text (game/text.ts): gill-sans-mt-11 is white with a soft black edge */
+.lvl{position:absolute;left:0;top:0;width:640px;height:480px;overflow:hidden;pointer-events:none}
+.gt{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;align-items:center;white-space:pre;pointer-events:none;
+  font:600 13px "Gill Sans MT","Trebuchet MS",sans-serif;color:#fff;text-shadow:0 0 1px #000,0 0 1px #000,0 0 2px #0008}
+.gt>span{display:block;transform-origin:0 50%;line-height:1;white-space:pre}
+/* UILevelMark after a first completion (0x466f84): the current-level art stays while the completed art is drawn over it with
+   alpha = the 60-tick map timer (60/255 falling to 0), then the completed art alone */
+.mk .mcur{animation:mkcur 2s step-end both}.mk .mdone{animation:mkdone 2s linear both}
+@keyframes mkcur{0%{opacity:1}100%{opacity:0}}
+@keyframes mkdone{0%{opacity:.2353}99.99%{opacity:0}100%{opacity:1}}
+/* keyboard focus on menu links shows like the hover state */
+button:focus{outline:none}
+.ovl{position:absolute;inset:0}
+/* MenuDialog (0x465520): BltFast flag 6 = colour fill + opacity: black (0) at 180/255 over the frame */
+.tint{position:absolute;inset:0;background:rgba(0,0,0,0.7059)}
+/* the keyboard selection marker only while the page has focus (keys do not reach it otherwise) */
+#stage:not(.own-cursor) .flower{display:none}
+.fadeclock{position:absolute;width:0;height:0;animation:mkdone 2s linear both}
+.maptip{position:absolute;inset:0;z-index:5}
+.ups{position:absolute;left:0;top:0;width:640px;height:480px;z-index:5;background:#000}
+.slin{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;opacity:0;-webkit-appearance:none;appearance:none}
+.slin::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:1px;height:30px}
+.slin::-moz-range-thumb{width:1px;height:30px;border:0}

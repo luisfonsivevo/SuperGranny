@@ -1,0 +1,48 @@
+import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import App from './App'
+import { start } from './store'
+import { loadEmbedded } from './archive'
+import { loadMenuArt, artCount } from './assetmap'
+import { buildPages, buildChrome } from './ui'
+import { LoadScreen, LOADCOUNT } from './loadscreen'
+import { loadSettings } from './settings'
+import { installDevTools } from './devtools'
+import { initGame } from './session'
+import './style.css'
+
+/* The game's data is embedded in this page by the build (build.ts), after this script. The loading screen is up first and
+   counts the load steps: the data decoded in pieces, then each menu image, so its bar fills at the end of the load. */
+const screen = new LoadScreen()
+/* a load step: counted on the loading screen; every ~16 ms of work the browser gets a turn to show it */
+let slice = performance.now()
+async function step() {
+  screen.step()
+  if (performance.now() - slice > 16) {
+    await new Promise(r => setTimeout(r, 0))
+    slice = performance.now()
+  }
+}
+async function boot() {
+  await screen.ready
+  // the first half of the bar is the data, decoded in pieces; the second half the menu art (how much there is is only known
+  // once the pages have been read from the data)
+  const half = LOADCOUNT >> 1
+  await loadEmbedded(half, step)
+  buildPages()
+  buildChrome()
+  const n = artCount()
+  let done = 0
+  await loadMenuArt(async () => { done++; const want = half + Math.round((done / n) * (LOADCOUNT - half)); while (screen.steps < want) await step() })
+  loadSettings()
+  start()
+  initGame()
+  installDevTools()
+  // the menu is rendered (and scaled, in its layout effect) before the loading screen goes, so no unscaled frame shows
+  const root = createRoot(document.getElementById('root')!)
+  flushSync(() => root.render(<App />))
+  screen.close()
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { boot() })
+else boot()
+
