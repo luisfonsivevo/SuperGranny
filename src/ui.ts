@@ -367,6 +367,11 @@ export function buildPages() {
   reset('ingame_options', 'back', -150, 90)
 }
 
+/** A page with a UIInputText: its KeyboardInput (0x43a610) is put at the front of the app's key listeners as an exclusive one,
+    and the key dispatch (0x481ad0) stops there, so the page's own keys (Enter/Space on the selection, the arrows, Escape) do
+    not run; Enter confirms through the text input itself (0x43a4d0), and every other char is typed, space included. */
+export const takesKeyboard = (page: string) => !!pages[page]?.some(it => it.cls === 'UIInputText')
+
 /** /ui/flower: the selection marker of every menu */
 export const flower = () => artOf(node('ui/flower'))!
 /** /skin/tooltip/back: the level window behind a mark's tooltip */

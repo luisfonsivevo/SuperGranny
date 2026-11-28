@@ -4,7 +4,7 @@ import { useStore, SPEED, TICKS_PER_SEC, mapFadeClock } from './store.ts'
 import Level from './Level.tsx'
 import { layout, face, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
 import { ASSETS, artSize } from './assetmap.ts'
-import { flower, tooltipBack, cursorArt } from './ui.ts'
+import { flower, tooltipBack, cursorArt, takesKeyboard } from './ui.ts'
 import { checkSound, musicForPage, escapeTarget, menuSound, voiceForPage } from './audio.ts'
 import MenuTip from './MenuTip.tsx'
 import { tickShop, fx } from './shop.ts'
@@ -312,7 +312,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
   useEffect(() => {
     if (leaving) return
     const k = (e: KeyboardEvent) => {
-      if (name === 'level') return
+      if (name === 'level' || takesKeyboard(name)) return
       const rows = layout(name, ctx)
       if (e.repeat) return // the WndProc drops auto-repeat (lParam bit 30)
       // UISlider's key listener (0x45c080): Left/Right while it is the selection fire its left/right target on the next draw
@@ -774,7 +774,7 @@ export default function App() {
   /* Escape follows the page's key="27" link (ui.txt); arrows/Enter are the page's own (Page) */
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || page === 'level') return
+      if (e.key !== 'Escape' || page === 'level' || takesKeyboard(page)) return
       if (e.repeat) {
         e.preventDefault()
         return
