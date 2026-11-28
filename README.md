@@ -16,5 +16,6 @@ screen's files (`assets/loadscreen`, extracted from the data, since the loading 
 Its font is made in advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`).
 
 `npm run unpack-data -- OUT_DIR` unpacks the game's data into a folder, its XML files unscrambled, to read and search it.
+`tools/re/` has the tools used to port the game from its original executable (see `tools/re/README.md`).
 The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
 available.
