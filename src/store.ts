@@ -26,6 +26,11 @@ function unlockWorld(p: Progress, w: number) {
 }
 export { rankingOf } from './layout.ts'
 import { rankingOf } from './layout.ts'
+/** app+0xf2cc: the map's fade clock, in ticks. A level's first completion sets it to 60 (0x422aba); the map's path widget takes
+    each frame's time off it while the map is shown (UIPath update 0x45ee40); while it is above 0 the mark of the selected level
+    shows its current art with the completed art over it at alpha ftol((1 - t / 60) * 255) (0x46703c). The game's init sets it to
+    0 (0x4287f4) and it is not saved. The store's mapFade is whether it is above 0. */
+export const mapFadeClock = { t: 0 }
 /** app+0xd0d8: the world unlocked last (-1 none) */
 export let justUnlocked = -1
 export const clearJustUnlocked = () => { justUnlocked = -1 }
@@ -48,7 +53,7 @@ const snap = (s: State): Ctx => ({ profiles: s.profiles, started: s.started, unl
 
 const rec = (unlocked = false): LevelRec => ({ unlocked, completed: false, best: 0, bestFlowers: 0, totalFlowers: 0, coins: 0 })
 /** A new game (DAT_004ef6c4 = 0, DAT_004ef6c0 = 5, records cleared): only level 1 is open. */
-export const newProgress = (): Progress => ({ lives: 5, coins: 0, pos: 1, fade: false, levels: { 1: rec(true) }, owned: new Array(10).fill(0), shops: newShops(), world: 0, posW: [1, 1, 1, 1, 1], unlocked: [true, false, false, false, false] })
+export const newProgress = (): Progress => ({ lives: 5, coins: 0, pos: 1, levels: { 1: rec(true) }, owned: new Array(10).fill(0), shops: newShops(), world: 0, posW: [1, 1, 1, 1, 1], unlocked: [true, false, false, false, false] })
 /** a profile saved by an earlier build of the port: the fields it lacks, as a new game has them */
 export const fixProgress = (p: Progress | null): Progress | null =>
   p && { ...p, owned: p.owned ?? new Array(10).fill(0), shops: p.shops ?? newShops(), gates: (p.gates ?? []).filter(g => typeof g === 'number'),
@@ -80,6 +85,8 @@ type State = Ctx & {
   go: (it: Pick<Item, 'target'>) => void
   setDraft: (draft: string) => void
   completeLevel: (n: number, r: LevelResult) => void
+  /** app+0xf2cc > 0 (mapFadeClock): the map's fade of the level just completed for the first time is pending. Not saved. */
+  mapFade: boolean
   clearFade: () => void
   setPos: (n: number) => void
   loseLife: () => void
@@ -131,6 +138,7 @@ export const useStore = create<State>()(
       nextId: 2,
       leaving: [],        // [{id, name, ctx}] pages that are flying out
       draft: '',
+      mapFade: false,
 
       open: name => {
         if (!pages[name]) return
@@ -263,7 +271,8 @@ export const useStore = create<State>()(
         lv.bestFlowers = Math.max(lv.bestFlowers, r.picked)
         lv.totalFlowers = r.total
         lv.coins = r.coins   // +0x154 = the map's MapCoin count (0x4483b0), written on every completion
-        if (!lv.completed) p.fade = true          // app+0xf2cc = 60 on the first completion
+        const first = !lv.completed
+        if (first) mapFadeClock.t = 60            // app+0xf2cc (0x422aba)
         lv.completed = true
         p.levels[k] = lv
         for (const u of unlocksOf(p, n)) if (u !== -1) p.levels[key(p, u)] = { ...levelRec(p, key(p, u)), unlocked: true }
@@ -276,7 +285,7 @@ export const useStore = create<State>()(
           next_level: 'Next Level',
           ranking: rankingOf(r.score),   // 0x413950, for the end of the game's page
         }
-        set({ progress, prog: p, extra })
+        set({ progress, prog: p, extra, ...(first ? { mapFade: true } : {}) })
         get().open('levelsummary')
       },
       /** Granny reached a dot on the map: it becomes the selected level (app+0xd19c) */
@@ -419,9 +428,7 @@ export const useStore = create<State>()(
       },
       clearFade: () => {
         const s = get()
-        if (!s.prog?.fade) return
-        const p = { ...s.prog, fade: false }, progress = s.progress.slice(); progress[s.active] = p
-        set({ progress, prog: p })
+        if (s.mapFade) set({ mapFade: false })
       },
     }),
     { name: 'sg3-menu', storage, partialize: s => ({ profiles: s.profiles, started: s.started, last: s.last, progress: s.progress, scores: s.scores }) }

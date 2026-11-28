@@ -205,7 +205,7 @@ export function markState(n: number, ctx: Ctx, unlockedBy = 0): MarkState {
   const r = recOf(ctx.prog, n)
   if (!r.unlocked) return 'locked'
   if (!r.completed) return 'current'
-  return ctx.prog?.fade && ctx.prog.pos === n ? 'fading' : 'done'
+  return ctx.mapFade && ctx.prog?.pos === n ? 'fading' : 'done'
 }
 
 /* Where UILevelMark places the four lines of its tooltip, relative to the tip anchor (0x466e8a..0x466f45 pushes

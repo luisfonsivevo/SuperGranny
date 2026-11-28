@@ -44,11 +44,9 @@ body{display:flex;align-items:center;justify-content:center}
 /* in-game text (game/text.ts) */
 .lvl{position:absolute;left:0;top:0;width:640px;height:480px;overflow:hidden;pointer-events:none}
 .gt{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
-/* UILevelMark after a first completion (0x466f84): the current-level art stays while the completed art is drawn over it with
-   alpha = the 60-tick map timer (60/255 falling to 0), then the completed art alone */
-.mk .mcur{animation:mkcur 2s step-end both}.mk .mdone{animation:mkdone 2s linear both}
-@keyframes mkcur{0%{opacity:1}100%{opacity:0}}
-@keyframes mkdone{0%{opacity:.2353}99.99%{opacity:0}100%{opacity:1}}
+/* UILevelMark of the level just completed for the first time (0x466f84): its current art with the completed art over it at the
+   map fade clock's alpha (App.tsx sets --mark-fade each frame) */
+.mk .mdone{opacity:var(--mark-fade,0)}
 /* keyboard focus on menu links shows like the hover state */
 button:focus{outline:none}
 .ovl{position:absolute;inset:0}
@@ -56,7 +54,6 @@ button:focus{outline:none}
 .tint{position:absolute;inset:0;background:rgba(0,0,0,0.7059)}
 /* the keyboard selection marker only while the page has focus (keys do not reach it otherwise) */
 #stage:not(.own-cursor) .flower{display:none}
-.fadeclock{position:absolute;width:0;height:0;animation:mkdone 2s linear both}
 .maptip{position:absolute;inset:0;z-index:5}
 .ups{position:absolute;left:0;top:0;width:640px;height:480px;z-index:5;background:#000}
 .slin{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;opacity:0;-webkit-appearance:none;appearance:none}

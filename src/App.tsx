@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { getSetting, setSetting } from './settings.ts'
-import { useStore, SPEED, TICKS_PER_SEC } from './store.ts'
+import { useStore, SPEED, TICKS_PER_SEC, mapFadeClock } from './store.ts'
 import Level from './Level.tsx'
 import { layout, face, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
 import { ASSETS, artSize } from './assetmap.ts'
@@ -307,6 +307,22 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
     const st = useStore.getState()
     if (isMap && layout(name, ctx).some(r => r.vis && r.it.visible === 'medal1')) st.showMenuTip('first_medal', 0x21)
   }, [name, leaving])
+  /* the map's fade clock (mapFadeClock, app+0xf2cc) runs while the map is shown: each frame's ticks come off it and the fading
+     mark's completed art takes alpha ftol((1 - t / 60) * 255) / 255 (as --mark-fade on the page); at 0 the mark is completed */
+  const fading = !leaving && isMap && !!ctx.mapFade
+  useEffect(() => {
+    if (!fading) return
+    const stage = document.getElementById('stage')
+    let last = performance.now(), raf = 0
+    const f = (now: number) => {
+      mapFadeClock.t = Math.fround(mapFadeClock.t - (now - last) / (1000 / TICKS_PER_SEC)); last = now
+      if (!(0 < mapFadeClock.t)) { stage?.style.removeProperty('--mark-fade'); clearFade(); return }
+      stage?.style.setProperty('--mark-fade', String(Math.trunc((1 - mapFadeClock.t / 60) * 255) / 255))
+      raf = requestAnimationFrame(f)
+    }
+    raf = requestAnimationFrame(f)
+    return () => cancelAnimationFrame(raf)
+  }, [fading, clearFade])
   const draft = useStore(s => s.draft)
   const setDraft = useStore(s => s.setDraft)
   const rows = layout(name, ctx)
@@ -333,9 +349,9 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
             <div key={i} className="mk" style={{ left: it.xoff, top: y, width: it.w, height: it.h }}>
               {it.hi && <img className="under" src={art(it.hi)} alt="" draggable={false} />}
               {st === 'locked' && (it.cls === 'UIGate' ? <GateArt it={it} open={gateOpen} /> : <img src={art(it.bitmap)} alt="" draggable={false} />)}
-              {(st === 'current' || st === 'fading') && <img className={st === 'fading' ? 'mcur' : undefined} src={art(it.cur)} alt="" draggable={false} />}
+              {(st === 'current' || st === 'fading') && <img src={art(it.cur)} alt="" draggable={false} />}
               {st === 'done' && <img src={art(done)} alt="" draggable={false} />}
-              {st === 'fading' && <img className="mdone" src={art(done)} alt="" draggable={false} onAnimationEnd={clearFade} />}
+              {st === 'fading' && <img className="mdone" src={art(done)} alt="" draggable={false} />}
               <div className="hit" data-hand style={{ left: 1, top: 1, width: (it.w ?? 0) - 1, height: (it.h ?? 0) - 1 }}
                 onClick={it.cls === 'UILevelMark' ? () => walkTo(it.mark ?? 0) : () => { if (!gateOpen) useStore.getState().openGate(recKey(ctx.prog?.world ?? 0, it.unlocks ?? 0)) }}
                 {...tipHandlers(it.cls === 'UIGate' ? gateTip(it.tip ?? '') : markTip(it.mark ?? 0, ctx))} />
@@ -395,7 +411,6 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
           </>
         )
       })()}
-      {!leaving && isMap && ctx.prog?.fade && <div className="fadeclock" onAnimationEnd={clearFade} />}
       {!leaving && <Tip tip={tip} />}
     </>
   )
@@ -486,7 +501,8 @@ export default function App() {
     raf = requestAnimationFrame(f)
     return () => { cancelAnimationFrame(raf); clearJustUnlocked() }
   }, [page])
-  const ctx = { profiles, started, active, fullscreen, unlocked: prog?.unlocked ?? unlocked, prog, extra, mapDot, scores, hsPage, shop, justUnlocked, pageT }
+  const mapFade = useStore(s => s.mapFade)
+  const ctx = { profiles, started, active, fullscreen, unlocked: prog?.unlocked ?? unlocked, prog, extra, mapDot, scores, hsPage, shop, justUnlocked, mapFade, pageT }
   const [cursor, cursorHandlers] = useCursor()
   /* Escape follows the page's key="27" link (ui.txt); arrows/Enter are the page's own (Page) */
   useEffect(() => {

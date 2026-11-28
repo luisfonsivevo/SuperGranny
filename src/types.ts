@@ -74,6 +74,7 @@ export type Ctx = {
   hsPage?: number                       // app+0xf0f0: the high score page (next10 / prev10)
   shop?: ShopState | null
   justUnlocked?: number                 // app+0xd0d8: the world just unlocked
+  mapFade?: boolean                     // app+0xf2cc > 0: the map's fade of a level's first completion is pending
   pageT?: number                        // the page's age in ticks (dialog manager +0xb4)
 }
 
@@ -88,8 +89,8 @@ export type LevelRec = { unlocked: boolean; completed: boolean; best: number; be
 }
 
 /** A profile's game progress: lives (DAT_004ef6c0), coins (DAT_004ef6cc), Granny's map position (app+0xd19c, 1-based here),
-    the pirates world's level records, and the pending map fade of a first completion (app+0xf2cc). */
-export type Progress = { lives: number; coins: number; pos: number; levels: Record<string, LevelRec>; fade: boolean
+    the pirates world's level records. */
+export type Progress = { lives: number; coins: number; pos: number; levels: Record<string, LevelRec>
   owned: number[]                  // DAT_004ef6d0..6f0 by shop item number 1..9 (index 0 unused): see shop.ts
   shops: number[][]                // app+0xb4ac + shop*0x48: per shop, stock[9] then price[9], in slot order (shop.ts SLOTS)
   gates?: number[]                 // record +0x100: the levels (world * 100 + level) whose map gate is open
