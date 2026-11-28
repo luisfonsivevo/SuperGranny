@@ -1,6 +1,7 @@
 /* The game's settings (prog.exe keeps them in its settings file, read at 0x4222xx, written at 0x421exx): sound FX volume
    (0x4ef7ec), voice volume (0x4ef7e8), music volume (0..255, 0x47d380) and the screen mode. Defaults (0x41e690): sfx 0.75,
-   voice 1.0, music 128. Kept in localStorage here.
+   voice 1.0, music 128. The volumes are kept in localStorage here; the screen mode is not (ask_fullscreen asks it at every
+   start, store.ts start()).
    Fullscreen is the browser's: the page (document element) goes fullscreen, and the Keyboard Lock API holds Escape so a short
    press reaches the game (the in-game menu) while holding it leaves fullscreen. Leaving fullscreen any way updates the toggle. */
 import { volumes, setMusic, getMusic } from './audio.ts'
@@ -8,21 +9,18 @@ import { useStore } from './store.ts'
 
 const KEY = 'sg3-settings'
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ sfx: volumes.sfx, voice: volumes.voice, music: getMusic(), fullscreen: isFullscreen() })) } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ sfx: volumes.sfx, voice: volumes.voice, music: getMusic() })) } catch { /* private mode */ }
 }
 export function loadSettings() {
-  let s: { sfx?: number; voice?: number; music?: number; fullscreen?: boolean } = {}
+  let s: { sfx?: number; voice?: number; music?: number } = {}
   try { s = JSON.parse(localStorage.getItem(KEY) ?? '{}') } catch { /* defaults */ }
   volumes.sfx = typeof s.sfx === 'number' ? s.sfx : 0.75
   volumes.voice = typeof s.voice === 'number' ? s.voice : 1
   setMusic(typeof s.music === 'number' ? s.music : 128)
-  // the saved mode is not forced on start: a page that opens windowed records windowed (only the button enters fullscreen)
-  void s.fullscreen
   document.addEventListener('fullscreenchange', () => {
     const on = isFullscreen()
     if (!on) (navigator as Navigator & { keyboard?: { unlock(): void } }).keyboard?.unlock()
     useStore.setState({ fullscreen: on })
-    save()
   })
   useStore.setState({ fullscreen: isFullscreen() })
   save()
