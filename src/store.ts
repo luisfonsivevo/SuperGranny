@@ -5,7 +5,7 @@ import { curWorld, getWorld, WORLDS, recKey } from './worldmap'
 import type { Ctx, Item, Leaving, LevelRec, Progress, ShopState } from './types'
 import { newShops, SLOT_OF, price, itemText, idleText, fx } from './shop'
 import { uiSound } from './audio'
-import { rand } from './game/f32'
+import { rand } from './game/float'
 import { node as dbNode } from './db'
 import type { LevelResult } from './game/game'
 import { settingsTarget, setFullscreen, isFullscreen } from './settings'
@@ -312,7 +312,7 @@ export const useStore = create<State>()(
           selected, and the dark item of the flicker is rand() % 8 (DAT_004ef800) */
       enterShop: n => {
         const r = rand() % 8   // C: (r & 0x80000007), negative fixed -> r % 8
-        set({ shop: { idx: n - 1001, sel: -1, bought: -1, msg: '', money0: get().prog?.coins ?? 0, flickItem: r } })
+        set({ shop: { idx: n - 1001, sel: -1, bought: -1, msg: '', moneyBefore: get().prog?.coins ?? 0, flickItem: r } })
         get().open('shop')
       },
       /** selitemN: DAT_004ef638 = N - 1, the message cleared, item_select */
@@ -326,10 +326,10 @@ export const useStore = create<State>()(
       buyItem: () => {
         const s = get(), sh = s.shop
         if (!sh || !s.prog) return
-        const p: Progress = structuredClone(s.prog), n = sh.sel + 1, money0 = p.coins
+        const p: Progress = structuredClone(s.prog), n = sh.sel + 1, moneyBefore = p.coins
         const cost = price(p, sh.idx, n)
         const cant = () => {
-          set({ shop: { ...sh, sel: -1, msg: idleText('cant_buy'), money0 } })
+          set({ shop: { ...sh, sel: -1, msg: idleText('cant_buy'), moneyBefore } })
           uiSound('/sfx/shop/cannot_buy')
         }
         if (n < 1 || n > 9) return   // the switch's default: nothing
@@ -351,8 +351,8 @@ export const useStore = create<State>()(
         }
         if (n === 8 && !p.vipUsed && p.levels[recKey(3, getWorld(WORLDS[3]).last)]?.completed) { p.owned[8] -= 1; p.vipUsed = true; unlockWorld(p, 4) }   // the pass is used up (the exe takes a Ride Ticket here instead: a bug, deliberately not ported)
         const progress = s.progress.slice(); progress[s.active] = p
-        fx.t630 = 60
-        set({ progress, prog: p, flags, shop: { ...sh, sel: -1, bought: sh.sel, msg: itemText(n, 'bought_msg'), money0 } })
+        fx.buyFadeT = 60
+        set({ progress, prog: p, flags, shop: { ...sh, sel: -1, bought: sh.sel, msg: itemText(n, 'bought_msg'), moneyBefore } })
         uiSound('/sfx/shop/item_buy')
       },
       /** exit_shop: the profile is saved and the world's map opens; nothing stays selected */

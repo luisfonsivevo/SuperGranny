@@ -24,10 +24,10 @@ export class TextLayer {
   private slots: Slot[] = []
   private used = 0
   constructor(readonly root: HTMLElement) {}
-  static get H() { return fonts.g11.h }
-  width(s: string, font: FontName = 'g11') { return textWidth(font, s) }
+  static get H() { return fonts.gill.h }
+  width(s: string, font: FontName = 'gill') { return textWidth(font, s) }
   begin() { this.used = 0 }
-  draw(s: string, x: number, y: number, alpha = 1, grp?: TextGroup, font: FontName = 'g11') {
+  draw(s: string, x: number, y: number, alpha = 1, grp?: TextGroup, font: FontName = 'gill') {
     if (!s || alpha <= 0) return
     let slot = this.slots[this.used]
     if (!slot) {
@@ -35,7 +35,7 @@ export class TextLayer {
       el.className = 'gt'
       el.appendChild(span)
       this.root.appendChild(el)
-      slot = { el, span, key: '', font: 'g11' }
+      slot = { el, span, key: '', font: 'gill' }
       this.slots.push(slot)
     }
     this.used++
@@ -44,7 +44,7 @@ export class TextLayer {
     if (slot.key === key) return
     slot.key = key
     if (slot.span.textContent !== s) slot.span.textContent = s
-    if (slot.font !== font) { slot.font = font; slot.el.style.font = font === 'g11' ? '' : cssFont(font) }
+    if (slot.font !== font) { slot.font = font; slot.el.style.font = font === 'gill' ? '' : cssFont(font) }
     slot.span.style.transform = `scaleX(${n > 0 ? w / n : 1})`
     const st = slot.el.style
     st.display = ''

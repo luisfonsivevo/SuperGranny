@@ -22,13 +22,13 @@ import type { FontMetrics, FontName, Item } from './types'
 
 /* ---- fonts: the five bitmap fonts by their bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
 const FONT_BY_BITMAP: Record<string, FontName> = {
-  'assets/fonts/sf-slapstick-comic-24.png': 'sf', 'assets/fonts/sf-slapstick-comic-24-vara.png': 'sfv',
-  'assets/fonts/gill-sans-mt-11.png': 'g11', 'assets/fonts/gill-sans-mt-14.png': 'g14', 'assets/fonts/microsoft-sans-serif-8.png': 'ms8',
-  'assets/fonts/catdoor-12.png': 'cd12',
+  'assets/fonts/sf-slapstick-comic-24.png': 'slapstick', 'assets/fonts/sf-slapstick-comic-24-vara.png': 'slapstickVar',
+  'assets/fonts/gill-sans-mt-11.png': 'gill', 'assets/fonts/gill-sans-mt-14.png': 'gillLarge', 'assets/fonts/microsoft-sans-serif-8.png': 'tahoma',
+  'assets/fonts/catdoor-12.png': 'catDoor',
 }
 export const fonts = {} as Record<FontName, FontMetrics>
 /** game.txt <hud><factory_font> (IngameHud +0x14): the bonus level's clock */
-export const hudFont = (): FontName => fontOf(node('game/hud/factory_font')) ?? 'sfv'
+export const hudFont = (): FontName => fontOf(node('game/hud/factory_font')) ?? 'slapstickVar'
 function fontOf(n: XNode | null): FontName | null {
   const b = child(n, 'bitmap')
   const bm = b?.attrs.bitmap?.toLowerCase()

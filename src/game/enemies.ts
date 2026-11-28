@@ -1,12 +1,12 @@
 /* The enemies of the later worlds, ported from prog.exe: Robot (vtable "Robot"), WeinerDog, Monkey, FlyingCreature (the bat).
    Stats, art and sounds come from tiles.txt / levelskin.txt in the archive (levels.ts builds their definitions). */
-import { f, ftol, rand } from './f32'
+import { single, ftol, rand } from './float'
 import { AnimSet } from './anim'
 import { Agent, SuperAgent, Dog, type AgentDef } from './agents'
 import { MovingObject, type Character, type Grandma } from './actors'
 import type { GameMap, MapObject, GameObject, LandTile, Rec } from './world'
 import type { Rect } from './geom'
-import { v3 } from './fx'
+import { vector } from './fx'
 
 const COLS = 20, ROWS = 14
 
@@ -16,7 +16,7 @@ export class Robot extends SuperAgent {
   zapL!: AnimSet; zapR!: AnimSet
   init(map: GameMap) {
     super.init(map)
-    this.f2e = false
+    this.usesMonkeyBars = false
     const z = this.game.data.sets[this.def.set + '_lightning']
     if (z) {
       this.zapL = new AnimSet(z.anims, z.left.map(k => this.game.img(k)), true)
@@ -62,14 +62,14 @@ export class WeinerDog extends Dog {
     this.x = p.x; this.y = p.y; this.z = p.z
     this.vx = 0; this.vy = 0; this.vz = 0
     this.setMap(map)
-    this.walk = f(2.07)
-    this.respawnT = f(-1)
-    this.f2c = true; this.f2b = false; this.f2e = false; this.f30 = false; this.f31 = true
+    this.walk = single(2.07)
+    this.respawnT = single(-1)
+    this.collidesWithSolids = true; this.canClimb = false; this.usesMonkeyBars = false; this.canLeaveLadderSideways = false; this.reportsTouches = true
     this.charging = false; this.charged = false; this.crashed = false
   }
   kind() { return 7 }
   /** slot 33 0x408400: the ground's factor is always 0.3 */
-  groundSpeed() { return f(0.3) }
+  groundSpeed() { return single(0.3) }
   /** slot 32 0x408890: on the ground unless it is in a hole and has not crashed */
   hasSolidContact(side: number) {
     if (side === 4) return !this.holed || this.crashed
@@ -78,7 +78,7 @@ export class WeinerDog extends Dog {
   /** slot 14 0x408810: a solid object beside it (sides 1, 2) while charging -> "crash" */
   onContact(rec: Rec) {
     super.onContact(rec)
-    if (rec.other.f2d && (rec.side === 1 || rec.side === 2) && !this.crashed && !this.holed) {
+    if (rec.other.isSolid && (rec.side === 1 || rec.side === 2) && !this.crashed && !this.holed) {
       this.state = 1; this.setAnim('crash'); this.crashed = true; this.holed = false
     }
   }
@@ -108,7 +108,7 @@ export class WeinerDog extends Dog {
   /** slot 2 0x4088b0 */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     if (this.state === 13 || this.state === 14) return false
-    if (this.holed) this.f2c = false
+    if (this.holed) this.collidesWithSolids = false
     if (!super.update(g, dt)) return false   // 0x4088b0: a false 0x402b80 (eaten) ends the update there
     if (this.charging || this.crashed) {
       // the lock / crash animation runs a second time per frame here
@@ -130,13 +130,13 @@ export class WeinerDog extends Dog {
 export class Monkey extends Agent {
   msub = 0              // +0xe6c: 0 normal, 1 stealing, 2 Monkey Off
   carry: Character | null = null   // +0xe68
-  offT = f(150)         // +0xe70: its Monkey Off spotlight
+  offT = single(150)         // +0xe70: its Monkey Off spotlight
   fleeT = 0             // +0xe74
   init(map: GameMap) {
     super.init(map)
-    this.walk = f(this.def.walk * 0.75)
-    this.f2b = true; this.f31 = true; this.f30 = true; this.f2e = true
-    this.msub = 0; this.carry = null; this.offT = f(150)
+    this.walk = single(this.def.walk * 0.75)
+    this.canClimb = true; this.reportsTouches = true; this.canLeaveLadderSideways = true; this.usesMonkeyBars = true
+    this.msub = 0; this.carry = null; this.offT = single(150)
   }
   /** slot 4 0x44bce0 */
   kind() { return 6 }
@@ -164,19 +164,19 @@ export class Monkey extends Agent {
     const fl = gr.follower as Character | null
     if (fl && Math.abs(fl.y - this.y) < 16 && Math.abs(fl.x - this.x) < 45 && !this.inCage) this.touchedByCat(fl)
     if (this.state !== 7 && 0 < this.offT && this.game.power.monkey) {
-      if (this.msub !== 2) { this.state = 1; this.msub = 2; this.setAnim('idle'); this.fleeT = f(100) }
+      if (this.msub !== 2) { this.state = 1; this.msub = 2; this.setAnim('idle'); this.fleeT = single(100) }
       if (!this.game.dim) {
         this.game.dimOn()
-        this.game.animEffect('monkey_off', v3(this.x, this.y, 0), v3(), v3(), 0, true)
+        this.game.animEffect('monkey_off', vector(this.x, this.y, 0), vector(), vector(), 0, true)
       }
-      this.offT = f(this.offT - dt)
+      this.offT = single(this.offT - dt)
       if (this.offT < 0) this.game.dimOff()
     }
     return super.update(g, dt)
   }
   /** slot 3 0x469730: the bone's redraw, and its own while Monkey Off is new */
-  draw2(g: CanvasRenderingContext2D) {
-    super.draw2(g)
+  drawOverSpotlight(g: CanvasRenderingContext2D) {
+    super.drawOverSpotlight(g)
     if (this.game.power.monkey && 0 < this.offT && this.state !== 7) this.facingSet().draw(g, ftol(this.x), ftol(this.y))
   }
   /** slot 38 0x4697a0 */
@@ -193,7 +193,7 @@ export class Monkey extends Agent {
       }
     } else if (this.msub === 2) {
       set.advance(dt, true)
-      this.fleeT = f(this.fleeT - dt)
+      this.fleeT = single(this.fleeT - dt)
       if (this.fleeT < 0) this.state = 0
     }
     set.draw(g, ftol(this.x), ftol(this.y))
@@ -208,17 +208,17 @@ export class Monkey extends Agent {
     if (!this.follower) {
       if (!this.game.power.monkey) { super.readInput(); return }
       // Monkey Off: to 8 cells beyond Granny on the side away from her, within the screen
-      const far = f(f((this.x <= gr.x ? -1 : 1) * 8.0 * 32.0) + gr.x)
+      const far = single(single((this.x <= gr.x ? -1 : 1) * 8.0 * 32.0) + gr.x)
       tx = far <= 0 || far < 640 ? (far <= 0 ? 0 : far) : 640
       ty = gr.y
       this.found = false
-      if (16 < f(Math.sqrt((tx - this.x) ** 2 + (ty - this.y) ** 2))) this.found = this.findPath(tx, ty, k)
+      if (16 < single(Math.sqrt((tx - this.x) ** 2 + (ty - this.y) ** 2))) this.found = this.findPath(tx, ty, k)
     } else {
       // carrying a cat: home to its spawn, where the cat is let go
       const p = this.spawn.spawnPos()
       tx = p.x; ty = p.y
       this.found = false
-      const d = f(Math.sqrt((p.x - this.x) ** 2 + (p.y - this.y) ** 2 + (p.z - this.z) ** 2))
+      const d = single(Math.sqrt((p.x - this.x) ** 2 + (p.y - this.y) ** 2 + (p.z - this.z) ** 2))
       if (d <= 5) {
         if (d < 5) {
           const c = this.follower as unknown as { follow(t: Character | null, force: boolean): boolean }
@@ -229,9 +229,9 @@ export class Monkey extends Agent {
     }
     this.inU = false; this.inD = false; this.inR = false; this.inL = false
     if (!this.found) { this.wander(); return }
-    const sc = ftol(f(this.x * 0.03125)), sr = ftol(f(f(this.y - 16.0) * 0.03125)), i = sr + sc * ROWS
+    const sc = ftol(single(this.x * 0.03125)), sr = ftol(single(single(this.y - 16.0) * 0.03125)), i = sr + sc * ROWS
     if (sc < 0 || sc >= COLS || sr < 0 || sr >= ROWS) return
-    const nx = f(this.link[i * 2] * 32 + 16), ny = f(this.link[i * 2 + 1] * 32 + 32)
+    const nx = single(this.link[i * 2] * 32 + 16), ny = single(this.link[i * 2 + 1] * 32 + 32)
     if (ny > this.y + 1.0) this.inD = true
     else if (ny < this.y - 1.0) this.inU = true
     if (nx > this.x) this.inR = true
@@ -249,7 +249,7 @@ export class Bat extends MovingObject {
   t = 0                // +0xdd4
   dir = 1              // +0xde0
   gone = false         // +0xde4
-  constructor(readonly spawn: MapObject, readonly setName: string) { super(); this.f2c = false; this.f2d = false; this.f31 = true; this.f29 = true }
+  constructor(readonly spawn: MapObject, readonly setName: string) { super(); this.collidesWithSolids = false; this.isSolid = false; this.reportsTouches = true; this.ridesPlatforms = true }
   init(map: GameMap) {
     const s = this.game.data.sets[this.setName]
     this.anim = new AnimSet(s.anims, s.art.map(k => this.game.img(k)), false, s.sound)
@@ -260,7 +260,7 @@ export class Bat extends MovingObject {
     this.setMap(map)
   }
   /** slot 13 0x412d10 */
-  getRect(): Rect { return { x: f(this.x - 8.0), y: f(this.y - 8.0), w: 16, h: 16 } }
+  getRect(): Rect { return { x: single(this.x - 8.0), y: single(this.y - 8.0), w: 16, h: 16 } }
   kind() { return 8 }
   /** slot 29 0x412880 */
   touchedByGranny(g: GameObject) {
@@ -269,13 +269,13 @@ export class Bat extends MovingObject {
   /** slot 23 0x412900 */
   whacked(by: GameObject) {
     if ((by as Grandma).sub !== 10) return
-    this.game.animEffect('catfight', v3(f(this.x - 32.0), f(this.y - 32.0), 0), v3(), v3())
-    this.gone = true; this.f31 = false
+    this.game.animEffect('catfight', vector(single(this.x - 32.0), single(this.y - 32.0), 0), vector(), vector())
+    this.gone = true; this.reportsTouches = false
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny
     if (!gr) return false
-    const d = f(Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2))
+    const d = single(Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2))
     if (d < 100 && this.st === 0) {
       this.dir = this.x <= gr.x ? 1 : -1
       this.st = 2
@@ -283,10 +283,10 @@ export class Bat extends MovingObject {
     }
     const p = this.spawn.spawnPos()
     if (this.st === 1) {
-      this.x = f(f(this.dir * 5.0 * this.t) + p.x)
-      const s = f(Math.sin(f(this.t / 6.0)))
-      this.y = f(p.y - f(f(this.t * 0.5 + 30.0) * s))
-      this.t = f(dt + this.t)
+      this.x = single(single(this.dir * 5.0 * this.t) + p.x)
+      const s = single(Math.sin(single(this.t / 6.0)))
+      this.y = single(p.y - single(single(this.t * 0.5 + 30.0) * s))
+      this.t = single(dt + this.t)
     }
     if (!(0 <= this.x) || !(this.x <= 640)) return false
     if (this.st === 0) { this.anim.advance(dt, true); this.game.showTipOnce('/tips/tips/bat') }

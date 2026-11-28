@@ -1,24 +1,24 @@
 /* Game controller: level build, frame order (0x4161b0), tutorial tips (TipWindow 0x472ad0/0x4732f0), HUD.
    No game code from prog.exe runs here; this is a port. */
-import { f, ftol, srand } from './f32'
+import { single, ftol, srand } from './float'
 import { AnimSet, type Img } from './anim'
-import { AnimatedEffect, v3, type Effect, type V3 } from './fx'
+import { AnimatedEffect, vector, type Effect, type V3 } from './fx'
 import { TextLayer } from './text'
 import type { Rect } from './geom'
 import { hudFont } from '../ui'
 import { newLevelVoices, voiceover, stopVoiceover, sfx as playFile, playList, type SfxEntry } from '../audio'
-import { MapCoin, MonkeyBarsTile, IcyTile, SuperRockTile, FakeGrassTile, FakeRockTile, WaterTile, LavaTile } from './tiles2'
+import { MapCoin, MonkeyBarsTile, IcyTile, SuperRockTile, FakeGrassTile, FakeRockTile, WaterTile, LavaTile } from './specialTiles'
 import { Agent, SuperAgent, Dog, DemonPoodle } from './agents'
 import { playTable } from '../audio'
-import { rand } from './f32'
+import { rand } from './float'
 import { GameMap, MapObject, LandTile, GrassTile, RockTile, LadderTile, HiddenLadderTile, type GameObject } from './world'
 import { Cat, Grandma, KEY_L, KEY_R, KEY_U, KEY_D, KEY_DIG } from './actors'
 import { BonusFlower, SuperFlower, CatDoor, ExitFlower, GrannySpawn, CatSpawn } from './objects'
 import { PowerupSpawn, Powerup, Throwable, VineBase, Vine, UsingObject, AgentTrap } from './items'
-import { SpringBlock, Teleport, TeleportTarget, Pirate, Switch, Cage, CrumblingTile, ConveyorBelt, LockedDoor, Gate, AirJet, AirJetBase, CatGate, LightSwitch } from './objects2'
+import { SpringBlock, Teleport, TeleportTarget, Pirate, Switch, Cage, CrumblingTile, ConveyorBelt, LockedDoor, Gate, AirJet, AirJetBase, CatGate, LightSwitch } from './mechanisms'
 import { MovingPlatform, MovingPlatformBase } from './platforms'
 import { CrateSpawn } from './crate'
-import { NEW_AGENTS, Bat } from './enemies2'
+import { NEW_AGENTS, Bat } from './enemies'
 
 const LAVA = { t: 0 }
 /* App globals (not Game fields): the app clock DAT_004ef7f8, ProcessNextFrame's frame-time average, the tips' wait
@@ -60,7 +60,7 @@ class Tip {
   /** 0x472ad0: a dynamic tip is placed away from Granny (x 630 - w/2 when she is in the left half, else w/2 + 10; y h/2 + 10 when
       she is in the lower half, else 470 - h/2, w and h being the template's text rect); others at their x, y */
   constructor(readonly d: TipData, readonly key = '', granny: { x: number; y: number } | null = null) {
-    if (d.timer) { this.timer = f(parseFloat(d.timer)); this.timed = true }
+    if (d.timer) { this.timer = single(parseFloat(d.timer)); this.timed = true }
     const w = d.rect[2], h = d.rect[3]
     if (!d.dynamic || !granny) { this.x = d.x; this.y = d.y }
     else {
@@ -132,7 +132,7 @@ export class Game {
   /** 0x4131f0, once for the app: the HUD, the shine clock (100), the spotlight off; srand(time(NULL)) */
   constructor(livesOf: () => number) {
     this.hud = new Hud(livesOf)
-    this.shineT = f(100)
+    this.shineT = single(100)
     this.dim = false
     srand(Math.floor(Date.now() / 1000))
   }
@@ -156,7 +156,7 @@ export class Game {
     this.loadMap(data, images)
     // 0x415d40, after the map's load: Dr. Meow's moment
     this.drMeowSaid = false
-    this.drMeowT = f((rand() / 32767) * 3600.0)
+    this.drMeowT = single((rand() / 32767) * 3600.0)
     this.lights = 1
   }
   /** 0x415290: the map is loaded (again, for a tutorial or bonus retry): the old one goes, the new one is built and started */
@@ -241,7 +241,7 @@ export class Game {
     this.cantMove = false; this.cantDig = false; this.dirtRespawn = true; this.enemiesFrozen = false; this.rescued = false
     this.mapInit(keep)
     // the bonus level's clock: game+0x4cc and +0x4d0 = 1380 (DAT_004c604c)
-    if (this.data.bonus) this.bonusT = f(1380)
+    if (this.data.bonus) this.bonusT = single(1380)
     this.tips = []; this.pending = ''   // 0x41f980(1)
     // a tutorial map (game+0x4cd, in adventure mode) opens every tip under /tips/tutorial/<level index + 1>
     if (this.data.tutorial) for (const k of this.data.first) this.openTip(k)
@@ -272,8 +272,8 @@ export class Game {
       if (id === 0x11 && (!doorOpen || !keep)) doorLocked = true
       if (id === 0x0f) { exit = o as ExitFlower; exitGrown = exit.st === 2 || exit.st === 1 }
       const gateOpen = id === 0x52 && !(o as CatGate).isClosed()
-      const sf = id === 0x15 ? (o as SuperFlower) : null
-      const sfPicked = !!sf && sf.st !== 0, sfActive = !!sf && sf.active
+      const superFlower = id === 0x15 ? (o as SuperFlower) : null
+      const superPicked = !!superFlower && superFlower.st !== 0, superActive = !!superFlower && superFlower.active
       if (tut && id === 9) (o as CatSpawn).pending = true
       if (o.type !== 0x16 && o.type !== 0x1a) o.place(m, o.col, o.row)
       if (keep) {
@@ -281,8 +281,8 @@ export class Game {
         if (vineGrown) (o as VineBase).grow()                   // 0x455530
         if (doorOpen) (o as LockedDoor).unlock()                // 0x4507f0
         if (gateOpen) (o as CatGate).setOpen()                  // 0x454120
-        if (sf && sfPicked) { sf.st = 2; sf.anim.play('idle') }
-        else if (sf && sfActive) sf.activate()
+        if (superFlower && superPicked) { superFlower.st = 2; superFlower.anim.play('idle') }
+        else if (superFlower && superActive) superFlower.activate()
       }
     }
     // the key's spawn only while a door is locked, the watering can's only with an ungrown plant or a trap
@@ -308,7 +308,7 @@ export class Game {
     const t = new Throwable()
     t.game = this
     t.init()
-    const px = f((gr.facing ? 32 : 0) + gr.x), py = f(gr.y - 8.0)
+    const px = single((gr.facing ? 32 : 0) + gr.x), py = single(gr.y - 8.0)
     const vx = gr.facing ? t.vx : -t.vx, vy = t.vy
     t.x = px; t.y = py; t.z = gr.z
     t.vx = vx; t.vy = vy; t.vz = 0
@@ -318,7 +318,7 @@ export class Game {
   /** the bomb's smoke (0x412400 with animations/bomb_blow_animation, 'smoke_up', into the 0x504 list) */
   bombSmoke(p: V3) {
     const s = this.data.sets.bomb_blow_animation
-    if (s) this.fxFront.push(new AnimatedEffect(new AnimSet(s.anims, s.art.map(k => this.img(k))), 'smoke_up', p, v3(), v3()))
+    if (s) this.fxFront.push(new AnimatedEffect(new AnimSet(s.anims, s.art.map(k => this.img(k))), 'smoke_up', p, vector(), vector()))
   }
   /** 0x414360: every object of kind (slot 4) 2, 3, 4, 6 or 7 (the dog, agents, the bulldog, ...) within r of p is flagged
       (+0x91) to die on its next update */
@@ -327,7 +327,7 @@ export class Game {
       const k = (o as unknown as { kind?: () => number }).kind?.() ?? 8
       if (k !== 2 && k !== 3 && k !== 4 && k !== 7 && k !== 6) continue
       const dx = o.x - p.x, dy = o.y - p.y, dz = o.z - p.z
-      if (f(Math.sqrt(f(f(dz * dz + dx * dx) + dy * dy))) <= r) (o as unknown as { killed: boolean }).killed = true
+      if (single(Math.sqrt(single(single(dz * dz + dx * dx) + dy * dy))) <= r) (o as unknown as { killed: boolean }).killed = true
     }
   }
   /* links between objects (the original keeps them on the map or in globals) */
@@ -405,15 +405,15 @@ export class Game {
   /** game+0x4bf / +0x4c4: the powerup spotlight, a black veil up to 180/255 (in over 30 ticks, out over the last 30 of 150) */
   dim = false; dimT = 0
   private shine(dt: number) {
-    this.shineT = f(this.shineT - dt)
+    this.shineT = single(this.shineT - dt)
     const sp = this.map.catSpawns as CatSpawn[]
     if (!(this.shineT < 0) || !sp.length || !this.data.sets.shine_fx) return
     for (let i = 0; i < 10; i++) {
       const c = sp[rand() % sp.length]?.cat
       if (c && c.state === 1) {
         const s = this.data.sets.shine_fx
-        this.fxFront.push(new AnimatedEffect(new AnimSet(s.anims, s.art.map(k => this.img(k))), 'shine', v3(c.x, c.y, c.z), v3(), v3()))
-        this.shineT = f(100)
+        this.fxFront.push(new AnimatedEffect(new AnimSet(s.anims, s.art.map(k => this.img(k))), 'shine', vector(c.x, c.y, c.z), vector(), vector()))
+        this.shineT = single(100)
         break
       }
     }
@@ -435,9 +435,9 @@ export class Game {
     this.bg ??= defs.map(d => ({ x: d.x, y: d.y, t: d.frameTime, i: 0, pause: d.initPause }))
     defs.forEach((d, k) => {
       const o = this.bg![k]
-      if (0 < o.pause) { o.pause = f(o.pause - dt); return }
-      o.x = f(o.x + dt * d.vx); o.y = f(d.vy * dt + o.y)
-      o.t = f(o.t - dt)
+      if (0 < o.pause) { o.pause = single(o.pause - dt); return }
+      o.x = single(o.x + dt * d.vx); o.y = single(d.vy * dt + o.y)
+      o.t = single(o.t - dt)
       if (o.t < 0) {
         o.i++; o.t = d.frameTime
         if (o.i === d.frames.length) { o.pause = d.pause; o.i = 0; if (!d.loop) { o.x = d.x; o.y = d.y } }
@@ -546,12 +546,12 @@ export class Game {
 
   /** one frame: ProcessNextFrame's averaged step, then Game::update 0x4161b0 order */
   frame(g: CanvasRenderingContext2D, elapsedMs: number) {
-    const dt0 = f((elapsedMs / 33.333 + this.prevDt) * 0.5)
-    this.prevDt = dt0
-    this.clock = f(this.clock + dt0)
+    const rawDt = single((elapsedMs / 33.333 + this.prevDt) * 0.5)
+    this.prevDt = rawDt
+    this.clock = single(this.clock + rawDt)
     // a blocking tip stops the game (the main loop skips Game::update and draws it as it stands)
     const blocked = this.blocked
-    const dt = blocked ? 0 : dt0
+    const dt = blocked ? 0 : rawDt
     this.text.begin()
     this.tipText.begin()
     this.tipG.clearRect(0, 0, 640, 480)
@@ -569,7 +569,7 @@ export class Game {
     this.map.update(g, dt)
     const run = (late: boolean) => {
       for (const o of [...this.objects]) {
-        if (o.f28 !== late) continue
+        if (o.lateUpdate !== late) continue
         if (!o.update(g, dt)) { this.objects = this.objects.filter(x => x !== o); const dyn = this.map.col.dyn, i = dyn.indexOf(o as never); if (i >= 0) dyn.splice(i, 1) }
       }
     }
@@ -578,18 +578,18 @@ export class Game {
     run(false); run(true)
     this.runFx(this.fxMid, g, dt)
     this.runFx(this.fxFront, g, dt)
-    this.drMeowT = f(this.drMeowT - dt)
+    this.drMeowT = single(this.drMeowT - dt)
     if (0 < dt && this.drMeowCanPlay() && this.drMeowT < 0) { this.drMeowSound = playList(this.drmeow, rand); this.drMeowSaid = true }
     this.shine(dt)
     if (this.darkAt) { g.restore(); g.drawImage(this.img('skin_darkness').el, this.darkAt.x, this.darkAt.y) }
-    this.dimT = f(this.dimT + dt)
+    this.dimT = single(this.dimT + dt)
     this.drawDim(g)
     // slot 3 of every object (the powerup spotlight's second draw), then the 0x528 list
-    for (const o of this.objects) (o as unknown as { draw2?: (g: CanvasRenderingContext2D) => void }).draw2?.(g)
+    for (const o of this.objects) (o as unknown as { drawOverSpotlight?: (g: CanvasRenderingContext2D) => void }).drawOverSpotlight?.(g)
     this.runFx(this.fxTop, g, dt)
     this.drawHud(g)   // "Hud render"
     if (this.data.bonus) {
-      this.bonusT = f(this.bonusT - dt)
+      this.bonusT = single(this.bonusT - dt)
       if (this.bonusT < 0) this.levelComplete()
       if (this.bonusT < 0) this.bonusT = 0
       // ftol(t / 30) in the hud's factory_font, centred on the screen at y 0 (0x439ae0)
@@ -597,9 +597,9 @@ export class Game {
       this.text.draw(s, 320 - Math.trunc(this.text.width(s, font) / 2), 0, 1, undefined, font)
     }
     // the app loop (0x4396xx) draws the tip windows (app+0xf0f8) after Game::update and the dialogs: over the HUD; min(dt, 1)
-    this.drawTips(this.tipG, dt0 > 1 ? 1 : dt0)
-    this.time = f(this.time + dt)
-    this.tipWait = f(this.tipWait - dt0)
+    this.drawTips(this.tipG, rawDt > 1 ? 1 : rawDt)
+    this.time = single(this.time + dt)
+    this.tipWait = single(this.tipWait - rawDt)
     // the blinking "Press Any Key to Continue", centred at (320, 240), while sin(clock * 0.2) > 0
     if (this.blocked && this.tipWait < 0 && Math.sin(this.clock * 0.2) > 0) {
       const s = this.data.strings['strings/press_any_key'] ?? ''
@@ -615,10 +615,10 @@ export class Game {
   drawTips(g: CanvasRenderingContext2D, dt: number) {
     for (const t of [...this.tips]) {
       if (t.open) {
-        t.scale = f(dt * 20.0 + t.scale)
+        t.scale = single(dt * 20.0 + t.scale)
         if (100 < t.scale) t.scale = 100
       } else {
-        t.scale = f(t.scale - dt * 20.0)
+        t.scale = single(t.scale - dt * 20.0)
         if (t.scale < 0) { this.tips = this.tips.filter(x => x !== t); continue }
       }
       const gr = this.granny
@@ -634,8 +634,8 @@ export class Game {
       if (0 < t.scale) {
         const im = this.img(t.d.img), s = t.scale / 100
         const w = im.w * s, h = im.h * s
-        const x0 = t.x - t.d.off[0], y0 = t.y - t.d.off[1]
-        const grp = { ox: x0 + (im.w - w) / 2, oy: y0 + (im.h - h) / 2, s }
+        const left = t.x - t.d.off[0], top = t.y - t.d.off[1]
+        const grp = { ox: left + (im.w - w) / 2, oy: top + (im.h - h) / 2, s }
         g.save()
         g.translate(grp.ox, grp.oy)
         g.scale(s, s)
@@ -650,7 +650,7 @@ export class Game {
         }
       }
       for (const a of t.d.arrows) g.drawImage(this.img(a.img).el, a.x, a.y)
-      if (t.timed) { t.timer = f(t.timer - dt); if (!(t.timer > 0) && !(t.timer === 0)) t.open = false }
+      if (t.timed) { t.timer = single(t.timer - dt); if (!(t.timer > 0) && !(t.timer === 0)) t.open = false }
     }
   }
 

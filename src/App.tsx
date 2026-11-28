@@ -8,7 +8,7 @@ import { flower, tooltipBack, cursorArt } from './ui'
 import { checkSound, musicForPage, escapeTarget, menuSound, voiceForPage } from './audio'
 import MenuTip from './MenuTip'
 import { tickShop, fx } from './shop'
-import { rand } from './game/f32'
+import { rand } from './game/float'
 import { wrapLines } from './layout'
 import MapGranny from './MapGranny'
 import { getWorld, findPath, neighbourFor, unlockedNode, WORLDS, recKey } from './worldmap'
@@ -51,7 +51,7 @@ const bitmapLinkLeft = (it: Item) => (it.abs ? it.xoff : 320 + it.xoff - Math.tr
 function alphaOf(a: string, ctx: Ctx): number {
   let m: RegExpExecArray | null
   if ((m = /^outline_blink(\d)$/.exec(a))) {
-    if (ctx.shop && +m[1] - 1 === ctx.shop.bought) return fx.t630 / 60
+    if (ctx.shop && +m[1] - 1 === ctx.shop.bought) return fx.buyFadeT / 60
     return Math.abs(Math.sin(performance.now() * 0.005)) * 0.6 + 0.4
   }
   if ((m = /^world_locked(\d)$/.exec(a))) {   // 0x4382xx: shut 1; just unlocked: 1 until tick 100, then gone over 15 ticks
@@ -138,12 +138,12 @@ function useTip() {
   return [tip, handlers] as const
 }
 
-/** One line of g11 text stretched to the game's glyph advances (same trick as Line). */
+/** One line of gill (gill-sans-mt-11) text stretched to the game's glyph advances (same trick as Line). */
 export function Scaled({ text, left, top }: { text: string; left: number; top: number }) {
-  const w = textWidth('g11', text)
-  const n = natural('g11', text)
+  const w = textWidth('gill', text)
+  const n = natural('gill', text)
   return (
-    <div className="tl ink g11" style={{ left, top, width: w, height: fonts.g11.h }}>
+    <div className="tl ink gill" style={{ left, top, width: w, height: fonts.gill.h }}>
       <span style={{ transform: `scaleX(${n > 0 ? w / n : 1})` }}>{text}</span>
     </div>
   )
@@ -155,7 +155,7 @@ const BACK_W = () => tooltipBack().w
 function Tip({ tip }: { tip: TipState | null }) {
   if (!tip) return null
   const lines = tip.text.split('\n')
-  const w = tip.back ? BACK_W() : Math.max(...lines.map(l => textWidth('g11', l)))
+  const w = tip.back ? BACK_W() : Math.max(...lines.map(l => textWidth('gill', l)))
   let x = tip.x
   if (x + w >= 640) x -= w
   if (x < 0) x = 0
@@ -167,8 +167,8 @@ function Tip({ tip }: { tip: TipState | null }) {
       </>
     )
   return (
-    <div className="tip" style={{ left: x, top: tip.y, width: w, height: lines.length * fonts.g11.h }}>
-      {lines.map((l, i) => <Scaled key={i} text={l} left={0} top={i * fonts.g11.h} />)}
+    <div className="tip" style={{ left: x, top: tip.y, width: w, height: lines.length * fonts.gill.h }}>
+      {lines.map((l, i) => <Scaled key={i} text={l} left={0} top={i * fonts.gill.h} />)}
     </div>
   )
 }
@@ -352,8 +352,8 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
         if (it.cls === 'UIText' && it.font && text && it.wrap) {
           // a wrap width: the block is placed by the wrap width (0x480280), its lines left-aligned from there (0x4803b0)
           if (leaving && !it.dir) return null
-          const x0 = lineLeft(it, it.wrap), h = fonts[it.font].h
-          return <React.Fragment key={i}>{wrapLines(it.font, text, it.wrap).map((l, k) => <TextAt key={k} font={it.font!} text={l} left={x0} top={y + k * h} />)}</React.Fragment>
+          const left = lineLeft(it, it.wrap), h = fonts[it.font].h
+          return <React.Fragment key={i}>{wrapLines(it.font, text, it.wrap).map((l, k) => <TextAt key={k} font={it.font!} text={l} left={left} top={y + k * h} />)}</React.Fragment>
         }
         if ((it.cls === 'UIText' || it.cls === 'UILink') && it.font && text) {
           /* UIText draw (0x45ad90): a leaving widget without a slide direction is not drawn */
@@ -476,8 +476,8 @@ export default function App() {
   useEffect(() => {
     setPageT(0)
     if (page !== 'overworld_map' || justUnlocked < 0) return
-    const t0 = performance.now(); let raf = 0
-    const f = (now: number) => { const t = (now - t0) / 33.333; setPageT(t); if (t < 200) raf = requestAnimationFrame(f) }
+    const start = performance.now(); let raf = 0
+    const f = (now: number) => { const t = (now - start) / 33.333; setPageT(t); if (t < 200) raf = requestAnimationFrame(f) }
     raf = requestAnimationFrame(f)
     return () => { cancelAnimationFrame(raf); clearJustUnlocked() }
   }, [page])

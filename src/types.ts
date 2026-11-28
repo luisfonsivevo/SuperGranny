@@ -1,5 +1,5 @@
 /** The five bitmap fonts the menus use (ui.ts reads their metrics). */
-export type FontName = 'sf' | 'sfv' | 'g11' | 'g14' | 'ms8' | 'cd12'
+export type FontName = 'slapstick' | 'slapstickVar' | 'gill' | 'gillLarge' | 'tahoma' | 'catDoor'
 
 /** Metrics from a game .fm file: line height and the advance width of each printable glyph (0x20..0x7f). */
 export type FontMetrics = { h: number; w: number[] }
@@ -77,7 +77,7 @@ export type Ctx = {
 
 /** The shop's session state: the shop being visited (DAT_004ef63c), the selected item (DAT_004ef638, -1 none), the item just
     bought (DAT_004ec39c), the message under the name (app+0xf2b0), the money before the last purchase (DAT_004ef634) */
-export type ShopState = { idx: number; sel: number; bought: number; msg: string; money0: number; flickItem: number }
+export type ShopState = { idx: number; sel: number; bought: number; msg: string; moneyBefore: number; flickItem: number }
 
 /** One level's record in the profile (app + (world*100 + level)*0x5c): +0xfc unlocked, +0x104 completed, +0x108 best score,
     +0x10c best flowers picked, +0x110 flowers in the level, +0x154 coins collected. */

@@ -5,17 +5,17 @@
 let files = new Map<string, Uint8Array>()
 
 export function openArchive(buf: ArrayBuffer) {
-  const dv = new DataView(buf), u8 = new Uint8Array(buf)
+  const dv = new DataView(buf), raw = new Uint8Array(buf)
   const count = dv.getUint32(4, true)
   const m = new Map<string, Uint8Array>()
   let p = 8
   for (let i = 0; i < count; i++) {
     let e = p
-    while (u8[e] !== 0) e++
+    while (raw[e] !== 0) e++
     let name = ''
-    for (let k = p; k < e; k++) name += String.fromCharCode(u8[k])
+    for (let k = p; k < e; k++) name += String.fromCharCode(raw[k])
     const off = dv.getUint32(e + 1, true), size = dv.getUint32(e + 5, true)
-    m.set(name.toLowerCase(), u8.subarray(off, off + size))
+    m.set(name.toLowerCase(), raw.subarray(off, off + size))
     p = e + 9
   }
   files = m
@@ -108,11 +108,11 @@ const REV = new Uint8Array(256); for (let i = 0; i < 64; i++) REV[B64.charCodeAt
 /** base64 chars [i, end) (a multiple of 4, '=' padding only at the very end) into out at o; returns the new o */
 function decodeInto(s: string, i: number, end: number, out: Uint8Array, o: number): number {
   for (; i + 3 < end; i += 4) {
-    const c2 = s.charCodeAt(i + 2), c3 = s.charCodeAt(i + 3)
-    const v = (REV[s.charCodeAt(i)] << 18) | (REV[s.charCodeAt(i + 1)] << 12) | (REV[c2] << 6) | REV[c3]
+    const third = s.charCodeAt(i + 2), fourth = s.charCodeAt(i + 3)
+    const v = (REV[s.charCodeAt(i)] << 18) | (REV[s.charCodeAt(i + 1)] << 12) | (REV[third] << 6) | REV[fourth]
     out[o++] = v >> 16
-    if (c2 !== 61) out[o++] = (v >> 8) & 255
-    if (c3 !== 61) out[o++] = v & 255
+    if (third !== 61) out[o++] = (v >> 8) & 255
+    if (fourth !== 61) out[o++] = v & 255
   }
   return o
 }

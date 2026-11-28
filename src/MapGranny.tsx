@@ -37,8 +37,8 @@ export default function MapGranny({ world, at: pos, path, stick, onArrive, onPas
   useEffect(() => {
     let raf = 0, last = performance.now(), alive = true
     loadSets().then(({ l, r }) => {
-      const s0 = st.current, a0 = s0.moving ? (stick ? 'walkingstick_walk' : 'walk') : (stick ? 'walkingstick_idle' : 'idle')
-      l.play(a0); r.play(a0)
+      const state = st.current, anim = state.moving ? (stick ? 'walkingstick_walk' : 'walk') : (stick ? 'walkingstick_idle' : 'idle')
+      l.play(anim); r.play(anim)
       const tick = (now: number) => {
         if (!alive) return
         // a blocking tip freezes the page (the main loop hands the dialogs dt 0)

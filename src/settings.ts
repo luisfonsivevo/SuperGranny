@@ -43,14 +43,14 @@ export async function setFullscreen(on: boolean) {
 }
 
 /* ---- the option targets (click dispatcher 0x433520): +-0.1 for sfx/voice clamped to 0..1, +-25 for music clamped to 0..255 ---- */
-const clamp01 = (v: number) => (v < 0 ? 0 : 1 < v ? 1 : v)
+const clampUnit = (v: number) => (v < 0 ? 0 : 1 < v ? 1 : v)
 /** handles a settings target; returns false when it is not one */
 export function settingsTarget(t: string): boolean {
   switch (t) {
-    case 'inc_sfx': volumes.sfx = clamp01(Math.fround(volumes.sfx + Math.fround(0.1))); break
-    case 'dec_sfx': volumes.sfx = clamp01(Math.fround(volumes.sfx - Math.fround(0.1))); break
-    case 'inc_voice': volumes.voice = clamp01(Math.fround(volumes.voice + Math.fround(0.1))); break
-    case 'dec_voice': volumes.voice = clamp01(Math.fround(volumes.voice - Math.fround(0.1))); break
+    case 'inc_sfx': volumes.sfx = clampUnit(Math.fround(volumes.sfx + Math.fround(0.1))); break
+    case 'dec_sfx': volumes.sfx = clampUnit(Math.fround(volumes.sfx - Math.fround(0.1))); break
+    case 'inc_voice': volumes.voice = clampUnit(Math.fround(volumes.voice + Math.fround(0.1))); break
+    case 'dec_voice': volumes.voice = clampUnit(Math.fround(volumes.voice - Math.fround(0.1))); break
     case 'inc_music': setMusic(Math.min(255, getMusic() + 25)); break
     case 'dec_music': setMusic(Math.max(0, getMusic() - 25)); break
     // added by the port: the volume defaults of 0x41e690, leaving the screen mode alone
@@ -70,8 +70,8 @@ export function getSetting(name: string): number {
   return 0
 }
 export function setSetting(name: string, v: number) {
-  if (name === 'sfxvolume') volumes.sfx = clamp01(v)
-  else if (name === 'voicevolume') volumes.voice = clamp01(v)
+  if (name === 'sfxvolume') volumes.sfx = clampUnit(v)
+  else if (name === 'voicevolume') volumes.voice = clampUnit(v)
   else if (name === 'musicvolume') setMusic(Math.trunc(Math.fround(v * 255)))
   else return
   save()

@@ -8,7 +8,7 @@ import { loadLevel, takePrepared, prepareLevel, upsellScreen, type Loaded } from
 import { ASSETS } from './assetmap'
 import { upsellArt } from './ui'
 import { levelMusic, escapeTarget, playTable } from './audio'
-import { rand } from './game/f32'
+import { rand } from './game/float'
 import { TextLayer } from './game/text'
 import { useStore, totals, rankingOf } from './store'
 import { node } from './db'

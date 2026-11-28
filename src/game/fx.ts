@@ -4,14 +4,14 @@
      FadingParticleEffect  0x4c4c24  update 0x411a90   the same, losing alpha every tick until it is gone
      StringEffect          0x4cd0f4  update 0x412370   a text that stands still and fades out over the second half of its life
    Effects live in the game's four lists (see Game.frame); update draws and returns false when the effect is finished. */
-import { f, ftol } from './f32'
+import { single, ftol } from './float'
 import { AnimSet, type Img } from './anim'
 import type { TextLayer } from './text'
 
 export type Effect = { update(g: CanvasRenderingContext2D, dt: number): boolean }
 export type V3 = { x: number; y: number; z: number }
 export type SrcRect = { x: number; y: number; w: number; h: number }
-export const v3 = (x = 0, y = 0, z = 0): V3 => ({ x: f(x), y: f(y), z: f(z) })
+export const vector = (x = 0, y = 0, z = 0): V3 => ({ x: single(x), y: single(y), z: single(z) })
 
 /** 0x4113a0 play(name, pos, vel, acc) + 0x4114e0 update. +0x34 (the timed/looping mode) is never set by the effects tutorial 1 uses. */
 export class AnimatedEffect implements Effect {
@@ -23,12 +23,12 @@ export class AnimatedEffect implements Effect {
       if (!this.set.advance(dt, false)) return false
     } else {
       this.set.advance(dt, true)
-      this.life = f(this.life - dt)
+      this.life = single(this.life - dt)
       if (this.life < 0) return false
     }
     const { p, v, a } = this
-    v.x = f(dt * a.x + v.x); v.y = f(a.y * dt + v.y); v.z = f(a.z * dt + v.z)
-    p.x = f(v.x * dt + p.x); p.y = f(v.y * dt + p.y); p.z = f(dt * v.z + p.z)
+    v.x = single(dt * a.x + v.x); v.y = single(a.y * dt + v.y); v.z = single(a.z * dt + v.z)
+    p.x = single(v.x * dt + p.x); p.y = single(v.y * dt + p.y); p.z = single(dt * v.z + p.z)
     this.set.draw(g, ftol(p.x), ftol(p.y))
     return true
   }
@@ -42,9 +42,9 @@ export class ParticleEffect implements Effect {
   /** velocity damping (pow(damp, dt), only when damp != 1), acceleration, position, spin */
   step(dt: number) {
     const { p, v, a } = this
-    if (this.damp !== 1) { const k = f(Math.pow(this.damp, dt)); v.x = f(k * v.x); v.y = f(k * v.y); v.z = f(k * v.z) }
-    v.x = f(a.x * dt + v.x); v.y = f(a.y * dt + v.y); v.z = f(a.z * dt + v.z)
-    p.x = f(v.x * dt + p.x); p.y = f(v.y * dt + p.y); p.z = f(v.z * dt + p.z)
+    if (this.damp !== 1) { const k = single(Math.pow(this.damp, dt)); v.x = single(k * v.x); v.y = single(k * v.y); v.z = single(k * v.z) }
+    v.x = single(a.x * dt + v.x); v.y = single(a.y * dt + v.y); v.z = single(a.z * dt + v.z)
+    p.x = single(v.x * dt + p.x); p.y = single(v.y * dt + p.y); p.z = single(v.z * dt + p.z)
   }
   blit(g: CanvasRenderingContext2D, alpha: number) {
     const { img, r } = this
@@ -61,7 +61,7 @@ export class ParticleEffect implements Effect {
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.step(dt)
-    this.rot = f(dt * this.spin + this.rot)
+    this.rot = single(dt * this.spin + this.rot)
     this.blit(g, 255)
     return this.onScreen()
   }
@@ -70,28 +70,28 @@ export class ParticleEffect implements Effect {
 /** 0x411a40 init (alpha +0x44 = 255, fade per tick +0x48) + 0x411a90 update. A spinning one is drawn rotated (0x47bd70); every
     fading particle in tutorial 1 has spin 0, so only the plain alpha blit (0x4111d0) is reproduced. */
 export class FadingParticleEffect extends ParticleEffect {
-  alpha = f(255)
+  alpha = single(255)
   constructor(img: Img, r: SrcRect, p: V3, v: V3, a: V3, readonly fade: number, spin = 0, damp = 1) { super(img, r, p, v, a, spin, damp) }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.step(dt)
-    const rot = f(this.spin * dt + this.rot)
+    const rot = single(this.spin * dt + this.rot)
     this.rot = rot
-    this.alpha = f(this.alpha - this.fade * dt)
+    this.alpha = single(this.alpha - this.fade * dt)
     if (this.alpha < 0) return false
     this.blit(g, ftol(this.alpha))
     return this.onScreen()
   }
 }
 
-/** 0x412330 init(text, pos, font, life) + 0x412370 update: alpha = min(255, life*255 / (life0*0.5)). */
+/** 0x412330 init(text, pos, font, life) + 0x412370 update: alpha = min(255, life*255 / (lifeTotal*0.5)). */
 export class StringEffect implements Effect {
   life: number
-  constructor(readonly text: TextLayer, readonly s: string, readonly x: number, readonly y: number, readonly life0: number) { this.life = f(life0) }
+  constructor(readonly text: TextLayer, readonly s: string, readonly x: number, readonly y: number, readonly lifeTotal: number) { this.life = single(lifeTotal) }
   update(_g: CanvasRenderingContext2D, dt: number): boolean {
-    let a = f((this.life * 255.0) / (this.life0 * 0.5))
+    let a = single((this.life * 255.0) / (this.lifeTotal * 0.5))
     if (255 < a) a = 255
     this.text.draw(this.s, ftol(this.x), ftol(this.y), ftol(a) / 255)
-    this.life = f(this.life - dt)
+    this.life = single(this.life - dt)
     return 0 < this.life
   }
 }
@@ -101,14 +101,14 @@ export class StringEffect implements Effect {
 export class FromToParticleEffect extends ParticleEffect {
   left: number
   constructor(img: Img, r: SrcRect, readonly from: V3, readonly to: V3, readonly life: number) {
-    super(img, r, v3(from.x, from.y, from.z), v3(), v3(), 0, 1)
-    this.left = f(life)
+    super(img, r, vector(from.x, from.y, from.z), vector(), vector(), 0, 1)
+    this.left = single(life)
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
-    this.left = f(this.left - dt)
+    this.left = single(this.left - dt)
     if (!(0 <= this.left)) return false
-    const k = f(1.0 - this.left / this.life), p = this.p, a = this.from, b = this.to
-    p.x = f(a.x + k * (b.x - a.x)); p.y = f(a.y + (b.y - a.y) * k); p.z = f(k * (b.z - a.z) + a.z)
+    const k = single(1.0 - this.left / this.life), p = this.p, a = this.from, b = this.to
+    p.x = single(a.x + k * (b.x - a.x)); p.y = single(a.y + (b.y - a.y) * k); p.z = single(k * (b.z - a.z) + a.z)
     return super.update(g, dt)
   }
 }

@@ -2,11 +2,11 @@
    Every walking enemy shares Agent; a kind overrides only a few slots (see notes). Stats, art and sounds come from the level
    skin in the archive (/levelskin/<skin>/superagent ...). Where the decompiled code was unclear and not yet settled from the
    assembly, a comment says so. */
-import { f, ftol, div32, rand } from './f32'
+import { single, ftol, cellOf, rand } from './float'
 import { AnimSet } from './anim'
 import { Character, type Grandma } from './actors'
 import type { GameMap, MapObject, LandTile, GameObject } from './world'
-import { v3 } from './fx'
+import { vector } from './fx'
 
 const COLS = 20, ROWS = 14
 /** move types per cell (+0x960): 1 walk, 2 fall, 3 ladder, 4 bars */
@@ -16,8 +16,8 @@ export type AgentDef = { set: string; sound?: string; walk: number; run?: number
 
 export class Agent extends Character {
   mode = 0            // +0xe14: 0 normal, 1 held in a hole, 3 squished, 5 shoving, 8 bog, 9 flung, 10 dog bone
-  respawnT = f(-1)    // +0xe20
-  t0c = f(450)        // +0xe0c
+  respawnT = single(-1)    // +0xe20
+  unusedClock = single(450)        // +0xe0c
   spotted = false     // +0xe34
   bumped = false      // +0x92
   killed = false      // +0x91
@@ -43,10 +43,10 @@ export class Agent extends Character {
     const s = this.game.data.sets[this.def.set]
     this.left = new AnimSet(s.anims, s.left.map(k => this.game.img(k)), true, s.sound)   // +0xde0 art_left, flipped, with the sounds
     this.right = new AnimSet(s.anims, s.right.map(k => this.game.img(k)), false)       // +0xde4 art_right
-    this.walk = f(0.75)
-    this.climbDown = f(this.def.climbDown)
-    this.climbUp = f(this.def.climbUp)
-    this.t0c = f(450)
+    this.walk = single(0.75)
+    this.climbDown = single(this.def.climbDown)
+    this.climbUp = single(this.def.climbUp)
+    this.unusedClock = single(450)
     this.facing = 0.5 < rand() / 32767
     this.state = 7
     this.setAnim('warpin')
@@ -55,8 +55,8 @@ export class Agent extends Character {
     this.vx = 0; this.vy = 0; this.vz = 0
     this.setMap(map)
     rand()   // +0xe24 = rand * 300 (a timer the bulldog does not use)
-    this.respawnT = f(-1)
-    this.f2b = true; this.f31 = false; this.f30 = true
+    this.respawnT = single(-1)
+    this.canClimb = true; this.reportsTouches = false; this.canLeaveLadderSideways = true
   }
   touch(o: GameObject) { o.touchedByAgent?.(this) }
 
@@ -66,20 +66,20 @@ export class Agent extends Character {
   private solid(o: MapObject | null) { return !!o && o.solidQ() }
   /** slot 0x98 (LandTile 0x445580): solid, or a dug hole / tile types 200, 201, 204 -- a hole still counts as floor for routes */
   private floor(o: MapObject | null) { return !!o && o.floorQ() }
-  private ladder(o: MapObject | null) { return !!o && o.f2a }
-  private barsAt(o: MapObject | null) { return !!o && this.f2e && o.typeId() === 5 }
+  private ladder(o: MapObject | null) { return !!o && o.isLadder }
+  private barsAt(o: MapObject | null) { return !!o && this.usesMonkeyBars && o.typeId() === 5 }
   /** a diagonal floor counts as missing when it is not solid, not a ladder, and the rect inside it (x,y + 3*dt, w,h - 6*dt) is free
       (asm 0x46a4f0..0x46a572: the same cell for the solid and ladder tests; the rect's start is passed) */
   private noFloor(d: MapObject | null) {
     if (!d) return true
-    const R = d.getRect(), k = this.dt3c
-    const inset = { x: f(R.x + k * 3), y: f(R.y + k * 3), w: f(R.w - k * 6), h: f(R.h - k * 6) }
+    const R = d.getRect(), k = this.lastDt
+    const inset = { x: single(R.x + k * 3), y: single(R.y + k * 3), w: single(R.w - k * 6), h: single(R.h - k * 6) }
     return !this.floor(d) && !this.ladder(d) && this.map!.col.isFree(inset, true)   // asm 0x46a561: push 1 (the start-cell check pushes 0)
   }
   findPath(tx: number, ty: number, startType: number): boolean {
     this.moves.fill(0); this.link.fill(-1)
-    // asm 0x46a126..: cells from x and (y - 16), truncated then >> 5 (div32), for both the agent and the target
-    const sc = div32(ftol(this.x)), sr = div32(ftol(f(this.y - 16.0))), gc = div32(ftol(tx)), gr = div32(ftol(f(ty - 16.0)))
+    // asm 0x46a126..: cells from x and (y - 16), truncated then >> 5 (cellOf), for both the agent and the target
+    const sc = cellOf(ftol(this.x)), sr = cellOf(ftol(single(this.y - 16.0))), gc = cellOf(ftol(tx)), gr = cellOf(ftol(single(ty - 16.0)))
     if (sc < 0 || sr < 0 || gc < 0 || gr < 0 || sc > 19 || sr > 13 || gc > 19 || gr > 13) return false
     const below = this.cell(sc, sr + 1), here = this.cell(sc, sr)
     const hereOpen = !here || (!this.solid(here) && !this.ladder(here))
@@ -88,7 +88,7 @@ export class Agent extends Character {
     let st = startType
     if (hereOpen && belowOpen) st = Mv.Fall
     else if (st === 3 && ((below && (this.floor(below) || this.ladder(below))) || hereOpen)) st = Mv.Walk
-    if (this.f2e && here && here.typeId() === 5) st = Mv.Bars
+    if (this.usesMonkeyBars && here && here.typeId() === 5) st = Mv.Bars
     const idx = (c: number, r: number) => r + c * ROWS
     this.moves[idx(sc, sr)] = st
     const q: number[] = [sc, sr]
@@ -113,15 +113,15 @@ export class Agent extends Character {
           if (!open && r === gr && diag?.typeId() === 7 && side?.typeId() === 5) open = true
           if (open) {
             if (this.barsAt(side)) mt = Mv.Bars
-            else if (this.f2b && this.ladder(side)) mt = Mv.Ladder
-            else if (this.f33) mt = Mv.Fall
+            else if (this.canClimb && this.ladder(side)) mt = Mv.Ladder
+            else if (this.plansFalls) mt = Mv.Fall
             else continue
           }
           add(nc, r, me, mt)
         }
       }
       if (t === Mv.Walk || t === Mv.Ladder) {
-        if (r - 1 >= 0 && !this.moves[idx(c, r - 1)] && this.ladder(H) && this.f2b) {
+        if (r - 1 >= 0 && !this.moves[idx(c, r - 1)] && this.ladder(H) && this.canClimb) {
           const UU = U
           add(c, r - 1, me, !UU || (!this.solid(UU) && !this.ladder(UU)) ? Mv.Walk : Mv.Ladder)
         }
@@ -129,7 +129,7 @@ export class Agent extends Character {
           let mt = 0
           if (!DD || (!this.solid(DD) && !this.ladder(DD))) mt = Mv.Fall
           else if (this.solid(DD)) mt = Mv.Walk
-          else if (this.f2b) mt = Mv.Ladder
+          else if (this.canClimb) mt = Mv.Ladder
           if (mt) add(c, r + 1, me, mt)
         }
       }
@@ -143,7 +143,7 @@ export class Agent extends Character {
       }
       if (t === Mv.Fall && r + 1 < ROWS && !this.moves[idx(c, r + 1)] && (!D || (!this.solid(D) && !this.ladder(D)))) {
         let mt: number = Mv.Fall
-        if (this.f2e && D && D.typeId() === 5) mt = Mv.Bars
+        if (this.usesMonkeyBars && D && D.typeId() === 5) mt = Mv.Bars
         else if (DD && this.solid(DD)) mt = Mv.Walk
         else if (DD && this.ladder(DD)) mt = Mv.Ladder
         add(c, r + 1, me, mt)
@@ -172,13 +172,13 @@ export class Agent extends Character {
     if (!gr) return
     let ok = false
     const d = Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2)
-    if (16 < f(d)) ok = this.findPath(gr.x, gr.y, this.state === 8 ? 3 : 1)
+    if (16 < single(d)) ok = this.findPath(gr.x, gr.y, this.state === 8 ? 3 : 1)
     this.found = ok   // +0xe54
     if (this.mode === 1) return
     if (!ok) { this.wander(); return }
     // asm 0x401b69..: own cell = (ftol(x * 0.03125), ftol((y - 16) * 0.03125)); next cell's target point = (col*32 + 16, row*32 + 32)
-    const sc = ftol(f(this.x * 0.03125)), sr = ftol(f(f(this.y - 16.0) * 0.03125)), i = sr + sc * ROWS
-    const nx = f(this.link[i * 2] * 32 + 16), ny = f(this.link[i * 2 + 1] * 32 + 32)
+    const sc = ftol(single(this.x * 0.03125)), sr = ftol(single(single(this.y - 16.0) * 0.03125)), i = sr + sc * ROWS
+    const nx = single(this.link[i * 2] * 32 + 16), ny = single(this.link[i * 2 + 1] * 32 + 32)
     if (ny > this.y + 1.0) this.inD = true
     else if (ny < this.y - 1.0) this.inU = true
     if (this.state !== 8 || (!this.inD && !this.inU)) {
@@ -205,10 +205,10 @@ export class Agent extends Character {
       12 px of the left edge counts as bars. */
   canGo(right: boolean): boolean {
     const R = this.getRect()
-    const y1 = f(R.y + 1.0), h1 = f(R.h - 4.0)
-    const ax = right ? f(R.x + R.w) : f(R.x - R.w)
-    const A = { x: ax, y: y1, w: R.w, h: h1 }
-    const B = { x: ax, y: f(h1 + y1), w: R.w, h: h1 }
+    const aheadY = single(R.y + 1.0), aheadH = single(R.h - 4.0)
+    const ax = right ? single(R.x + R.w) : single(R.x - R.w)
+    const A = { x: ax, y: aheadY, w: R.w, h: aheadH }
+    const B = { x: ax, y: single(aheadH + aheadY), w: R.w, h: aheadH }
     const col = this.map!.col
     const cellAt = (d: number, below: boolean) => {
       const r = Math.trunc((ftol(this.y) - 16) / 32) + (below ? 1 : 0)
@@ -216,12 +216,12 @@ export class Agent extends Character {
     }
     const below = cellAt(ftol(R.w), true)
     let ahead = cellAt(12, false)
-    if (!right && !(0 < f(this.x - 12.0))) ahead = null
+    if (!right && !(0 < single(this.x - 12.0))) ahead = null
     if (col.isFree(A)) {
       if (!col.isFree(B)) return true
-      if (below && below.f2a) return true
+      if (below && below.isLadder) return true
     }
-    return this.f2e && !!ahead && ahead.typeId() === 5
+    return this.usesMonkeyBars && !!ahead && ahead.typeId() === 5
   }
 
   /* ---------------- slots ---------------- */
@@ -242,7 +242,7 @@ export class Agent extends Character {
   trapIn(tile: LandTile) {
     tile.setOccupant(this)
     const R = tile.getRect()
-    this.x = f(R.w * 0.5 + R.x)
+    this.x = single(R.w * 0.5 + R.x)
     this.y = (tile.row + 1) * 32
     this.hole = tile
     this.state = 1; this.mode = 1
@@ -253,7 +253,7 @@ export class Agent extends Character {
     if (this.mode === 3) return
     this.state = 1; this.mode = 3
     this.setAnim('squished')
-    this.f2c = false; this.f31 = false
+    this.collidesWithSolids = false; this.reportsTouches = false
     if (!this.randOnce) { this.randOnce = true; rand() }
   }
   /** slot 46 0x4022c0 */
@@ -269,11 +269,11 @@ export class Agent extends Character {
   /** slot 4: the kind the bomb's blast (0x414360) looks for (Agent 0x4016a0: 3) */
   kind() { return 3 }
   /** slot 30 0x4025c0: a falling crate lands on it ("bog_die", no longer solid, colliding or touched) */
-  crushed() { this.state = 1; this.mode = 8; this.setAnim('bog_die'); this.f2d = false; this.f2c = false; this.f31 = false }
+  crushed() { this.state = 1; this.mode = 8; this.setAnim('bog_die'); this.isSolid = false; this.collidesWithSolids = false; this.reportsTouches = false }
   /** slot 24 0x46c110: sinking in the bog */
   bogged(_t: LandTile) { this.setState(12) }
   /** 0x4024d0: a "bang" over it */
-  bang() { this.game.animEffect('bang', v3(this.x, f(this.y - 5.0), this.z), v3(), v3()) }
+  bang() { this.game.animEffect('bang', vector(this.x, single(this.y - 5.0), this.z), vector(), vector()) }
   /** slot 23 0x403010: knocked out by Granny (her pan, or the bag's throwable): "die"; swung at with the pan (sub 7) it flies
       off instead, 12 px/tick away from her and up, "fall" + "long_fall", with a bang; the whistle (sub 10) shows a cat fight */
   whacked(by: GameObject) {
@@ -281,23 +281,23 @@ export class Agent extends Character {
     const gr = by as Grandma
     this.mode = 0
     this.setState(13)
-    this.f31 = false
-    if (gr.sub === 10) this.game.animEffect('catfight', v3(f(this.x - 32.0), f(this.y - 32.0), 0), v3(), v3())
+    this.reportsTouches = false
+    if (gr.sub === 10) this.game.animEffect('catfight', vector(single(this.x - 32.0), single(this.y - 32.0), 0), vector(), vector())
     if (gr.sub === 7) {
       this.state = 1; this.mode = 9
       this.setAnim('fall')
       if (this.left?.sound) this.game.sfxFrom(this.left.sound, 'long_fall')
-      this.vx = gr.x < this.x ? f(12) : f(-12)
-      this.vy = f(-12)
+      this.vx = gr.x < this.x ? single(12) : single(-12)
+      this.vy = single(-12)
       if (!this.randOnce) { this.randOnce = true; rand() }
       this.bang()
     }
     if (gr.item === 11) this.bang()
   }
 
-  boneT = f(150)   // +0xe60: its spotlight while the bone is new
+  boneT = single(150)   // +0xe60: its spotlight while the bone is new
   /** slot 3 0x402250: during the bone's spotlight it is drawn again over the dimmed screen */
-  draw2(g: CanvasRenderingContext2D) {
+  drawOverSpotlight(g: CanvasRenderingContext2D) {
     if (!this.game.power.bone || !(0 < this.boneT) || this.state === 7) return
     this.facingSet().draw(g, ftol(this.x), ftol(this.y))
   }
@@ -306,22 +306,22 @@ export class Agent extends Character {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     // 0x402b80: once eaten it returns false (0x402bbb: xor al, al), so Game::update takes it off the game's list and deletes it;
     // then (with Granny on the map) a bomb's blast (+0x91) puts it at y 620, dead
-    this.d50 = 0; this.d54 = 0
+    this.dampX = 0; this.dampY = 0
     if (this.eaten) return false
     if (this.state !== 1) this.mode = 0
     if (!this.game.granny) return true
-    if (this.killed) { this.state = 13; this.killed = false; this.y = f(620); return true }
+    if (this.killed) { this.state = 13; this.killed = false; this.y = single(620); return true }
     const walking = this.state === 2 || this.state === 3 || this.state === 10 || this.state === 11 || this.state === 8
     if (this.bumped && walking) { this.vx = 0; this.vy = 0; this.ax = 0; this.ay = 0; this.setState(2) }
     if (this.state === 13 && !this.randOnce) { this.randOnce = true; rand() }
     if (0 < this.respawnT) {
-      if (!this.game.enemiesFrozen) this.respawnT = f(this.respawnT - dt)
+      if (!this.game.enemiesFrozen) this.respawnT = single(this.respawnT - dt)
       if (0 < this.respawnT) return true
       this.respawn()
       this.state = 7; this.setAnim('warpin')
-      this.f2c = true; this.f31 = true
+      this.collidesWithSolids = true; this.reportsTouches = true
     }
-    this.t0c = f(this.t0c - dt)
+    this.unusedClock = single(this.unusedClock - dt)
     this.ax = 0; this.ay = 0; this.az = 0
     if (this.mode !== 1 && this.mode !== 3 && this.mode !== 8 && this.mode !== 9) {
       this.charUpdate(dt)
@@ -329,7 +329,7 @@ export class Agent extends Character {
       this.integrate(dt)
     }
     // one agent per cell (game+0x24 grid); a second walking one bumps the first
-    const c = div32(ftol(this.x)), r = div32(ftol(this.y))
+    const c = cellOf(ftol(this.x)), r = cellOf(ftol(this.y))
     if (c >= 0 && c < COLS && r >= 0 && r < ROWS) {
       const i = r + c * ROWS, first = this.game.agentGrid[i]
       if (!first) this.game.agentGrid[i] = this
@@ -343,15 +343,15 @@ export class Agent extends Character {
       else if (32 < dy) this.spotted = false
     }
     if (this.mode === 9) {
-      this.vy = f(1.5 * dt + this.vy)
-      this.x = f(this.vx * dt + this.x); this.y = f(this.y + dt * this.vy)
-      if (680 < this.x || this.x < -40 || 500 < this.y) this.respawnT = f(300)
+      this.vy = single(1.5 * dt + this.vy)
+      this.x = single(this.vx * dt + this.x); this.y = single(this.y + dt * this.vy)
+      if (680 < this.x || this.x < -40 || 500 < this.y) this.respawnT = single(300)
     }
-    if (!this.draw(g, dt)) this.respawnT = f(300)
+    if (!this.draw(g, dt)) this.respawnT = single(300)
     // 0x402e5x: with the bone out, the screen dims for this agent's 150 ticks
     if (this.state !== 7 && this.game.power.bone) {
       this.game.dimOn()
-      this.boneT = f(this.boneT - dt)
+      this.boneT = single(this.boneT - dt)
       if (this.boneT < 0) this.game.dimOff()
     }
     return true
@@ -367,21 +367,21 @@ export class Agent extends Character {
           // the shop's Dog Bone (DAT_004ef708): it sits ("idle", mode 10) and a bone drops on it from the top of the screen
           // in 100 ticks (an animeffect of the 0x528 list, timed 100)
           this.state = 1; this.mode = 10; this.setAnim('idle')
-          this.game.animEffect('bone', v3(this.x, 0, 0), v3(0, f(this.y / 100.0), 0), v3(), 100, true)
+          this.game.animEffect('bone', vector(this.x, 0, 0), vector(0, single(this.y / 100.0), 0), vector(), 100, true)
         } else this.state = 0
         this.warpedIn()
-        this.f31 = true
+        this.reportsTouches = true
       } else if (0 < dt && 0.9 < rand() / 32767) {
-        const px = f(f(f((rand() / 32767) * 32.0) - 16.0) + this.x)
-        const ay = f((rand() / 32767) * -0.1)
-        this.game.animEffect('smoke_up', v3(px, this.y, this.z), v3(0, -0.5, 0), v3(0, ay, 0))
+        const px = single(single(single((rand() / 32767) * 32.0) - 16.0) + this.x)
+        const ay = single((rand() / 32767) * -0.1)
+        this.game.animEffect('smoke_up', vector(px, this.y, this.z), vector(0, -0.5, 0), vector(0, ay, 0))
       }
       set.draw(g, ftol(this.x), ftol(this.y))
       return true
     }
     switch (this.mode) {
       case 1: case 9: this.advance(dt, true); break
-      case 3: if (!this.advance(dt, false)) this.respawnT = f(300); break
+      case 3: if (!this.advance(dt, false)) this.respawnT = single(300); break
       case 5: if (!this.advance(dt, false)) this.state = 0; break
       case 8: this.advance(dt, false); break
       case 10: this.advance(dt, true); break
@@ -399,8 +399,8 @@ export class SuperAgent extends Agent {
       uses monkey bars (+0x2e) */
   init(map: GameMap) {
     super.init(map)
-    this.walk = f(this.def.walk * 0.75)
-    this.f31 = true; this.f2e = true
+    this.walk = single(this.def.walk * 0.75)
+    this.reportsTouches = true; this.usesMonkeyBars = true
   }
   /** slot 47 picker 0x4481a0: the map's bulldog respawn tiles (SuperAgentRespawn, type 14, map+0x4e8) */
   respawnPoints(): MapObject[] { return this.map!.objects.filter(o => o.type === 14) }
@@ -415,19 +415,19 @@ export class Dog extends Agent {
   kind() { return 2 }
   init(map: GameMap) {
     super.init(map)
-    this.walk = f((this.def.run ?? 1) * 0.75)
+    this.walk = single((this.def.run ?? 1) * 0.75)
     this.spotted = false
-    this.f2c = true; this.f2b = false; this.f2e = false; this.f30 = false; this.f31 = true; this.f33 = false
+    this.collidesWithSolids = true; this.canClimb = false; this.usesMonkeyBars = false; this.canLeaveLadderSideways = false; this.reportsTouches = true; this.plansFalls = false
   }
   /** slot 35 0x408270 */
   readInput() {
-    this.walk = f((this.def.run ?? 1) * 0.75)
+    this.walk = single((this.def.run ?? 1) * 0.75)
     this.walkAnim = 'walk'
     super.readInput()
     const gr = this.game.granny
     if (!(this.found && gr && !(16 < Math.abs(this.y - gr.y)))) {
       this.inR = false; this.inL = false
-      this.walk = f(this.def.walk * 0.75)
+      this.walk = single(this.def.walk * 0.75)
       this.walkAnim = 'walk_idle'
       this.wander()
     }
@@ -445,19 +445,19 @@ export class Dog extends Agent {
 export class DemonPoodle extends Agent {
   init(map: GameMap) {
     super.init(map)
-    this.walk = f(this.def.walk * 0.75)
-    this.f2c = true; this.f2b = true; this.f2e = false; this.f30 = true; this.f31 = true
+    this.walk = single(this.def.walk * 0.75)
+    this.collidesWithSolids = true; this.canClimb = true; this.usesMonkeyBars = false; this.canLeaveLadderSideways = true; this.reportsTouches = true
   }
   /** slot 47 picker 0x448200: the poodle respawn tiles (108, map+0x500), else its own spawn; velocity and acceleration cleared */
   respawnPoints(): MapObject[] { return this.map!.objects.filter(o => o.type === 108) }
   /** slot 49 0x408e30 */
   warpedIn() { this.game.showTipOnce('/tips/tips/demon_poodle') }
   /** slot 3 0x408cd0: with the lights off, its eyes (demon_eyes at (x - 16, y - 32)) when Granny is over 127 away and it is out */
-  draw2(g: CanvasRenderingContext2D) {
-    super.draw2(g)
+  drawOverSpotlight(g: CanvasRenderingContext2D) {
+    super.drawOverSpotlight(g)
     const gr = this.game.granny
     if (this.game.lights === 1 || !gr || !this.game.images.has('demon_eyes')) return
-    const d = f(Math.sqrt((this.y - gr.y) ** 2 + (this.x - gr.x) ** 2 + (this.z - gr.z) ** 2))
+    const d = single(Math.sqrt((this.y - gr.y) ** 2 + (this.x - gr.x) ** 2 + (this.z - gr.z) ** 2))
     if (127 < d && !(0 < this.respawnT)) g.drawImage(this.game.img('demon_eyes').el, ftol(this.x - 16.0), ftol(this.y - 32.0))
   }
 }

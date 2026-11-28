@@ -1,7 +1,7 @@
 /* Animation sets, ported from prog.exe:
    0x403f90 set constructor (art list + animation table), 0x4039b0 animation parse, 0x403330 frame parse,
    0x4038e0 play, 0x403b50 advance, 0x4037a0 draw. */
-import { f, rand } from './f32'
+import { single, rand } from './float'
 import { playTable } from '../audio'
 
 export type { Img } from '../archive'
@@ -26,7 +26,7 @@ function parseFrame(tok: string, arts: Img[], flip: boolean): Frame {
   if (!tok.includes('(')) {
     const [ns, ts] = tok.split(':')
     const n = parseInt(ns, 10)
-    const dur = f(parseFloat(ts))
+    const dur = single(parseFloat(ts))
     let img = arts[0], acc = 0, i = 0, perRow = 1, cells = 0
     if (n >= 0) {
       for (;;) {
@@ -45,7 +45,7 @@ function parseFrame(tok: string, arts: Img[], flip: boolean): Frame {
   let [x, y, w, h, ax, ay, dur] = p
   if (flip) ax = w - ax
   const img = arts[(x / 256) | 0]
-  return { img, sx: x % 256, sy: y, sw: w, sh: h, ax, ay, dur: f(dur) }
+  return { img, sx: x % 256, sy: y, sw: w, sh: h, ax, ay, dur: single(dur) }
 }
 
 export class AnimSet {
@@ -72,19 +72,19 @@ export class AnimSet {
     return a
   }
   /** Total length in ticks (+0x1c of the animation). */
-  length() { return this.cur ? this.cur.frames.reduce((s, fr) => f(s + fr.dur), 0) : 0 }
+  length() { return this.cur ? this.cur.frames.reduce((s, fr) => single(s + fr.dur), 0) : 0 }
   /** 0x403b50: returns false once a non-looping animation has passed its last frame. */
   advance(dt: number, loop: boolean): boolean {
     const a = this.cur
     if (!a) return true
     let ok = true
-    a.timer = f(a.timer - dt)
+    a.timer = single(a.timer - dt)
     while (a.timer < 0) {
       a.frame++
       if (!loop) {
         if (a.frames.length <= a.frame) { a.frame = a.frames.length - 1; ok = false }
       } else a.frame %= a.frames.length
-      a.timer = f(a.frames[a.frame].dur + a.timer)
+      a.timer = single(a.frames[a.frame].dur + a.timer)
     }
     return ok
   }

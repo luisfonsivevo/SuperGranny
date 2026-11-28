@@ -6,13 +6,13 @@
    column boundary per frame (snapping to it), settles on the column when it stops within 2.5 px, comes back to its spawn point
    when it falls off the map, and lands on whatever is below it (slot 30: an agent under it is crushed). The spring block throws it
    (+0xdd8: thrown, the spring's gravity and air friction then apply). */
-import { f, ftol, div32 } from './f32'
+import { single, ftol, cellOf } from './float'
 import { AnimSet } from './anim'
 import type { Rect } from './geom'
 import { MapObject, type GameObject, type GameMap, type Rec } from './world'
 import { MovingObject, type Character } from './actors'
 import { playTable } from '../audio'
-import { rand } from './f32'
+import { rand } from './float'
 
 export class CrateSpawn extends MapObject {
   crate: Crate | null = null
@@ -31,7 +31,7 @@ export class CrateSpawn extends MapObject {
     their values before any spring is read) */
 function springPhysics(game: import('./game').Game) {
   const v = game.data.types[68]?.vals ?? {}
-  return { gravity: f(parseFloat(v.gravity ?? '1')), airFriction: f(parseFloat(v.air_friction ?? '0.05')) }
+  return { gravity: single(parseFloat(v.gravity ?? '1')), airFriction: single(parseFloat(v.air_friction ?? '0.05')) }
 }
 
 export class Crate extends MovingObject {
@@ -48,28 +48,28 @@ export class Crate extends MovingObject {
     const s = this.game.data.sets[t?.extra?.['crate/animator'] ?? 'crate']
     this.anim = new AnimSet(s.anims, s.art.map(k => this.game.img(k)), false, s.sound)
     this.anim.play('idle')
-    this.slow = f(parseFloat(t?.attrs?.['crate/slow_down'] ?? '0'))
+    this.slow = single(parseFloat(t?.attrs?.['crate/slow_down'] ?? '0'))
     const p = this.spawn.spawnPos()
     this.x = p.x; this.y = p.y; this.z = p.z
     this.vx = 0; this.vy = 0; this.vz = 0
     this.grounded = this.hasSolidContact(4)
-    this.f2d = true; this.f2c = true; this.f29 = true; this.f31 = true
+    this.isSolid = true; this.collidesWithSolids = true; this.ridesPlatforms = true; this.reportsTouches = true
     this.thrown = false; this.fresh = false; this.touched = false
   }
-  getRect(): Rect { return { x: f(this.x - 15.0), y: f(this.y - 32.0), w: 30, h: 32 } }
-  setRight(v: number) { this.x = f(v - 15.0) }
-  setLeft(v: number) { this.x = f(v + 15.0) }
-  setTop(v: number) { this.y = f(this.getRect().h + v) }
+  getRect(): Rect { return { x: single(this.x - 15.0), y: single(this.y - 32.0), w: 30, h: 32 } }
+  setRight(v: number) { this.x = single(v - 15.0) }
+  setLeft(v: number) { this.x = single(v + 15.0) }
+  setTop(v: number) { this.y = single(this.getRect().h + v) }
   setBottom(v: number) { this.y = v }
   /** slot 32 0x46a0f0 */
-  hasSolidContact(side: number) { return this.contacts.some(c => c.other.f2d && c.side === side) }
-  ladderBelowQ() { return this.contacts.some(c => c.other.f2a && c.other.dt3c * 4.0 > c.b2) }
+  hasSolidContact(side: number) { return this.contacts.some(c => c.other.isSolid && c.side === side) }
+  ladderBelowQ() { return this.contacts.some(c => c.other.isLadder && c.other.lastDt * 4.0 > c.otherB) }
   onLadderQ() {
     for (const c of this.contacts) {
-      if (!c.other.f2a) continue
-      if (!(c.other.dt3c * 4.0 <= c.b2)) continue
+      if (!c.other.isLadder) continue
+      if (!(c.other.lastDt * 4.0 <= c.otherB)) continue
       const t = c.other.getRect(), s = c.self.getRect()
-      if (f(Math.abs(f((t.w * 0.5 + t.x) - (s.w * 0.5 + s.x)))) < 16) return true
+      if (single(Math.abs(single((t.w * 0.5 + t.x) - (s.w * 0.5 + s.x)))) < 16) return true
     }
     return false
   }
@@ -77,7 +77,7 @@ export class Crate extends MovingObject {
   groundSpeed() {
     let best = 100000, other = 0, found = false
     for (const c of this.contacts) {
-      if (!c.other.f2d && !(c.other.f2a && c.side === 4)) continue
+      if (!c.other.isSolid && !(c.other.isLadder && c.side === 4)) continue
       found = true
       if (c.side === 4) { const g = c.other.groundFactor(); if (g < best) best = g }
       else other = c.other.groundFactor()
@@ -111,7 +111,7 @@ export class Crate extends MovingObject {
 
   /** slot 2 0x46e010 */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
-    this.f2c = true; this.f2d = true
+    this.collidesWithSolids = true; this.isSolid = true
     if (!this.touched) this.fresh = true
     this.touched = false
     this.mgoUpdate(dt)
@@ -127,38 +127,38 @@ export class Crate extends MovingObject {
       if (!this.thrown) { this.vx = 0; ay = 2.0 }
       else ay = sp.gravity
     } else if (this.thrown) ay = sp.gravity
-    this.vx = f(this.vx + dt * 0)
-    this.vy = f(ay * dt + this.vy)
-    this.vz = f(this.vz + dt * 0)
+    this.vx = single(this.vx + dt * 0)
+    this.vy = single(ay * dt + this.vy)
+    this.vz = single(this.vz + dt * 0)
     // damping (none while it stands on slippery ground)
     if (0.3 <= gs || !this.grounded) {
       if (!this.thrown) {
         let k = dt * -0.3
         if (k < -1) k = -1
-        this.vy = f(k * this.vy + this.vy)
-        this.vx = f(k * this.vx + this.vx)
+        this.vy = single(k * this.vy + this.vy)
+        this.vx = single(k * this.vx + this.vx)
       } else {
         let k = -sp.airFriction * dt
         if (k < -1) k = -1
-        this.vy = f(k * this.vy + this.vy)
+        this.vy = single(k * this.vy + this.vy)
       }
     }
-    let tx = f(this.vx + this.ext.x)
-    const ty = f(this.vy + this.ext.y), tz = f(this.vz + this.ext.z)
+    let tx = single(this.vx + this.ext.x)
+    const ty = single(this.vy + this.ext.y), tz = single(this.vz + this.ext.z)
     this.lastExt = { x: this.ext.x, y: this.ext.y, z: this.ext.z }
     this.ext = { x: 0, y: 0, z: 0 }
     if (this.stop) { tx = 0; this.vx = 0 }
     this.stop = false
-    const c0 = ftol((this.x - 15.0) * 0.03125)
-    this.x = f(tx * dt + this.x)
-    this.y = f(ty * dt + this.y)
-    this.z = f(this.z + tz * dt)
-    const c1 = ftol((this.x - 15.0) * 0.03125)
-    if (c1 !== c0) {
+    const colBefore = ftol((this.x - 15.0) * 0.03125)
+    this.x = single(tx * dt + this.x)
+    this.y = single(ty * dt + this.y)
+    this.z = single(this.z + tz * dt)
+    const colAfter = ftol((this.x - 15.0) * 0.03125)
+    if (colAfter !== colBefore) {
       // across a column boundary: onto it (moving right: its left edge on the new column; left: 1 px short of the old one)
-      const m = c1 > c0 ? c1 : c0
-      const p = f(m * 32.0 + 15.0)
-      this.x = c1 < c0 ? f(p - 1.0) : p
+      const m = colAfter > colBefore ? colAfter : colBefore
+      const p = single(m * 32.0 + 15.0)
+      this.x = colAfter < colBefore ? single(p - 1.0) : p
       this.grounded = false
       this.ext = { x: 0, y: 0, z: 0 }
     }
@@ -166,10 +166,10 @@ export class Crate extends MovingObject {
     const R = this.getRect()
     if (R.x < 0) this.setLeft(0)
     if (640 < R.w + R.x) this.setRight(640)
-    if (f(this.vx + this.ext.x) === 0) {
-      const c = div32(ftol(this.x - 15.0))
-      const d = Math.abs(f(c * 32.0 - this.x + 15.0))
-      if (d < 2.5) this.x = f(c * 32.0 + 16.0)
+    if (single(this.vx + this.ext.x) === 0) {
+      const c = cellOf(ftol(this.x - 15.0))
+      const d = Math.abs(single(c * 32.0 - this.x + 15.0))
+      if (d < 2.5) this.x = single(c * 32.0 + 16.0)
     }
     this.anim.advance(dt, true)
     this.anim.draw(g, ftol(this.x), ftol(this.y))
@@ -180,29 +180,29 @@ export class Crate extends MovingObject {
   onContact(rec: Rec) {
     const o = rec.other
     const R = this.getRect()
-    const fct = this.groundSpeed() < 0.3 ? f(this.slow * 1.5) : this.slow
-    if (this.f2d && (o.f2c || o.f2d)) {
+    const fct = this.groundSpeed() < 0.3 ? single(this.slow * 1.5) : this.slow
+    if (this.isSolid && (o.collidesWithSolids || o.isSolid)) {
       const O = o.getRect()
-      if (o.f2d && R.h + R.y - 4 < O.h + O.y && O.y < R.y + 4 && R.w + R.x - 4 < O.w + O.x && O.x < R.x + 4) {
+      if (o.isSolid && R.h + R.y - 4 < O.h + O.y && O.y < R.y + 4 && R.w + R.x - 4 < O.w + O.x && O.x < R.x + 4) {
         // inside something solid: back to the spawn point
         this.toSpawn()
         this.contacts = []
-        this.f2c = false; this.f2d = false
+        this.collidesWithSolids = false; this.isSolid = false
         return
       }
       if (O.h + O.y < R.h + R.y + 4 && R.y - 4 < O.y && O.w + O.x < R.w + R.x + 4 && R.x - 4 < O.x) {
         // something inside the crate: out to the side it is on (if there is room), else on top
-        const L = { x: f(R.x - O.w - 3.0), y: O.y, w: O.w, h: f(O.h - 2.0) }
-        const G = { x: f(R.w + R.x + 3.0), y: O.y, w: O.w, h: f(O.h - 2.0) }
+        const L = { x: single(R.x - O.w - 3.0), y: O.y, w: O.w, h: single(O.h - 2.0) }
+        const G = { x: single(R.w + R.x + 3.0), y: O.y, w: O.w, h: single(O.h - 2.0) }
         const k = (o as unknown as { kind?: () => number }).kind?.()
         if (k === 1) {
           // a cat not at its own spawn point is lost (falls off the map)
           const cat = o as unknown as Character & { spawn: MapObject; fallT: number }
-          if (!overlap(cat.spawn.getRect(), R)) { cat.y = f(600); cat.fallT = 0; cat.contacts = []; return }
+          if (!overlap(cat.spawn.getRect(), R)) { cat.y = single(600); cat.fallT = 0; cat.contacts = []; return }
         }
         const col = this.map!.col
         if (o.x < R.x + 16 && col.isFree(L)) { o.setRight(R.x); o.contacts = []; return }
-        if (R.x + 16 <= o.x && col.isFree(G)) { o.setLeft(f(R.w + R.x)); o.contacts = []; return }
+        if (R.x + 16 <= o.x && col.isFree(G)) { o.setLeft(single(R.w + R.x)); o.contacts = []; return }
         o.setBottom(R.y); o.contacts = []
         return
       }
@@ -210,25 +210,25 @@ export class Crate extends MovingObject {
       const m = o as unknown as MovingObject
       switch (rec.side) {
         case 1:
-          if (!o.f32) { if (4 < rec.b) o.setRight(this.getRect().x) }
+          if (!o.pushesCrates) { if (4 < rec.b) o.setRight(this.getRect().x) }
           else if (m.lastExt.x + o.getVel().x < 0) { this.stop = true; this.vx = 0 }
           else {
             o.setRight(R.x)
             if (this.vx < 0) this.vx = 0
             else {
-              const v = f(fct * o.getVel().x)
+              const v = single(fct * o.getVel().x)
               if (Math.abs(this.vx) < Math.abs(v) && this.grounded) this.vx = v
             }
           }
           break
         case 2:
-          if (!o.f32) { if (4 < rec.b) { const Q = this.getRect(); o.setLeft(f(Q.w + Q.x)) } }
+          if (!o.pushesCrates) { if (4 < rec.b) { const Q = this.getRect(); o.setLeft(single(Q.w + Q.x)) } }
           else if (0 < m.lastExt.x + o.getVel().x) { this.stop = true; this.vx = 0 }
           else {
-            o.setLeft(f(R.w + R.x))
+            o.setLeft(single(R.w + R.x))
             if (0 < this.vx) this.vx = 0
             else {
-              const v = f(o.getVel().x * fct)
+              const v = single(o.getVel().x * fct)
               if (Math.abs(this.vx) < Math.abs(v) && this.grounded) this.vx = v
             }
           }
@@ -241,9 +241,9 @@ export class Crate extends MovingObject {
           break
       }
     }
-    if (this.f2c && o.f2d) this.contacts.push(rec)
-    if (o.f2a) this.contacts.push(rec)
-    if (o.f31) this.touch(o)
+    if (this.collidesWithSolids && o.isSolid) this.contacts.push(rec)
+    if (o.isLadder) this.contacts.push(rec)
+    if (o.reportsTouches) this.touch(o)
   }
 }
 

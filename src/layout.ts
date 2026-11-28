@@ -19,12 +19,12 @@ function sums(p: Progress | null) {
   return { score, flowers }
 }
 const CSSFONT: Record<FontName, string> = {
-  sf: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
-  sfv: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
-  g11: '600 13px "Gill Sans MT","Trebuchet MS",sans-serif',
-  g14: '600 16px "Gill Sans MT","Trebuchet MS",sans-serif',
-  ms8: '10px Tahoma,sans-serif',
-  cd12: '700 14px "Comic Sans MS",cursive',
+  slapstick: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
+  slapstickVar: '700 30px "Comic Sans MS","Chalkboard SE","Comic Neue",cursive',
+  gill: '600 13px "Gill Sans MT","Trebuchet MS",sans-serif',
+  gillLarge: '600 16px "Gill Sans MT","Trebuchet MS",sans-serif',
+  tahoma: '10px Tahoma,sans-serif',
+  catDoor: '700 14px "Comic Sans MS",cursive',
 }
 export const cssFont = (f: FontName) => CSSFONT[f]
 
@@ -53,10 +53,10 @@ export function isVisible(it: Item, ctx: Ctx): boolean {
   if ((m = /^itemsel(\d)$/.exec(v))) return !!sh && (+m[1] - 1 === sh.sel || +m[1] - 1 === sh.bought)
   // itemvisN: the shop has it (stock == 1)
   if ((m = /^itemvis(\d)$/.exec(v))) return !!sh && stock(ctx.prog, sh.idx, +m[1]) === 1
-  // item_flickN: in stock, the light off (0 < t6ac, !f7f1), an item selected that is not item 1, N - 1 == DAT_004ef800
+  // item_flickN: in stock, the light off (0 < flickerT, !lightOff), an item selected that is not item 1, N - 1 == DAT_004ef800
   if ((m = /^item_flick(\d)$/.exec(v))) {
     const n = +m[1]
-    const lit = 0 < fx.t6ac && !fx.f7f1 && !!sh && sh.sel !== 0 && n - 1 === sh.flickItem
+    const lit = 0 < fx.flickerT && !fx.lightOff && !!sh && sh.sel !== 0 && n - 1 === sh.flickItem
     return !!sh && stock(ctx.prog, sh.idx, n) === 1 && lit
   }
   // shop_detailsN: N <= the theme (app+0xd0cc: 1 for the pirates)
@@ -125,9 +125,9 @@ export function textOf(it: Item, ctx: Ctx): string {
   if (u === 'bought_msg') return sh?.msg ?? ''
   if (u === 'money_fx') {   // counts up to the money over the 60 ticks after a purchase
     const c = ctx.prog?.coins ?? 0
-    if (fx.t630 <= 0) return String(c)
-    const t = 1 - fx.t630 / 60, m0 = sh?.money0 ?? c
-    return String(Math.trunc(m0 + (c - m0) * t))
+    if (fx.buyFadeT <= 0) return String(c)
+    const t = 1 - fx.buyFadeT / 60, before = sh?.moneyBefore ?? c
+    return String(Math.trunc(before + (c - before) * t))
   }
   if ((m = /^countitem(\d)$/.exec(u))) { const k = owned(ctx, +m[1]); return k ? String(k) : '' }
   /* the map's stats (0x436bxx): lives DAT_004ef6c0, total score DAT_004ef6c4, ftol(total flowers / 3647 * 100) "%", coins DAT_004ef6cc */
@@ -141,7 +141,7 @@ export function textOf(it: Item, ctx: Ctx): string {
   return ctx.extra?.[u] ?? ''
 }
 
-/** 0x4803b0: the glyph layout of a text object with a wrap width: each glyph goes at the pen; past x0 + wrap, the line breaks
+/** 0x4803b0: the glyph layout of a text object with a wrap width: each glyph goes at the pen; past the left edge + wrap, the line breaks
     after the last space, newline, CR, tab, '-' or ')' before it (that character ends the old line), or, when the line has
     none, after the glyph itself. Returns the lines' texts. */
 export function wrapLines(font: FontName, s: string, wrap: number): string[] {
@@ -153,7 +153,7 @@ export function wrapLines(font: FontName, s: string, wrap: number): string[] {
     if (s[i] === '\n') { lines.push(s.slice(start, i)); start = i + 1; x = 0; continue }
     x += adv(s[i])
     if (0 < wrap && wrap < x) {
-      // back from the glyph before: the line's first glyph (at x0) ends the search before its character is tested
+      // back from the glyph before: the line's first glyph (at the left edge) ends the search before its character is tested
       let j = i - 1
       for (; j > start; j--) if ('\n \r\t-)'.includes(s[j])) break
       if (j <= start) { lines.push(s.slice(start, i + 1)); start = i + 1 }

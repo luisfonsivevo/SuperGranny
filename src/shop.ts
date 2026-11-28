@@ -35,20 +35,20 @@ export const stock = (p: Progress | null, shop: number, n: number) => p?.shops[s
 export const price = (p: Progress | null, shop: number, n: number) => p?.shops[shop]?.[9 + SLOT_OF[n]] ?? 0
 
 /* The main loop's shop timers (0x439200..): all count down by the frame's ticks.
-   t630: the purchase fade, 60 after a buy (money_fx counts up over it, outline_blink of the bought item = t630/60; below 0 the
-   bought item is forgotten). The light flicker: each frame a 8/1000 chance (rand() % 1000 <= 7) starts a 20-tick burst (t690);
-   during a burst, whenever t6ac runs out the light toggles (f7f1): on -> t6ac = rand()/32767*15 + 3, off -> 1.5. item_flick shows
-   the dark art of item DAT_004ef800 while the light is off and t6ac > 0. */
-export const fx = { t630: 0, t690: 0, t6ac: 0, f7f1: false }
+   buyFadeT: the purchase fade, 60 after a buy (money_fx counts up over it, outline_blink of the bought item = buyFadeT/60; below 0 the
+   bought item is forgotten). The light flicker: each frame a 8/1000 chance (rand() % 1000 <= 7) starts a 20-tick burst (flickerCooldownT);
+   during a burst, whenever flickerT runs out the light toggles (lightOff): on -> flickerT = rand()/32767*15 + 3, off -> 1.5. item_flick shows
+   the dark art of item DAT_004ef800 while the light is off and flickerT > 0. */
+export const fx = { buyFadeT: 0, flickerCooldownT: 0, flickerT: 0, lightOff: false }
 export function tickShop(dt: number, rnd: () => number, onForget: () => void) {
-  fx.t690 = Math.fround(fx.t690 - dt)
-  fx.t6ac = Math.fround(fx.t6ac - dt)
-  let burst = fx.t690 > 0
-  if (!(7 < rnd() % 1000 || 0 <= fx.t690)) { fx.t690 = 20; burst = true }
-  if (burst && fx.t6ac < 0) {
-    fx.f7f1 = !fx.f7f1
-    fx.t6ac = fx.f7f1 ? Math.fround((rnd() / 32767) * 15 + 3) : 1.5
+  fx.flickerCooldownT = Math.fround(fx.flickerCooldownT - dt)
+  fx.flickerT = Math.fround(fx.flickerT - dt)
+  let burst = fx.flickerCooldownT > 0
+  if (!(7 < rnd() % 1000 || 0 <= fx.flickerCooldownT)) { fx.flickerCooldownT = 20; burst = true }
+  if (burst && fx.flickerT < 0) {
+    fx.lightOff = !fx.lightOff
+    fx.flickerT = fx.lightOff ? Math.fround((rnd() / 32767) * 15 + 3) : 1.5
   }
-  fx.t630 = Math.fround(fx.t630 - dt)
-  if (fx.t630 < 0) onForget()
+  fx.buyFadeT = Math.fround(fx.buyFadeT - dt)
+  if (fx.buyFadeT < 0) onForget()
 }

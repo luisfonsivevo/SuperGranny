@@ -42,10 +42,10 @@ export default function MenuTip() {
     if (art?.sound) sfx(art.sound)   // 0x472ad0: the soundfx as the window is made
     setScale(0); setWait(60)
     const step = (now: number) => {
-      const dt0 = (now - last) / 33.333; last = now
-      const dt = dt0 > 1 ? 1 : dt0
+      const rawDt = (now - last) / 33.333; last = now
+      const dt = rawDt > 1 ? 1 : rawDt
       s = open.current ? Math.min(100, s + dt * 20) : s - dt * 20
-      w -= dt0; c += dt0
+      w -= rawDt; c += rawDt
       setScale(s); setWait(w); setClock(c)
       if (s < 0) { useStore.setState({ menuTip: null }); return }
       raf = requestAnimationFrame(step)
@@ -59,23 +59,23 @@ export default function MenuTip() {
   }, [name])
   if (!name || !art) return null
   const k = Math.max(0, scale) / 100
-  const x0 = art.x - art.ox, y0 = art.y - art.oy
-  const [rx, ry, rw, rh] = art.rect, lh = fonts.g11.h
+  const left = art.x - art.ox, top = art.y - art.oy
+  const [rx, ry, rw, rh] = art.rect, lh = fonts.gill.h
   let ty = ry + ((rh >> 1) - ((lh * art.strings.length) >> 1))
   const press = val(node('strings'), 'press_any_key') ?? ''
   return (
     <div className="maptip">
       {k > 0 && (
-        <div style={{ position: 'absolute', left: x0 + (art.w - art.w * k) / 2, top: y0 + (art.h - art.h * k) / 2, transform: `scale(${k})`, transformOrigin: '0 0' }}>
+        <div style={{ position: 'absolute', left: left + (art.w - art.w * k) / 2, top: top + (art.h - art.h * k) / 2, transform: `scale(${k})`, transformOrigin: '0 0' }}>
           <img className="bm" src={ASSETS[art.key]} alt="" style={{ left: 0, top: 0 }} />
           {art.strings.map((s, i) => {
-            const w = textWidth('g11', s), top = ty; ty += lh
+            const w = textWidth('gill', s), top = ty; ty += lh
             return <Scaled key={i} text={s} left={(rw >> 1) - (w >> 1) + rx} top={top} />
           })}
         </div>
       )}
       {art.blocking && wait < 0 && Math.sin(clock * 0.2) > 0 && (
-        <Scaled text={press} left={0x140 - (textWidth('g11', press) >> 1)} top={0xf0} />
+        <Scaled text={press} left={0x140 - (textWidth('gill', press) >> 1)} top={0xf0} />
       )}
     </div>
   )
