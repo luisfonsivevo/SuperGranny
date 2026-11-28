@@ -11,11 +11,13 @@ Requires Node.js 20.19+ / 22.12+ (Vite 8).
 
 `npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`).
 
-`assets/` is served as it is: the game's data (`GrannyData00.data`, fetched at start-up), the icon, and the loading
-screen's files (`assets/loadscreen`, extracted from the data, since the loading screen shows before the data arrives).
-Its font is made in advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`).
+The site's front page (`index.html`) links to each game. A game is a page of its own, `<game>/index.html` (`sg3`), with
+its source in `src/<game>/` and its files in `assets/<game>/`, served beside the page as they are: the game's data
+(`GrannyData00.data`, fetched at start-up), the icon, the help pages, and the loading screen's files (`loadscreen/`,
+extracted from the data, since the loading screen shows before the data arrives). SG3's loading screen font is made in
+advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`).
 
-`npm run unpack-data -- OUT_DIR` unpacks the game's data into a folder, its XML files unscrambled, to read and search it.
-`scripts/` also has the tools used to port the game from its original executable (see `scripts/README.md`).
+`npm run unpack-data -- GAME OUT_DIR` unpacks a game's data into a folder, its XML files unscrambled, to read and search
+it. `scripts/` also has the tools used to port the games from their original executables (see `scripts/README.md`).
 The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
 available.

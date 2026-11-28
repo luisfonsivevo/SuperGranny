@@ -1,4 +1,4 @@
-/* Reads GrannyData00.data at run time, fetched as a static file (assets/GrannyData00.data).
+/* Reads GrannyData00.data at run time, fetched as a static file beside the page (assets/<game>/GrannyData00.data).
    Format (u32 little-endian): 0xDCAC, entry count, then per entry: name\0, offset, size. */
 
 let files = new Map<string, Uint8Array>()
@@ -46,7 +46,7 @@ export const text = (path: string) => new TextDecoder('windows-1252').decode(con
 
 /** fetches the archive; `progress` is awaited with the fraction received after each piece (the loading screen counts it) */
 export async function loadData(progress: (fraction: number) => Promise<void>) {
-  const res = await fetch(import.meta.env.BASE_URL + 'GrannyData00.data')
+  const res = await fetch('GrannyData00.data')
   if (!res.ok || !res.body) throw new Error(`GrannyData00.data: ${res.status} ${res.statusText}`)
   const total = parseInt(res.headers.get('content-length') ?? '0', 10)
   const reader = res.body.getReader(),
