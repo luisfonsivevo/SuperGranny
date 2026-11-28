@@ -5,15 +5,15 @@
      Vine          vtable 0x4cb3f4  (tile 27) a vine cell: a ladder once it has grown
      UsingObject   vtable 0x4c5e0c  the water stream flying from Granny to the plant
    Drawing happens inside update, as in the original. */
-import { single, ftol, cellOf, rand } from './float'
-import { playTable } from '../audio'
-import { AnimSet } from './anim'
-import { FadingParticleEffect, ParticleEffect, vector, type Effect, type V3 } from './fx'
-import type { Rect } from './geom'
-import { MapObject, GameObject, type GameMap, type Rec } from './world'
-import { MovingObject } from './actors'
-import { AnimObject } from './objects'
-import type { Img } from '../archive'
+import { single, ftol, cellOf, rand } from './float.ts'
+import { playTable } from '../audio.ts'
+import { AnimSet } from './anim.ts'
+import { FadingParticleEffect, ParticleEffect, vector, type Effect, type V3 } from './fx.ts'
+import type { Rect } from './geom.ts'
+import { MapObject, GameObject, type GameMap, type Rec } from './world.ts'
+import { MovingObject } from './actors.ts'
+import { AnimObject } from './objects.ts'
+import type { Img } from '../archive.ts'
 
 /** item ids (Powerup +0xdd0 / Grandma +0xe14) -> the map-tip slot and name 0x470120 shows on pickup */
 const ITEM_TIP: Record<number, [string, number]> = {
@@ -110,7 +110,7 @@ export class Powerup extends GameObject {
     const cx = cellOf(ftol(this.pos.x)), cy = cellOf(ftol(this.pos.y - 16.0))
     for (let i = -1, ox = -32; ox < 33; i++, ox += 32) {
       for (let j = -1, oy = -32; oy < 33; j++, oy += 32) {
-        const t = gm.map.cell(cx + i, cy + j) as import('./world').LandTile | null
+        const t = gm.map.cell(cx + i, cy + j) as import('./world.ts').LandTile | null
         if (!t) continue
         let img: string | null = null
         if (t.type === 1 && t.intact?.()) img = 'debris_dirt'
@@ -216,7 +216,7 @@ export class VineBase extends AnimObject {
   isGrown() { return this.grown }
   /** slot 29: watered by Granny holding the watering can (id 3); otherwise a "point" arrow every 50 ticks shows where to water */
   touchedByGranny(o: GameObject) {
-    const gr = o as import('./actors').Grandma
+    const gr = o as import('./actors.ts').Grandma
     if (!this.watered) {
       if (gr.item === 3) {
         if (!this.grown) {
@@ -315,7 +315,7 @@ export class UsingObject implements Effect {
   p: V3; to: V3
   lifeT: number          // +0x24 (counted down, never read)
   dropT = 0            // +0x28
-  constructor(readonly game: import('./game').Game, readonly anim: AnimSet, readonly target: MapObject,
+  constructor(readonly game: import('./game.ts').Game, readonly anim: AnimSet, readonly target: MapObject,
               readonly spawner: PowerupSpawn | null, from: V3, to: V3, timer: number, readonly img: Img) {
     anim.play('idle')
     this.p = vector(from.x, from.y, from.z); this.to = vector(to.x, to.y, to.z); this.lifeT = timer
@@ -437,7 +437,7 @@ export class AgentTrap extends AnimObject {
     ag.follower = null
   }
   touchedByGranny(o: GameObject) {
-    const gr = o as import('./actors').Grandma
+    const gr = o as import('./actors.ts').Grandma
     if (this.grown || this.watered) return
     if (gr.item === 3) {
       const ax = gr.x, ay = single(gr.y - 16.0), az = gr.z

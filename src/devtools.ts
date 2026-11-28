@@ -1,7 +1,7 @@
 /* Developer helpers, installed only when the page is served from localhost or opened from a file:/// URL. The level/coin ones change the active profile and
    reload the page; sg3EnterShop opens the shop. */
-import { useStore, levelRec } from './store'
-import { getWorld, WORLDS, recKey } from './worldmap'
+import { useStore, levelRec } from './store.ts'
+import { getWorld, WORLDS, recKey } from './worldmap.ts'
 
 /** every world's shop marks (world_map/<world>/shops/<n>/mark level_number), e.g. "1001 pirates" */
 function shopList() {

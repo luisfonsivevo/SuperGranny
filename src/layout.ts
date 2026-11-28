@@ -1,10 +1,10 @@
-import type { Ctx, FontName, Item, LevelRec, Progress, TipSpec } from './types'
-import { pages, fonts } from './ui'
-import { text } from './archive'
-import { parseXml, at, textOf as xtext } from './xml'
-import { node } from './db'
-import { WORLDS } from './worldmap'
-import { fx, stock, price, itemText, idleText } from './shop'
+import type { Ctx, FontName, Item, LevelRec, Progress, TipSpec } from './types.ts'
+import { pages, fonts } from './ui.ts'
+import { text } from './archive.ts'
+import { parseXml, at, textOf as xtext } from './xml.ts'
+import { node } from './db.ts'
+import { WORLDS } from './worldmap.ts'
+import { fx, stock, price, itemText, idleText } from './shop.ts'
 export { pages, fonts }
 /** app.txt <total_flowers>: the denominator of the map's "Total flowers" percentage (app+0xf2e0) */
 let totalFlowers = 0

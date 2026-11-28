@@ -2,8 +2,8 @@
    loader does it (0x47f510): a node's children are resolved first, then the node it extends; that node's attributes and
    children are then appended to its own (0x479ae0: the lists only grow, and a lookup by name finds the first match, so the
    node's own attributes and children win over the inherited ones, and inherited children come after its own). */
-import { text, has } from './archive'
-import { parseXml, child, type XNode } from './xml'
+import { text, has } from './archive.ts'
+import { parseXml, child, type XNode } from './xml.ts'
 
 const FILES = ['app', 'game', 'ui', 'skin', 'objects', 'tiles', 'animations', 'sfx', 'strings', 'tips', 'shop', 'world_map', 'cutscenes', 'levelskin']
 

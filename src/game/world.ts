@@ -1,9 +1,9 @@
 /* Map, tiles and the collision manager, ported from prog.exe. Addresses name the original functions.
    Positions/velocities are float32 in the original; every store goes through single(). */
-import { single, floor, ceil, ftol, rand } from './float'
-import { ParticleEffect, vector } from './fx'
-import { rectOverlap, commonCenter, contactSide, type Rect, type Vec } from './geom'
-import type { Game } from './game'
+import { single, floor, ceil, ftol, rand } from './float.ts'
+import { ParticleEffect, vector } from './fx.ts'
+import { rectOverlap, commonCenter, contactSide, type Rect, type Vec } from './geom.ts'
+import type { Game } from './game.ts'
 
 export const COLS = 20, ROWS = 14
 
@@ -419,7 +419,7 @@ export class GameMap {
   picked = 0                     // map+0x530
   rescuedCount = 0               // map+0x540
   catSpawns: MapObject[] = []    // map+0x534 (0x448350)
-  lava: import('./specialTiles').LavaTile[] = []   // map+0x4c8
+  lava: import('./specialTiles.ts').LavaTile[] = []   // map+0x4c8
   constructor(readonly game: Game) {}
   cell(c: number, r: number) { return this.col.cell(c, r) }
 

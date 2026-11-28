@@ -2,11 +2,11 @@
    Every walking enemy shares Agent; a kind overrides only a few slots (see notes). Stats, art and sounds come from the level
    skin in the archive (/levelskin/<skin>/superagent ...). Where the decompiled code was unclear and not yet settled from the
    assembly, a comment says so. */
-import { single, ftol, cellOf, rand } from './float'
-import { AnimSet } from './anim'
-import { Character, type Grandma } from './actors'
-import type { GameMap, MapObject, LandTile, GameObject } from './world'
-import { vector } from './fx'
+import { single, ftol, cellOf, rand } from './float.ts'
+import { AnimSet } from './anim.ts'
+import { Character, type Grandma } from './actors.ts'
+import type { GameMap, MapObject, LandTile, GameObject } from './world.ts'
+import { vector } from './fx.ts'
 
 const COLS = 20, ROWS = 14
 /** move types per cell (+0x960): 1 walk, 2 fall, 3 ladder, 4 bars */

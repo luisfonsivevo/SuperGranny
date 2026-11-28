@@ -4,14 +4,14 @@
    A blocking tip freezes the page (the main loop gives it dt 0). After 60 ticks (DAT_004ec3a4), "Press Any Key to Continue"
    blinks at (320 - w/2, 240) while sin(clock * 0.2) > 0, and a mouse button or a key closes it (0x41f980). */
 import { useEffect, useRef, useState } from 'react'
-import { node, val } from './db'
-import { child } from './xml'
-import { tipWindowArt } from './ui'
-import { ASSETS } from './assetmap'
-import { fonts, textWidth } from './layout'
-import { sfx } from './audio'
-import { useStore } from './store'
-import { Scaled } from './App'
+import { node, val } from './db.ts'
+import { child } from './xml.ts'
+import { tipWindowArt } from './ui.ts'
+import { ASSETS } from './assetmap.ts'
+import { fonts, textWidth } from './layout.ts'
+import { sfx } from './audio.ts'
+import { useStore } from './store.ts'
+import { Scaled } from './App.tsx'
 
 export type TipArt = { key: string; w: number; h: number; x: number; y: number; ox: number; oy: number; rect: number[]; strings: string[]; sound?: string; blocking: boolean }
 

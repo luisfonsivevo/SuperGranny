@@ -3,7 +3,7 @@
    at the same top-left and with the same advance width: the box is the .fm width and 22 px (the font's cell height),
    and the browser font is stretched horizontally to that width, the way the menus do it. end() hides what was not drawn.
    Elements are pooled, so a steady frame creates nothing. */
-import { cssFont, textWidth, fonts } from '../layout'
+import { cssFont, textWidth, fonts } from '../layout.ts'
 
 const measure = document.createElement('canvas').getContext('2d')!
 type FontName = Parameters<typeof cssFont>[0]

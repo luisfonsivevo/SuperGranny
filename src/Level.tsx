@@ -1,27 +1,27 @@
-import { settingsTarget } from './settings'
+import { settingsTarget } from './settings.ts'
 import { useEffect, useRef, useState } from 'react'
-import type { Game, LevelData } from './game/game'
-import { theGame } from './session'
-import type { Img } from './archive'
-import { imageUrl } from './archive'
-import { loadLevel, takePrepared, prepareLevel, upsellScreen, type Loaded } from './game/levels'
-import { ASSETS } from './assetmap'
-import { upsellArt } from './ui'
-import { levelMusic, escapeTarget, playTable } from './audio'
-import { rand } from './game/float'
-import { TextLayer } from './game/text'
-import { useStore, totals, rankingOf } from './store'
-import { node } from './db'
+import type { Game, LevelData } from './game/game.ts'
+import { theGame } from './session.ts'
+import type { Img } from './archive.ts'
+import { imageUrl } from './archive.ts'
+import { loadLevel, takePrepared, prepareLevel, upsellScreen, type Loaded } from './game/levels.ts'
+import { ASSETS } from './assetmap.ts'
+import { upsellArt } from './ui.ts'
+import { levelMusic, escapeTarget, playTable } from './audio.ts'
+import { rand } from './game/float.ts'
+import { TextLayer } from './game/text.ts'
+import { useStore, totals, rankingOf } from './store.ts'
+import { node } from './db.ts'
 
-import { Page } from './App'
-import { pages } from './ui'
-import { WORLDS, recKey } from './worldmap'
+import { Page } from './App.tsx'
+import { pages } from './ui.ts'
+import { WORLDS, recKey } from './worldmap.ts'
 
 const wName = () => WORLDS[useStore.getState().prog?.world ?? 0]
 /** set by a tutorial / bonus retry: the next start only loads the map again (0x415290), not the level (0x415ff0) */
 let reloadNext = false
 const wIdx = () => useStore.getState().prog?.world ?? 0
-import type { Item } from './types'
+import type { Item } from './types.ts'
 
 type Menu = { name: string; extra: Record<string, string>; prev?: Menu } | null
 
@@ -255,7 +255,7 @@ function HudButton({ onPress }: { onPress: () => void }) {
   const [size, setSize] = useState({ w: 0, h: 0, top: 0 })
   useEffect(() => {
     let live = true
-    import('./game/levels').then(async m => {
+    import('./game/levels.ts').then(async m => {
       const b = await m.hudButtonArt()
       if (live && b) { setUrl(await imageUrl(b.recipe)); setSize({ w: b.w, h: b.h, top: 480 - b.hudH }) }
     })

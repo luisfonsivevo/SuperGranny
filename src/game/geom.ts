@@ -1,4 +1,4 @@
-import { single } from './float'
+import { single } from './float.ts'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 export type Vec = { x: number; y: number; z: number }

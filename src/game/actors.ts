@@ -1,10 +1,10 @@
 /* Moving objects, Character, Grandma and Cat, ported from prog.exe (see /home/claude/notes/port.md for the trace). */
-import { single, ftol, cellOf, rand } from './float'
-import type { Rect, Vec } from './geom'
-import { AnimSet } from './anim'
-import { FadingParticleEffect, vector } from './fx'
-import { GameObject, MapObject, LandTile, type GameMap, type Rec } from './world'
-import { playTable } from '../audio'
+import { single, ftol, cellOf, rand } from './float.ts'
+import type { Rect, Vec } from './geom.ts'
+import { AnimSet } from './anim.ts'
+import { FadingParticleEffect, vector } from './fx.ts'
+import { GameObject, MapObject, LandTile, type GameMap, type Rec } from './world.ts'
+import { playTable } from '../audio.ts'
 
 /** MovingGameObject 0x46e8c0 + Character 0x46e9a0-ish fields. */
 export class MovingObject extends GameObject {
@@ -321,7 +321,7 @@ export class Grandma extends Character {
   arrowT = single(90)     // +0xe30
   deathMsg: string | null = null   // +0xe5c: the message of whatever caught her (a dog's is empty)
   item = 0           // +0xe14: the item she carries (Powerup ids: 1 key, 2 umbrella, 3 watering can, 4 jackhammer, ...)
-  itemSpawner: import('./items').PowerupSpawn | null = null   // +0xe44
+  itemSpawner: import('./items.ts').PowerupSpawn | null = null   // +0xe44
   itemTime = 0       // +0xe4c: ticks left (shown as seconds over her head)
   sparkT = 0         // +0xe54: the carried item's sparkles
   pressL = false; pressR = false; pressU = false; pressD = false   // +0xdc4..+0xdc7: the direction went down this frame
@@ -425,7 +425,7 @@ export class Grandma extends Character {
     super.setAnim(name)
   }
   /** 0x41b7e0: take an item (dropping the one she has, which goes back to its spawn point); always succeeds */
-  pickup(id: number, spawner: import('./items').PowerupSpawn, time: number): boolean {
+  pickup(id: number, spawner: import('./items.ts').PowerupSpawn, time: number): boolean {
     if (this.item !== 0) this.dropItem(true)
     this.itemTime = time
     this.item = id

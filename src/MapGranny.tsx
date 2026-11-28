@@ -1,13 +1,13 @@
-import { useStore } from './store'
-import { menuTipArt } from './MenuTip'
+import { useStore } from './store.ts'
+import { menuTipArt } from './MenuTip.tsx'
 /* UIGranny (0x468890): Granny's marker on the world map. She walks the queued dots in straight segments; a segment takes
    length / 2 ticks (length / 4 with the walking stick); the set follows the walking direction; "walk" while moving and
    "idle" (or "walkingstick_idle") at rest. Drawn bottom-centre on the point, through the game's animation code. */
 import { useEffect, useRef } from 'react'
-import { AnimSet } from './game/anim'
-import { image, text, type Img } from './archive'
-import { parseXml, at, child, textOf } from './xml'
-import type { World } from './worldmap'
+import { AnimSet } from './game/anim.ts'
+import { image, text, type Img } from './archive.ts'
+import { parseXml, at, child, textOf } from './xml.ts'
+import type { World } from './worldmap.ts'
 
 /* the parsed animations and art are shared; each marker gets its own AnimSets (a page that is leaving still runs its marker,
    and a shared set let its walk play on under the new page's resting Granny) */

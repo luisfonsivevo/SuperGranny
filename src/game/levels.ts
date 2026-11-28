@@ -1,10 +1,10 @@
 /* Builds a level's data at run time from the archive (what gen/level1.py used to bake into level1.json):
    the .map cells, the animation sets the objects use, the level skin, the tutorial tips, and every image, loaded. */
-import { soundList } from '../audio'
-import { image, text, type Img, type Recipe } from '../archive'
-import { parseXml, at, child, textOf, type XNode } from '../xml'
-import type { LevelData, SetData, TipData } from './game'
-import { node as dbNode } from '../db'
+import { soundList } from '../audio.ts'
+import { image, text, type Img, type Recipe } from '../archive.ts'
+import { parseXml, at, child, textOf, type XNode } from '../xml.ts'
+import type { LevelData, SetData, TipData } from './game.ts'
+import { node as dbNode } from '../db.ts'
 
 const A = 'assets/'
 const base = (p: string) => p.split('/').pop()!

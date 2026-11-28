@@ -1,7 +1,7 @@
 /* The one Game of the app (0x4131f0 runs once, at start-up); every level is loaded into it. */
-import { Game } from './game/game'
-import { useStore } from './store'
-import { live } from './layout'
+import { Game } from './game/game.ts'
+import { useStore } from './store.ts'
+import { live } from './layout.ts'
 
 let game: Game | null = null
 /** made at start-up, after the profiles are read: the HUD draws the profile's lives (DAT_004ef6c0) */

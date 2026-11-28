@@ -1,12 +1,12 @@
 /* The enemies of the later worlds, ported from prog.exe: Robot (vtable "Robot"), WeinerDog, Monkey, FlyingCreature (the bat).
    Stats, art and sounds come from tiles.txt / levelskin.txt in the archive (levels.ts builds their definitions). */
-import { single, ftol, rand } from './float'
-import { AnimSet } from './anim'
-import { Agent, SuperAgent, Dog, type AgentDef } from './agents'
-import { MovingObject, type Character, type Grandma } from './actors'
-import type { GameMap, MapObject, GameObject, LandTile, Rec } from './world'
-import type { Rect } from './geom'
-import { vector } from './fx'
+import { single, ftol, rand } from './float.ts'
+import { AnimSet } from './anim.ts'
+import { Agent, SuperAgent, Dog, type AgentDef } from './agents.ts'
+import { MovingObject, type Character, type Grandma } from './actors.ts'
+import type { GameMap, MapObject, GameObject, LandTile, Rec } from './world.ts'
+import type { Rect } from './geom.ts'
+import { vector } from './fx.ts'
 
 const COLS = 20, ROWS = 14
 

@@ -4,11 +4,11 @@
      MovingPlatformBase  vtable 0x4cd374  (tiles 32, 33, 67, 70-79, 92-101) the platform itself, also a cell of its track:
                          a moving platform (kind 0x1f), an elevator Granny rides with Up/Down (0x43), or a counterbalance (0x46).
    Counterbalances pair through 0x448410. */
-import { single, ftol } from './float'
-import { AnimSet } from './anim'
-import type { Rect, Vec } from './geom'
-import { MapObject, type GameMap, type GameObject, type Rec } from './world'
-import type { Grandma } from './actors'
+import { single, ftol } from './float.ts'
+import { AnimSet } from './anim.ts'
+import type { Rect, Vec } from './geom.ts'
+import { MapObject, type GameMap, type GameObject, type Rec } from './world.ts'
+import type { Grandma } from './actors.ts'
 
 export class MovingPlatform extends MapObject {
   base: MovingPlatformBase | null = null   // +0x60

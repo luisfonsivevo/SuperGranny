@@ -1,15 +1,15 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { pages } from './layout'
-import { curWorld, getWorld, WORLDS, recKey } from './worldmap'
-import type { Ctx, Item, Leaving, LevelRec, Progress, ShopState } from './types'
-import { newShops, SLOT_OF, price, itemText, idleText, fx } from './shop'
-import { uiSound } from './audio'
-import { rand } from './game/float'
-import { node as dbNode } from './db'
-import type { LevelResult } from './game/game'
-import { settingsTarget, setFullscreen, isFullscreen } from './settings'
-import { changeSkin, prepareLevel } from './game/levels'
+import { pages } from './layout.ts'
+import { curWorld, getWorld, WORLDS, recKey } from './worldmap.ts'
+import type { Ctx, Item, Leaving, LevelRec, Progress, ShopState } from './types.ts'
+import { newShops, SLOT_OF, price, itemText, idleText, fx } from './shop.ts'
+import { uiSound } from './audio.ts'
+import { rand } from './game/float.ts'
+import { node as dbNode } from './db.ts'
+import type { LevelResult } from './game/game.ts'
+import { settingsTarget, setFullscreen, isFullscreen } from './settings.ts'
+import { changeSkin, prepareLevel } from './game/levels.ts'
 let levelLoading = false
 /** world_map.txt <world><unlocks><n>: completing level n opens these levels (0x422a80) */
 const unlocksOf = (p: Progress | null, n: number) => (n < 1000 ? curWorld(p).nodes.get(n)?.next ?? [] : [])
@@ -24,8 +24,8 @@ function unlockWorld(p: Progress, w: number) {
   p.levels[k] = { ...levelRec(p, k), unlocked: true }
   justUnlocked = w
 }
-export { rankingOf } from './layout'
-import { rankingOf } from './layout'
+export { rankingOf } from './layout.ts'
+import { rankingOf } from './layout.ts'
 /** app+0xd0d8: the world unlocked last (-1 none) */
 export let justUnlocked = -1
 export const clearJustUnlocked = () => { justUnlocked = -1 }

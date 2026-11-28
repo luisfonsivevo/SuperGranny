@@ -1,12 +1,12 @@
 /* Map objects for tutorial 1, ported from prog.exe. Drawing happens inside update, as in the original. */
-import { single, ftol, rand } from './float'
-import type { Rect } from './geom'
-import { AnimSet } from './anim'
-import { MapObject, type GameMap, type GameObject } from './world'
-import { Cat, Grandma } from './actors'
-import { StringEffect, vector } from './fx'
-import { TextLayer } from './text'
-import { playTable } from '../audio'
+import { single, ftol, rand } from './float.ts'
+import type { Rect } from './geom.ts'
+import { AnimSet } from './anim.ts'
+import { MapObject, type GameMap, type GameObject } from './world.ts'
+import { Cat, Grandma } from './actors.ts'
+import { StringEffect, vector } from './fx.ts'
+import { TextLayer } from './text.ts'
+import { playTable } from '../audio.ts'
 
 /** The objects draw their animation at (col*32+16, (row+1)*32). */
 export abstract class AnimObject extends MapObject {

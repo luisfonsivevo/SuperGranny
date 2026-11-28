@@ -4,9 +4,9 @@
      FadingParticleEffect  0x4c4c24  update 0x411a90   the same, losing alpha every tick until it is gone
      StringEffect          0x4cd0f4  update 0x412370   a text that stands still and fades out over the second half of its life
    Effects live in the game's four lists (see Game.frame); update draws and returns false when the effect is finished. */
-import { single, ftol } from './float'
-import { AnimSet, type Img } from './anim'
-import type { TextLayer } from './text'
+import { single, ftol } from './float.ts'
+import { AnimSet, type Img } from './anim.ts'
+import type { TextLayer } from './text.ts'
 
 export type Effect = { update(g: CanvasRenderingContext2D, dt: number): boolean }
 export type V3 = { x: number; y: number; z: number }

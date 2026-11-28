@@ -1,8 +1,8 @@
 /* Music and sounds, decoded from the archive. Browsers only start audio after a user gesture, so a track asked for
    before the first click or key press starts then. */
-import { bytes, has, text } from './archive'
-import { parseXml, at, child, textOf, type XNode } from './xml'
-import { pages } from './ui'
+import { bytes, has, text } from './archive.ts'
+import { parseXml, at, child, textOf, type XNode } from './xml.ts'
+import { pages } from './ui.ts'
 
 /* Everything plays through Web Audio, decoded straight from the archive's bytes: no <audio> element and no URL,
    which sandboxed previewers may block for media. The context starts suspended and resumes on the first click or key. */

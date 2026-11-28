@@ -3,8 +3,8 @@
    voice 1.0, music 128. Kept in localStorage here.
    Fullscreen is the browser's: the page (document element) goes fullscreen, and the Keyboard Lock API holds Escape so a short
    press reaches the game (the in-game menu) while holding it leaves fullscreen. Leaving fullscreen any way updates the toggle. */
-import { volumes, setMusic, getMusic } from './audio'
-import { useStore } from './store'
+import { volumes, setMusic, getMusic } from './audio.ts'
+import { useStore } from './store.ts'
 
 const KEY = 'sg3-settings'
 function save() {

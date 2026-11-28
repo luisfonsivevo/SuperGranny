@@ -1,6 +1,6 @@
 /* The menu art: every image a page (or the menu chrome) shows is registered here by its recipe while the pages are read
    from the archive (ui.ts), and loaded before the menus render. */
-import { image, imageUrl, type Recipe } from './archive'
+import { image, imageUrl, type Recipe } from './archive.ts'
 
 const recipes = new Map<string, Recipe>()
 /** key -> data URL, filled by loadMenuArt() */

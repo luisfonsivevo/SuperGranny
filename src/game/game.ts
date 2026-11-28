@@ -1,24 +1,24 @@
 /* Game controller: level build, frame order (0x4161b0), tutorial tips (TipWindow 0x472ad0/0x4732f0), HUD.
    No game code from prog.exe runs here; this is a port. */
-import { single, ftol, srand } from './float'
-import { AnimSet, type Img } from './anim'
-import { AnimatedEffect, vector, type Effect, type V3 } from './fx'
-import { TextLayer } from './text'
-import type { Rect } from './geom'
-import { hudFont } from '../ui'
-import { newLevelVoices, voiceover, stopVoiceover, sfx as playFile, playList, type SfxEntry } from '../audio'
-import { MapCoin, MonkeyBarsTile, IcyTile, SuperRockTile, FakeGrassTile, FakeRockTile, WaterTile, LavaTile } from './specialTiles'
-import { Agent, SuperAgent, Dog, DemonPoodle } from './agents'
-import { playTable } from '../audio'
-import { rand } from './float'
-import { GameMap, MapObject, LandTile, GrassTile, RockTile, LadderTile, HiddenLadderTile, type GameObject } from './world'
-import { Cat, Grandma, KEY_L, KEY_R, KEY_U, KEY_D, KEY_DIG } from './actors'
-import { BonusFlower, SuperFlower, CatDoor, ExitFlower, GrannySpawn, CatSpawn } from './objects'
-import { PowerupSpawn, Powerup, Throwable, VineBase, Vine, UsingObject, AgentTrap } from './items'
-import { SpringBlock, Teleport, TeleportTarget, Pirate, Switch, Cage, CrumblingTile, ConveyorBelt, LockedDoor, Gate, AirJet, AirJetBase, CatGate, LightSwitch } from './mechanisms'
-import { MovingPlatform, MovingPlatformBase } from './platforms'
-import { CrateSpawn } from './crate'
-import { NEW_AGENTS, Bat } from './enemies'
+import { single, ftol, srand } from './float.ts'
+import { AnimSet, type Img } from './anim.ts'
+import { AnimatedEffect, vector, type Effect, type V3 } from './fx.ts'
+import { TextLayer } from './text.ts'
+import type { Rect } from './geom.ts'
+import { hudFont } from '../ui.ts'
+import { newLevelVoices, voiceover, stopVoiceover, sfx as playFile, playList, type SfxEntry } from '../audio.ts'
+import { MapCoin, MonkeyBarsTile, IcyTile, SuperRockTile, FakeGrassTile, FakeRockTile, WaterTile, LavaTile } from './specialTiles.ts'
+import { Agent, SuperAgent, Dog, DemonPoodle } from './agents.ts'
+import { playTable } from '../audio.ts'
+import { rand } from './float.ts'
+import { GameMap, MapObject, LandTile, GrassTile, RockTile, LadderTile, HiddenLadderTile, type GameObject } from './world.ts'
+import { Cat, Grandma, KEY_L, KEY_R, KEY_U, KEY_D, KEY_DIG } from './actors.ts'
+import { BonusFlower, SuperFlower, CatDoor, ExitFlower, GrannySpawn, CatSpawn } from './objects.ts'
+import { PowerupSpawn, Powerup, Throwable, VineBase, Vine, UsingObject, AgentTrap } from './items.ts'
+import { SpringBlock, Teleport, TeleportTarget, Pirate, Switch, Cage, CrumblingTile, ConveyorBelt, LockedDoor, Gate, AirJet, AirJetBase, CatGate, LightSwitch } from './mechanisms.ts'
+import { MovingPlatform, MovingPlatformBase } from './platforms.ts'
+import { CrateSpawn } from './crate.ts'
+import { NEW_AGENTS, Bat } from './enemies.ts'
 
 const LAVA = { t: 0 }
 /* App globals (not Game fields): the app clock DAT_004ef7f8, ProcessNextFrame's frame-time average, the tips' wait
@@ -40,7 +40,7 @@ export type LevelData = {
   tutorial: boolean; sets: Record<string, SetData>
   /** map <bonus> (map+0xc); the level skin's <drmeow> voices (game+0x4ac, 0x415090) */
   bonus: boolean; drmeow: SfxEntry[]
-  agents: Record<string, import('./agents').AgentDef>
+  agents: Record<string, import('./agents.ts').AgentDef>
   tips: Record<string, TipData>; first: string[]; flags: string[]
   bgAnims: { frames: string[]; x: number; y: number; vx: number; vy: number; frameTime: number; pause: number; initPause: number; loop: boolean }[]
   skinSets?: Record<string, string>
@@ -671,7 +671,7 @@ export class Game {
 }
 
 /** which Agent subclass each skin definition creates (13 SuperAgentSpawn -> SuperAgent, ...) */
-const AGENT_CLASS: Record<string, new (spawn: MapObject, def: import('./agents').AgentDef) => Agent> = { superagent: SuperAgent, dog: Dog, demonpoodle: DemonPoodle, ...NEW_AGENTS }
+const AGENT_CLASS: Record<string, new (spawn: MapObject, def: import('./agents.ts').AgentDef) => Agent> = { superagent: SuperAgent, dog: Dog, demonpoodle: DemonPoodle, ...NEW_AGENTS }
 
 /** SuperAgentSpawn (13) 0x44fa40 and friends: places an agent from the level skin's definition */
 class AgentSpawn extends MapObject {

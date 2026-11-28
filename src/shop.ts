@@ -3,8 +3,8 @@
    app+0xb4ac + n*0x48 and price[9] at +0xb4d0, in the order of the name test there (SLOTS). The shop page's items are numbered
    1..9 by ui.txt (item1 Gate Key .. item9 Ride Ticket, as /shop/items/<n>); each number has its slot, its owned counter
    (DAT_004ef6d0..6f0, read by selhuditem / countitem) and its effect when bought ("buyitem", 0x434ad0). */
-import { node, val } from './db'
-import type { Progress } from './types'
+import { node, val } from './db.ts'
+import type { Progress } from './types.ts'
 
 /** 0x420650: the name test order = the slot order of a shop's stock and prices */
 export const SLOTS = ['shield', 'parkpass', 'gatekey', 'walking_stick', 'jetpack', 'kitty_suit', 'monkey_off', 'vip_pass', 'ride_ticket']

@@ -2,11 +2,11 @@
    marks (level dots) with their centres, the unlock lists (first match per <uN> tag, as the game's lookup), the shop node.
    Path search (0x4673c0): breadth-first from Granny's dot over the unlock links in both directions, through unlocked dots only.
    Walking (UIGranny 0x468890): straight segments, segment time = length / 2 ticks (halved with the walking stick). */
-import { text } from './archive'
-import { parseXml, at, child } from './xml'
-import type { Progress } from './types'
-import { pages } from './ui'
-import { node } from './db'
+import { text } from './archive.ts'
+import { parseXml, at, child } from './xml.ts'
+import type { Progress } from './types.ts'
+import { pages } from './ui.ts'
+import { node } from './db.ts'
 
 export type MapNode = { n: number; x: number; y: number; next: number[]; access: number; gateFrom: number | null; unlockedBy?: number }
 export type World = { name: string; index: number; nodes: Map<number, MapNode>; first: number; last: number }

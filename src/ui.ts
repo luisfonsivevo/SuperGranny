@@ -14,11 +14,11 @@
      UIInputText   0x45d110  font, length, target, uppercase
      UIPath        0x45e9e0  world_map/<map_name>/marks/<n>/mark and .../shops/<n>/mark: level marks centred on (x, y)
    A widget whose init fails is dropped (0x47f7e0). */
-import { bytes, has, type Recipe } from './archive'
-import { node, val } from './db'
-import { child, textOf, type XNode } from './xml'
-import { artKey, artSize } from './assetmap'
-import type { FontMetrics, FontName, Item } from './types'
+import { bytes, has, type Recipe } from './archive.ts'
+import { node, val } from './db.ts'
+import { child, textOf, type XNode } from './xml.ts'
+import { artKey, artSize } from './assetmap.ts'
+import type { FontMetrics, FontName, Item } from './types.ts'
 
 /* ---- fonts: the five bitmap fonts by their bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
 const FONT_BY_BITMAP: Record<string, FontName> = {

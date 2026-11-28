@@ -6,14 +6,14 @@
      Switch          vtable 0x4cdc9c  (tiles 81, 84, 87) cage, gate and conveyor switches, linked by <number>
      Cage            vtable 0x4ceacc  a solid cage round a caged object (<caged> n), opened by the cage switch of group n
    Drawing happens inside update, as in the original. */
-import { single, ftol, rand } from './float'
-import { playTable } from '../audio'
-import { AnimSet } from './anim'
-import { FromToParticleEffect, vector } from './fx'
-import type { Rect } from './geom'
-import { MapObject, GameObject, type GameMap, type Rec } from './world'
-import { AnimObject } from './objects'
-import { MovingObject, Grandma, Character } from './actors'
+import { single, ftol, rand } from './float.ts'
+import { playTable } from '../audio.ts'
+import { AnimSet } from './anim.ts'
+import { FromToParticleEffect, vector } from './fx.ts'
+import type { Rect } from './geom.ts'
+import { MapObject, GameObject, type GameMap, type Rec } from './world.ts'
+import { AnimObject } from './objects.ts'
+import { MovingObject, Grandma, Character } from './actors.ts'
 
 /** SpringBlock: slot 0 0x44f160 reads vx, vy (the throw), gravity, air_friction (globals) and crate_jumps; slot 2 0x44f2d0;
     slot 13 0x44f390 (a small target on top: x + w*0.4, w*0.2, y + h*0.9, h*0.1); slot 26 0x457950 crate, 27 0x457850 cat,
@@ -287,7 +287,7 @@ export class Switch extends AnimObject {
 export class Cage extends MovingObject {
   anim: AnimSet
   opening = false   // +0xdd0
-  constructor(game: import('./game').Game, readonly held: MapObject, readonly group: number) {
+  constructor(game: import('./game.ts').Game, readonly held: MapObject, readonly group: number) {
     super()
     this.game = game
     this.collidesWithSolids = false; this.ridesPlatforms = false; this.reportsTouches = false; this.isSolid = true; this.lateUpdate = true

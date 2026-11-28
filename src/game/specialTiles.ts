@@ -1,9 +1,9 @@
 /* More tile entities, ported from prog.exe. Art and sounds come from tiles.txt / levelskin.txt in the archive. */
-import { single, ftol, rand } from './float'
-import type { Rect } from './geom'
-import { AnimSet } from './anim'
-import { GrassTile, LandTile, RockTile, type GameMap, type GameObject, type Rec } from './world'
-import { FadingParticleEffect, vector } from './fx'
+import { single, ftol, rand } from './float.ts'
+import type { Rect } from './geom.ts'
+import { AnimSet } from './anim.ts'
+import { GrassTile, LandTile, RockTile, type GameMap, type GameObject, type Rec } from './world.ts'
+import { FadingParticleEffect, vector } from './fx.ts'
 
 /** MapCoin (107): 0x4545d0 place, 0x4547d0 touched by Granny, 0x455a80 update. Each coin of a level has a <number>; a coin taken
     once stays taken in the profile and is not shown again. Taking one: "fast_spin" (its sounds), +10 coins. */

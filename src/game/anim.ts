@@ -1,11 +1,11 @@
 /* Animation sets, ported from prog.exe:
    0x403f90 set constructor (art list + animation table), 0x4039b0 animation parse, 0x403330 frame parse,
    0x4038e0 play, 0x403b50 advance, 0x4037a0 draw. */
-import { single, rand } from './float'
-import { playTable } from '../audio'
+import { single, rand } from './float.ts'
+import { playTable } from '../audio.ts'
 
-export type { Img } from '../archive'
-import type { Img } from '../archive'
+export type { Img } from '../archive.ts'
+import type { Img } from '../archive.ts'
 
 type Frame = {
   img: Img

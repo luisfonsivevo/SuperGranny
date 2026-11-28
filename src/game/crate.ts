@@ -6,13 +6,13 @@
    column boundary per frame (snapping to it), settles on the column when it stops within 2.5 px, comes back to its spawn point
    when it falls off the map, and lands on whatever is below it (slot 30: an agent under it is crushed). The spring block throws it
    (+0xdd8: thrown, the spring's gravity and air friction then apply). */
-import { single, ftol, cellOf } from './float'
-import { AnimSet } from './anim'
-import type { Rect } from './geom'
-import { MapObject, type GameObject, type GameMap, type Rec } from './world'
-import { MovingObject, type Character } from './actors'
-import { playTable } from '../audio'
-import { rand } from './float'
+import { single, ftol, cellOf } from './float.ts'
+import { AnimSet } from './anim.ts'
+import type { Rect } from './geom.ts'
+import { MapObject, type GameObject, type GameMap, type Rec } from './world.ts'
+import { MovingObject, type Character } from './actors.ts'
+import { playTable } from '../audio.ts'
+import { rand } from './float.ts'
 
 export class CrateSpawn extends MapObject {
   crate: Crate | null = null
@@ -29,7 +29,7 @@ export class CrateSpawn extends MapObject {
 
 /** the spring block's <gravity> and <air_friction> (DAT_004ed1f8 / DAT_004ed1f4, set by SpringBlock's init 0x44f160; these are
     their values before any spring is read) */
-function springPhysics(game: import('./game').Game) {
+function springPhysics(game: import('./game.ts').Game) {
   const v = game.data.types[68]?.vals ?? {}
   return { gravity: single(parseFloat(v.gravity ?? '1')), airFriction: single(parseFloat(v.air_friction ?? '0.05')) }
 }
