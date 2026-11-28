@@ -2,12 +2,16 @@
 
 Experiment into the wonders of AI-generated software porting, from x86 assembly into React/TSX. Level editor is not implemented (yet).
 
-Requires Node.js 22.18+ / 23.6+ (runs `build.ts` directly, with its built-in TypeScript type stripping).
+Requires Node.js 20.19+ / 22.12+ (Vite 8).
 
     npm install
-    npm run build                                   # type check, lint, then build sg3.html
+    npm run dev                                     # development server with hot reload
+    npm run build                                   # type check, lint, then build the site into dist/
+    npm run preview                                 # serve dist/
 
-The game's data is `assets/GrannyData00.data`; the build embeds it in the page.
+`npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`).
 
-`npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`). The output is one self-contained file, `sg3.html`; open it in a browser
-(from a `file:///` URL or `localhost` the developer helpers listed in the console are available).
+`assets/` is served as it is: the game's data (`GrannyData00.data`, fetched at start-up), the icon, and the loading
+screen's files (`assets/loadscreen`, extracted from the data, since the loading screen shows before the data arrives).
+The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
+available.

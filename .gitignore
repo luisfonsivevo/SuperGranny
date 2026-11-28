@@ -1,4 +1,4 @@
 node_modules/
-sg3.html
+dist/
 *.log
 .DS_Store

@@ -2,18 +2,18 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import App from './App.tsx'
 import { start } from './store.ts'
-import { loadEmbedded, names, text, bytes } from './archive.ts'
+import { loadData, names, text, bytes } from './archive.ts'
 import { addFont, familyOf, fontFiles, hasFont, makeFont } from './bitmapFonts.ts'
 import { loadMenuArt, artCount } from './assetmap.ts'
 import { buildPages, buildChrome } from './ui.ts'
-import { LoadScreen, LOADCOUNT } from './loadscreen.ts'
+import { LoadScreen } from './loadscreen.ts'
 import { loadSettings } from './settings.ts'
 import { installDevTools } from './devtools.ts'
 import { initGame } from './session.ts'
 import './style.css'
 
-/* The game's data is embedded in this page by the build (build.ts), after this script. The loading screen is up first and
-   counts the load steps: the data decoded in pieces, then each menu image, so its bar fills at the end of the load. */
+/* The loading screen is up first and counts the load steps: the game's data as it downloads, then each menu image, so its
+   bar fills at the end of the load. */
 const screen = new LoadScreen()
 /* a load step: counted on the loading screen; every ~16 ms of work the browser gets a turn to show it */
 let slice = performance.now()
@@ -26,10 +26,10 @@ async function step() {
 }
 async function boot() {
   await screen.ready
-  // the first half of the bar is the data, decoded in pieces; the second half the menu art (how much there is is only known
+  // the first half of the bar is the data as it downloads; the second half the menu art (how much there is is only known
   // once the pages have been read from the data)
-  const half = LOADCOUNT >> 1
-  await loadEmbedded(half, step)
+  const total = screen.total, half = total >> 1
+  await loadData(async f => { while (screen.steps < Math.round(f * half)) await step() })
   // the fonts' bitmaps as web fonts for the text (bitmapFonts.ts), each one a load step
   for (const f of fontFiles(names().filter(n => /^assets\/xml\/.*\.txt$/.test(n)).map(text))) {
     const family = familyOf(f.bitmap)
@@ -40,7 +40,7 @@ async function boot() {
   buildChrome()
   const n = artCount()
   let done = 0
-  await loadMenuArt(async () => { done++; const want = half + Math.round((done / n) * (LOADCOUNT - half)); while (screen.steps < want) await step() })
+  await loadMenuArt(async () => { done++; const want = half + Math.round((done / n) * (total - half)); while (screen.steps < want) await step() })
   loadSettings()
   start()
   initGame()

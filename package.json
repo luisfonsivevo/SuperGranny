@@ -2,11 +2,12 @@
   "name": "sg3react",
   "version": "1.0.0",
   "description": "",
-  "main": "index.html",
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc -p .",
     "lint": "oxlint --deny-warnings",
-    "build": "tsc -p . && oxlint --deny-warnings && node build.ts"
+    "build": "tsc -p . && oxlint --deny-warnings && vite build",
+    "preview": "vite preview"
   },
   "keywords": [],
   "author": "",
@@ -20,12 +21,10 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "esbuild": "^0.28.2",
+    "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.95.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
   },
-  "type": "module",
-  "allowScripts": {
-    "esbuild@0.28.2": true
-  }
+  "type": "module"
 }

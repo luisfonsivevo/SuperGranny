@@ -4,6 +4,7 @@ import { advance, cellOf } from './cells.ts'
 import { text } from './archive.ts'
 import { parseXml, at, textOf as xtext } from './xml.ts'
 import { node } from './db.ts'
+import { buildNumber } from './loadscreen.ts'
 import { WORLDS } from './worldmap.ts'
 import { fx, stock, price, itemText, idleText } from './shop.ts'
 export { pages, fonts }
@@ -108,7 +109,7 @@ export function textOf(it: Item, ctx: Ctx): string {
   let m: RegExpExecArray | null
   if (u === 'current_profile') return ctx.profiles[ctx.active] || ''
   if ((m = /^profile(\d)$/.exec(u))) return ctx.profiles[+m[1]] || node('strings/new_player')?.text.trim() || ''
-  if (u === 'build_number') return __LOADSCREEN__.build   // version/pre + 75 + version/post (app.txt)
+  if (u === 'build_number') return buildNumber(node('application/version'))   // version/pre + 75 + version/post (app.txt)
   if (u === 'togglefs') return node(ctx.fullscreen ? 'strings/switch_windowed' : 'strings/switch_fullscreen')?.text.trim() ?? ''
   if ((m = /^highscore_num(\d)$/.exec(u))) return String(+m[1] + 1 + (ctx.hsPage ?? 0) * 10)
   if ((m = /^highscore_nam(\d)$/.exec(u))) return hsRow(ctx, +m[1])?.[0] ?? ''

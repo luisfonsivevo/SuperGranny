@@ -4,7 +4,7 @@ import type { Game, LevelData } from './game/game.ts'
 import { theGame } from './session.ts'
 import type { Img } from './archive.ts'
 import { imageUrl } from './archive.ts'
-import { loadLevel, takePrepared, prepareLevel, upsellScreen, type Loaded } from './game/levels.ts'
+import { loadLevel, takePrepared, prepareLevel, upsellScreen, hudButtonArt, type Loaded } from './game/levels.ts'
 import { ASSETS } from './assetmap.ts'
 import { upsellArt } from './ui.ts'
 import { levelMusic, escapeTarget, playTable } from './audio.ts'
@@ -256,8 +256,7 @@ function HudButton({ onPress }: { onPress: () => void }) {
   const [size, setSize] = useState({ w: 0, h: 0, top: 0 })
   useEffect(() => {
     let live = true
-    import('./game/levels.ts').then(async m => {
-      const b = await m.hudButtonArt()
+    hudButtonArt().then(async b => {
       if (live && b) { setUrl(await imageUrl(b.recipe)); setSize({ w: b.w, h: b.h, top: 480 - b.hudH }) }
     })
     return () => { live = false }

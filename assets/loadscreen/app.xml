@@ -1,0 +1,15 @@
+<!-- assets/xml/app.txt (unscrambled): the <loadscreen> node and the <version>, all the loading screen reads before the data arrives -->
+<application>
+	<version pre="sandlot games 1.0" post="" />
+	<loadscreen>
+		<loadcount>1490</loadcount>
+		<background bitmap="assets/graphics/ui/loading_bkg.jpg" />
+		<title bitmap="assets/graphics/ui/title.jpg" alphamap="assets/graphics/ui/title-alpha.png" />
+		<sandlot bitmap="assets/graphics/ui/sandlot-logo.png" alphamap="assets/graphics/ui/sandlot-logo-alpha.png" />
+		<loading_bar bitmap="assets/graphics/ui/loading_bar.png" alphamap="assets/graphics/ui/loading_bar_alpha.png" />
+		<font>
+			<bitmap bitmap="assets/fonts/gill-sans-mt-11.png" alphamap="assets/fonts/gill-sans-mt-11-alpha.png" />
+			<metrics>assets/fonts/gill-sans-mt-11.fm</metrics>
+		</font>
+	</loadscreen>
+</application>

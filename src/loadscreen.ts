@@ -1,19 +1,24 @@
 /* MainLoadScreen (vtable MainLoadScreen, ctor 0x43abd0, draw 0x43ad50), shown while the game's data loads. Every load step
    redraws it: the background tile moves 2 px left (wrapping), the title at ((640 - w) / 2, 35), the bar cut to
    round(w * min(1, steps / loadcount) / 28) * 28 at (320 - loadcount / 6, 235), the Sandlot logo centred at y 265, and the
-   build string right-aligned at (637, 460). Its files come inlined by the build (__LOADSCREEN__), as the data itself is not
-   unpacked yet. The text is an HTML element in the font's web font, like the rest of the game's text. */
+   build string right-aligned at (637, 460). The data is not there yet, so its own files are static ones extracted from it
+   (assets/loadscreen: app.txt's <loadscreen> and <version> as app.xml, and the files they name). The text is an HTML
+   element in the font's web font, like the rest of the game's text. */
 import { advance } from './cells.ts'
 import { addFont, familyOf, makeFont } from './bitmapFonts.ts'
+import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 
-const unbase64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0))
+/** a file of assets/loadscreen, by the data path that names it */
+const url = (path: string) => import.meta.env.BASE_URL + 'loadscreen/' + path.replace(/^.*\//, '')
+const fetchBytes = async (path: string) => new Uint8Array(await (await fetch(url(path))).arrayBuffer())
 
-const L = __LOADSCREEN__
+/** build_number (0x435c9x): version/pre, then the number 75, then version/post */
+export const buildNumber = (version: XNode | null) => (version?.attrs.pre ?? '') + '75' + (version?.attrs.post ?? '')
 
 function img(src: string) { const i = new Image(); i.src = src; return i.decode().then(() => i) }
 /** a jpg/png with its alphamap (luminance -> alpha), the way the archive images are built */
-async function withAlpha([b, a]: [string, string]) {
-  const [bi, ai] = await Promise.all([img(b), img(a)])
+async function withAlpha(n: XNode | null) {
+  const [bi, ai] = await Promise.all([img(url(n!.attrs.bitmap)), img(url(n!.attrs.alphamap))])
   const c = document.createElement('canvas'); c.width = bi.width; c.height = bi.height
   const g = c.getContext('2d', { willReadFrequently: true })!
   g.drawImage(ai, 0, 0); const al = g.getImageData(0, 0, c.width, c.height)
@@ -45,20 +50,33 @@ export class LoadScreen {
     document.body.prepend(this.wrap)
     this.ro = new ResizeObserver(([e]) => { this.stage.style.transform = `scale(${e.contentRect.width / 640})` })
     this.ro.observe(this.wrap)
+    this.ready = this.load()
+  }
+  private loadcount = 0
+  private async load() {
+    const app = parseXml(await (await fetch(url('app.xml'))).text())
+    const ls = at(app, 'application/loadscreen'), build = buildNumber(at(app, 'application/version'))
+    this.loadcount = parseInt(textOf(child(ls, 'loadcount')), 10)
     // the build string, in the <loadscreen><font> (made into a web font from its bitmap here), ending at x 637 (0x27d - its
     // width), y 460
-    const font = makeFont(familyOf(L.font.bitmap), unbase64(L.font.png), unbase64(L.font.alpha), new TextDecoder('windows-1252').decode(unbase64(L.font.metrics)))
+    const fn = child(child(ls, 'font'), 'bitmap')!, fm = textOf(child(child(ls, 'font'), 'metrics'))
+    const font = Promise.all([fetchBytes(fn.attrs.bitmap), fetchBytes(fn.attrs.alphamap), fetchBytes(fm)])
+      .then(([b, a, m]) => makeFont(familyOf(fn.attrs.bitmap.toLowerCase()), b, a, new TextDecoder('windows-1252').decode(m)))
       .then(async f => {
         await addFont(f)
         const t = document.createElement('div')
         t.className = 'gt'
-        Object.assign(t.style, { fontFamily: `"${f.family}"`, fontSize: f.h + 'px', lineHeight: f.h + 'px', transform: `translate(${637 - advance(f.w, L.build)}px, 460px)` })
-        const span = document.createElement('span'); span.textContent = L.build; t.appendChild(span)
+        Object.assign(t.style, { fontFamily: `"${f.family}"`, fontSize: f.h + 'px', lineHeight: f.h + 'px', transform: `translate(${637 - advance(f.w, build)}px, 460px)` })
+        const span = document.createElement('span'); span.textContent = build; t.appendChild(span)
         this.stage.append(t)
       })
-    this.ready = Promise.all([img(L.background), withAlpha(L.title), withAlpha(L.sandlot), withAlpha(L.bar), font])
-      .then(([bg, title, sandlot, bar]) => { this.art = { bg, title, sandlot, bar }; requestAnimationFrame(this.loop) })
+    const [bg, title, sandlot, bar] = await Promise.all([img(url(child(ls, 'background')!.attrs.bitmap)), withAlpha(child(ls, 'title')),
+      withAlpha(child(ls, 'sandlot')), withAlpha(child(ls, 'loading_bar')), font])
+    this.art = { bg, title, sandlot, bar }
+    requestAnimationFrame(this.loop)
   }
+  /** app.txt <loadscreen><loadcount>: the steps that fill the bar (known once ready) */
+  get total() { return this.loadcount }
   /** one load step (0x43ad50 runs once per loaded file): it counts toward the bar */
   step() { this.count++ }
   /** the count so far, to make up a fraction of the load */
@@ -86,11 +104,10 @@ export class LoadScreen {
       for (let j = -1, py = -h; j < Math.trunc(480 / h) + 1; j++, py += h)
         g.drawImage(a.bg, Math.trunc(this.x) + px, Math.trunc(this.y) + py)
     g.drawImage(a.title, (640 >> 1) - (a.title.width >> 1), 0x23)
-    const p = Math.min(1, this.count / L.loadcount)
+    const p = Math.min(1, this.count / this.loadcount)
     const bw = Math.round((a.bar.width * p) / 28) * 28
-    if (bw > 0) g.drawImage(a.bar, 0, 0, bw, a.bar.height, (640 >> 1) - Math.trunc(L.loadcount / 6), 0xeb, bw, a.bar.height)
+    if (bw > 0) g.drawImage(a.bar, 0, 0, bw, a.bar.height, (640 >> 1) - Math.trunc(this.loadcount / 6), 0xeb, bw, a.bar.height)
     g.drawImage(a.sandlot, (640 >> 1) - (a.sandlot.width >> 1), 0x109)
   }
   close() { this.ro.disconnect(); this.wrap.remove(); this.art = null }
 }
-export const LOADCOUNT = L.loadcount

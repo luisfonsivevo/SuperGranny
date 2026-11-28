@@ -1,5 +1,4 @@
-/* Reads GrannyData00.data at run time. The build (build.ts) embeds it in the page as base64 in
-   <script id="granny-data" type="application/octet-stream">, placed before the app's script.
+/* Reads GrannyData00.data at run time, fetched as a static file (assets/GrannyData00.data).
    Format (u32 little-endian): 0xDCAC, entry count, then per entry: name\0, offset, size. */
 
 let files = new Map<string, Uint8Array>()
@@ -41,20 +40,22 @@ function unscramble(b: Uint8Array): Uint8Array {
 /** the game's text files are single-byte (windows-1252) */
 export const text = (path: string) => new TextDecoder('windows-1252').decode(unscramble(bytes(path)))
 
-/** the embedded archive, decoded in `chunks` pieces with `step` awaited after each (the loading screen counts them) */
-export async function loadEmbedded(chunks: number, step: () => Promise<void>) {
-  const tag = document.getElementById('granny-data')!
-  const t = tag.textContent!
-  tag.textContent = ''   // only the decoded bytes are kept
-  let len = t.length
-  while (len > 0 && t.charCodeAt(len - 1) <= 32) len--
-  const pad = t.charCodeAt(len - 1) === 61 ? (t.charCodeAt(len - 2) === 61 ? 2 : 1) : 0
-  const out = new Uint8Array((len >> 2) * 3 - pad)
-  const per = Math.max(4, Math.ceil(len / chunks / 4) * 4)
-  for (let i = 0, o = 0; i < len; i += per) {
-    o = decodeInto(t, i, Math.min(len, i + per), out, o)
-    await step()
+/** fetches the archive; `progress` is awaited with the fraction received after each piece (the loading screen counts it) */
+export async function loadData(progress: (fraction: number) => Promise<void>) {
+  const res = await fetch(import.meta.env.BASE_URL + 'GrannyData00.data')
+  if (!res.ok || !res.body) throw new Error(`GrannyData00.data: ${res.status} ${res.statusText}`)
+  const total = parseInt(res.headers.get('content-length') ?? '0', 10)
+  const reader = res.body.getReader(), parts: Uint8Array[] = []
+  let got = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    parts.push(value); got += value.length
+    if (total) await progress(got / total)
   }
+  const out = new Uint8Array(got)
+  for (let o = 0, i = 0; i < parts.length; o += parts[i].length, i++) out.set(parts[i], o)
+  await progress(1)
   openArchive(out.buffer)
 }
 
@@ -102,21 +103,6 @@ async function build(r: Recipe): Promise<Img> {
     g.putImageData(px, 0, 0)
   }
   return { w, h, el: c }
-}
-
-/* No fetch() and no blob: URLs anywhere: sandboxed previewers can block both, while data: URLs load. */
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-const REV = new Uint8Array(256); for (let i = 0; i < 64; i++) REV[B64.charCodeAt(i)] = i
-/** base64 chars [i, end) (a multiple of 4, '=' padding only at the very end) into out at o; returns the new o */
-function decodeInto(s: string, i: number, end: number, out: Uint8Array, o: number): number {
-  for (; i + 3 < end; i += 4) {
-    const third = s.charCodeAt(i + 2), fourth = s.charCodeAt(i + 3)
-    const v = (REV[s.charCodeAt(i)] << 18) | (REV[s.charCodeAt(i + 1)] << 12) | (REV[third] << 6) | REV[fourth]
-    out[o++] = v >> 16
-    if (third !== 61) out[o++] = (v >> 8) & 255
-    if (fourth !== 61) out[o++] = v & 255
-  }
-  return o
 }
 
 /** data: URLs for <img> elements (menus) */
