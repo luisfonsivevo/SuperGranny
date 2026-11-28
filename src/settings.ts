@@ -1,7 +1,6 @@
 /* The game's settings (prog.exe keeps them in its settings file, read at 0x4222xx, written at 0x421exx): sound FX volume
    (0x4ef7ec), voice volume (0x4ef7e8), music volume (0..255, 0x47d380) and the screen mode. Defaults (0x41e690): sfx 0.75,
-   voice 1.0, music 128. The volumes are kept in localStorage here; the screen mode is not (ask_fullscreen asks it at every
-   start, store.ts start()).
+   voice 1.0, music 128. The volumes are kept in localStorage here; the screen mode is not (it is the options page's toggle).
    Fullscreen is the browser's: the page (document element) goes fullscreen, and the Keyboard Lock API holds Escape so a short
    press reaches the game (the in-game menu) while holding it leaves fullscreen. Leaving fullscreen any way updates the toggle. */
 import { volumes, setMusic, getMusic } from './audio.ts'

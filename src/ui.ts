@@ -242,6 +242,8 @@ export function buildPages() {
   pages.level = []
   // the main menu's Quit is left out: a page cannot close its own tab
   pages.mainmenu = pages.mainmenu.filter(it => it.target !== '/quit_confirm')
+  // the first run's windowed/fullscreen question is left out: fullscreen is the options page's toggle
+  delete pages.ask_fullscreen
   // the port's "Reset to Defaults" (not in the game): beside the options pages' View Credits / Back, on the same line
   const reset = (page: string, beside: string, move: number, x: number) => {
     const l = pages[page], i = l.findIndex(it => it.cls === 'UILink' && it.target === beside)

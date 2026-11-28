@@ -8,7 +8,7 @@ import { uiSound } from './audio.ts'
 import { rand } from './game/float.ts'
 import { node as dbNode } from './db.ts'
 import type { LevelResult } from './game/game.ts'
-import { settingsTarget, setFullscreen, isFullscreen } from './settings.ts'
+import { settingsTarget } from './settings.ts'
 import { changeSkin, prepareLevel } from './game/levels.ts'
 let levelLoading = false
 /** world_map.txt <world><unlocks><n>: completing level n opens these levels (0x422a80) */
@@ -205,8 +205,6 @@ export const useStore = create<State>()(
           const progress = s.progress.slice(); progress[i] = null
           set({ profiles, started, progress, prog: s.active === i ? null : s.prog, active: s.active === i ? -1 : s.active, last: s.last === i ? -1 : s.last }); t = 'profile_select'
         } else if (settingsTarget(t)) return
-        else if (t === 'fs_create_user0') { setFullscreen(!isFullscreen()); t = afterAsk }   // 0x4326f0 (the game: create_user0)
-        else if (t === 'create_user0' && s.page === 'ask_fullscreen') t = afterAsk   // its "no" (the game: create_user0)
         else if (t === 'quit') t = 'mainmenu'
         else if (t === 'current_levsel') {   // Play: Granny's dot
           if ((s.mapDot ?? s.prog?.pos ?? 1) >= 1000) { get().enterShop(s.mapDot ?? s.prog?.pos ?? 1001); return }   // the Shop button
@@ -436,15 +434,11 @@ export const useStore = create<State>()(
   )
 )
 
-/* Start-up (0x4284xx). The game asks ask_fullscreen only on its first run (no settings file: its "yes" and "no" lead to
-   create_user0), and after that opens mainmenu in the saved screen mode. A page cannot enter fullscreen without a click, so
-   the port asks on every start and saves no screen mode; either answer then goes where the game would have gone: mainmenu
-   with the last used profile, else the profile list, else a new profile. */
-let afterAsk = 'create_user0'
+/* Start-up (0x4284xx): mainmenu with the last used profile, else the profile list, else a new profile. (The game's first run
+   asks windowed or fullscreen before create_user0; the port has no such page, ui.ts buildPages.) */
 export function start() {
   const s = useStore.getState()
   const hasAny = s.profiles.some(Boolean)
-  if (s.last >= 0 && s.profiles[s.last]) { useStore.setState({ active: s.last, prog: fixProgress(s.progress[s.last] ?? null) }); afterAsk = 'mainmenu' }
-  else { useStore.setState({ active: -1 }); afterAsk = hasAny ? 'profile_select' : 'create_user0' }
-  useStore.setState({ page: 'ask_fullscreen' })
+  if (s.last >= 0 && s.profiles[s.last]) useStore.setState({ active: s.last, prog: fixProgress(s.progress[s.last] ?? null), page: 'mainmenu' })
+  else useStore.setState({ active: -1, page: hasAny ? 'profile_select' : 'create_user0' })
 }
