@@ -151,11 +151,11 @@ let voSource: AudioBufferSourceNode | null = null
 export function stopVoiceover() { voGen++; try { voSource?.stop() } catch { /* not started */ } voSource = null }
 export function voiceover(file: string) {
   if (!has(file)) return
-  const gen = ++voGen
+  const mine = ++voGen
   try { voSource?.stop() } catch { /* not started */ }
   voSource = null
   decode(file).then(buf => {
-    if (!buf || gen !== voGen) return
+    if (!buf || mine !== voGen) return
     const s = ac().createBufferSource(), g = ac().createGain()
     g.gain.value = volumes.voice
     s.buffer = buf; s.connect(g).connect(ac().destination); s.start()

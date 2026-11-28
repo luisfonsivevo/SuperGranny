@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
 import { getSetting, setSetting } from './settings.ts'
 import { useStore, SPEED, TICKS_PER_SEC, mapFadeClock } from './store.ts'
 import Level from './Level.tsx'
@@ -101,7 +101,7 @@ function GateArt({ it, open }: { it: Item; open: boolean }) {
     }
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [open])
+  }, [open, fr])
   const key = k >= 0 ? fr.opening[k] : open ? fr.opened[0] : fr.closed[0]
   return <img src={art(key)} alt="" draggable={false} />
 }
@@ -187,9 +187,13 @@ function Tip({ tip }: { tip: TipState | null }) {
    unchanged, so the second call never reaches the flag: the gate's tooltip is the plain filled rectangle, not the level window. */
 const gateTip = (text: string): TipSpec => ({ text })
 
-/** One menu page. `onGo` replaces the store's link handling (the pages Level shows over the game). */
-export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; leaving?: boolean; onGo?: (it: Pick<Item, 'target'>) => void }) {
-  if (name === 'level') return leaving ? null : <Level />
+type PageProps = { name: string; ctx: Ctx; leaving?: boolean; onGo?: (it: Pick<Item, 'target'>) => void }
+/** One page: the level, or a menu page. `onGo` replaces the store's link handling (the pages Level shows over the game). */
+export function Page(props: PageProps) {
+  if (props.name === 'level') return props.leaving ? null : <Level />
+  return <MenuPage {...props} />
+}
+function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
   const [tip, tipHandlers] = useTip()
   // a world's map page ("<world>_map"): its graph
   const mapWorld = /^(\w+)_map$/.exec(name)?.[1]
@@ -246,6 +250,8 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
   // +0x4c: the dot Granny is at (updated as she passes each dot while walking); the walk starts from here
   const [cur, setCurState] = useState<number>(ctx.prog?.pos ?? 1)
   const setCur = (n: number) => { setCurState(n); useStore.setState({ mapDot: n }) }
+  // the dot she stands on when the page opens (later moves set it through setCur)
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per page, with the position at that moment
   useEffect(() => { if (isMap && !leaving) useStore.setState({ mapDot: ctx.prog?.pos ?? 1 }) }, [name, leaving])
   const walkTo = (n: number) => {
     if (!world) return
@@ -288,7 +294,7 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
     useStore.setState({ walkTo: null })
     const path = findPath(world, ctx.prog, cur, pendingWalk)
     if (path && path.length) { setWalk(path); setDest(pendingWalk) }
-  }, [name, leaving, pendingWalk])
+  }, [world, leaving, pendingWalk, ctx.prog, cur])
   /* the shop's timers run with the main loop (0x439200..): a redraw each display frame while the shop is up */
   const [, setTick] = useState(0)
   useEffect(() => {
@@ -300,12 +306,6 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
     }
     raf = requestAnimationFrame(f)
     return () => cancelAnimationFrame(raf)
-  }, [name, leaving])
-  // the map's one-time tips: the world's scene tip on entering (slot theme + 2), the first medal's when medal1 shows
-  useEffect(() => {
-    if (leaving) return
-    const st = useStore.getState()
-    if (isMap && layout(name, ctx).some(r => r.vis && r.it.visible === 'medal1')) st.showMenuTip('first_medal', 0x21)
   }, [name, leaving])
   /* the map's fade clock (mapFadeClock, app+0xf2cc) runs while the map is shown: each frame's ticks come off it and the fading
      mark's completed art takes alpha ftol((1 - t / 60) * 255) / 255 (as --mark-fade on the page); at 0 the mark is completed */
@@ -323,6 +323,13 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
     raf = requestAnimationFrame(f)
     return () => cancelAnimationFrame(raf)
   }, [fading, clearFade])
+  // the map's one-time tips: the world's scene tip on entering (slot theme + 2), the first medal's when medal1 shows
+  useEffect(() => {
+    if (leaving) return
+    const st = useStore.getState()
+    if (isMap && layout(name, ctx).some(r => r.vis && r.it.visible === 'medal1')) st.showMenuTip('first_medal', 0x21)
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- tested when the page opens, with what it shows then
+  }, [name, leaving])
   const draft = useStore(s => s.draft)
   const setDraft = useStore(s => s.setDraft)
   const rows = layout(name, ctx)
@@ -362,7 +369,7 @@ export function Page({ name, ctx, leaving, onGo }: { name: string; ctx: Ctx; lea
           if (leaving) return null
           if (!world) return null
           return <MapGranny key={i} world={world} at={ctx.prog?.pos ?? 1} path={walk} stick={(ctx.prog?.owned[6] ?? 0) !== 0}
-            onArrive={n => { setWalk([]); setPos(n); setCur(n) }} onPass={setCur} />
+            onArrive={dot => { setWalk([]); setPos(dot); setCur(dot) }} onPass={setCur} />
         }
         if (it.cls === 'UIBitmap' && art(it.bitmap)) {
           // UIBitmap draw 0x465c90: absolute at xoff, else centred on the dialog's middle; drawn at its own size
@@ -427,7 +434,7 @@ function Slider({ it, y, onHover }: { it: Item; y: number; onHover: (e: React.Po
   useEffect(() => {
     if (last.current !== null && last.current !== v && it.checksound) checkSound(it.checksound, v)
     last.current = v
-  }, [v])
+  }, [v, it.checksound])
   // a range input in underlay pixels over the art: its value is the pixel under the pointer, set as px / w
   const set = (px: number) => { if (px >= 1 && px < u.w) setSetting(it.setting ?? '', Math.fround(px / u.w)) }
   return (
@@ -522,6 +529,13 @@ export default function App() {
     window.addEventListener('focus', on); window.addEventListener('blur', off)
     return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off) }
   }, [])
+  /* the mouse button (0x481ea0(1)): a link under the mouse draws with its pushedfont while it is down (0x465aa0) */
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    const d = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(true) }, u = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(false) }, off = () => setDown(false)
+    window.addEventListener('pointerdown', d); window.addEventListener('pointerup', u); window.addEventListener('blur', off)
+    return () => { window.removeEventListener('pointerdown', d); window.removeEventListener('pointerup', u); window.removeEventListener('blur', off) }
+  }, [])
   // each page's UIMusic (the level sets its own track)
   useEffect(() => { if (page !== 'level') { musicForPage(page); return voiceForPage(page) } }, [page])
   // levelsummary: "hint: press space bar to skip this screen"
@@ -542,10 +556,3 @@ export default function App() {
     </div>
   )
 }
-  /* the mouse button (0x481ea0(1)): a link under the mouse draws with its pushedfont while it is down (0x465aa0) */
-  const [down, setDown] = useState(false)
-  useEffect(() => {
-    const d = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(true) }, u = (e: globalThis.PointerEvent) => { if (e.button === 0) setDown(false) }, off = () => setDown(false)
-    window.addEventListener('pointerdown', d); window.addEventListener('pointerup', u); window.addEventListener('blur', off)
-    return () => { window.removeEventListener('pointerdown', d); window.removeEventListener('pointerup', u); window.removeEventListener('blur', off) }
-  }, [])

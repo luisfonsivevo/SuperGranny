@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // oxlint, not ESLint: typescript-eslint needs TypeScript's JS API, which TypeScript 7 (the native compiler) does not ship
+  "plugins": ["typescript", "react", "oxc", "unicorn", "import"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "rules": {
+    "no-unused-vars": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+
+    // the automatic JSX runtime (tsconfig "jsx": "react-jsx") needs no React in scope
+    "react/react-in-jsx-scope": "off",
+    // React Compiler rules: this project does not use the compiler, and the game is driven imperatively from effects and
+    // requestAnimationFrame (module state, refs, setState from loops); rules-of-hooks and exhaustive-deps cover the hooks
+    "react/hooks": "off",
+    "react/refs": "off",
+    "react/globals": "off",
+    "react/purity": "off",
+    "react/immutability": "off",
+    "react/set-state-in-effect": "off",
+    "react/exhaustive-effect-dependencies": "off",
+
+    // `_name` marks a parameter that an override does not use
+    "no-underscore-dangle": "off",
+    // `new Array(n).fill(x)` is how the port builds the game's fixed tables
+    "unicorn/no-new-array": "off",
+    // `for (const o of [...list])` iterates a snapshot on purpose: the loops remove items from the list they walk
+    "unicorn/no-useless-spread": "off",
+    // every sort and reverse is on an array built on the spot (lib is ES2022: no toSorted / toReversed)
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // onended on a fresh AudioBufferSourceNode: one handler per node, set once
+    "unicorn/prefer-add-event-listener": "off",
+    // small helpers are kept next to the code that uses them
+    "unicorn/consistent-function-scoping": "off",
+    // the stylesheet is imported for its side effect (esbuild bundles it)
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+  },
+  "ignorePatterns": ["node_modules", "sg3.html"]
+}

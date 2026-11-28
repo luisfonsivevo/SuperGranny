@@ -147,12 +147,12 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     if (set) addSet(set, sound)
     // nested animators (<19><wateranim>, <22><spawn><animator>): their sets too, with the sound set next to them
     const extra: Record<string, string> = {}
-    const walkN = (n: XNode, path: string) => {
-      for (const c of n.kids) {
+    const walkN = (parent: XNode, path: string) => {
+      for (const c of parent.kids) {
         const e = c.attrs._extends
         if (e?.startsWith('/animations/') && path + c.tag !== 'animator') {
           const nm = e.split('/').pop()!
-          addSet(nm, child(n, 'sfx')?.attrs._extends?.split('/').pop())
+          addSet(nm, child(parent, 'sfx')?.attrs._extends?.split('/').pop())
           extra[path + c.tag] = nm
         } else if (!e) walkN(c, path + c.tag + '/')
       }
@@ -274,10 +274,10 @@ function tipOf(k: XNode, want: Map<string, Recipe>): TipData {
     sound: child(k, 'soundfx')?.attrs.file }
   for (const s of child(k, 'strings')?.kids ?? []) d.strings.push(s.text.replace(/\r/g, '').trim())
   for (const a of k.kids.filter(c => c.tag === 'arrow')) {
-    const bm = child(a, 'bitmap')
-    if (!bm?.attrs.bitmap) continue
-    const key = base(bm.attrs.bitmap).replace('.png', '').replace(/-/g, '_')
-    want.set(key, { b: bm.attrs.bitmap, a: bm.attrs.alphamap })
+    const arrowArt = child(a, 'bitmap')
+    if (!arrowArt?.attrs.bitmap) continue
+    const key = base(arrowArt.attrs.bitmap).replace('.png', '').replace(/-/g, '_')
+    want.set(key, { b: arrowArt.attrs.bitmap, a: arrowArt.attrs.alphamap })
     d.arrows.push({ x: +a.attrs.x, y: +a.attrs.y, img: key })
   }
   const vo = child(k, 'voiceover')

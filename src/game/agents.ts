@@ -346,7 +346,7 @@ export class Agent extends Character {
     const gr = this.game.granny
     if (gr) {
       const dy = Math.abs(this.y - gr.y)
-      if (dy < 16 && this.mode !== 9 && this.mode !== 8) { if (!this.spotted) { this.left?.sound && this.game.sfxFrom(this.left.sound, 'spotgranny'); this.spotted = true } }
+      if (dy < 16 && this.mode !== 9 && this.mode !== 8) { if (!this.spotted) { if (this.left?.sound) this.game.sfxFrom(this.left.sound, 'spotgranny'); this.spotted = true } }
       else if (32 < dy) this.spotted = false
     }
     if (this.mode === 9) {

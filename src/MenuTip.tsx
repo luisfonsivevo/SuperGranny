@@ -39,7 +39,8 @@ export default function MenuTip() {
     if (!name) return
     open.current = true
     let s = 0, w = 60, c = 0, last = performance.now(), raf = 0
-    if (art?.sound) sfx(art.sound)   // 0x472ad0: the soundfx as the window is made
+    const sound = menuTipArt(name)?.sound
+    if (sound) sfx(sound)   // 0x472ad0: the soundfx as the window is made
     setScale(0); setWait(60)
     const step = (now: number) => {
       const rawDt = (now - last) / 33.333; last = now
@@ -69,8 +70,8 @@ export default function MenuTip() {
         <div style={{ position: 'absolute', left: left + (art.w - art.w * k) / 2, top: top + (art.h - art.h * k) / 2, transform: `scale(${k})`, transformOrigin: '0 0' }}>
           <img className="bm" src={ASSETS[art.key]} alt="" style={{ left: 0, top: 0 }} />
           {art.strings.map((s, i) => {
-            const w = textWidth('gill', s), top = ty; ty += lh
-            return <Scaled key={i} text={s} left={(rw >> 1) - (w >> 1) + rx} top={top} />
+            const w = textWidth('gill', s), lineTop = ty; ty += lh
+            return <Scaled key={i} text={s} left={(rw >> 1) - (w >> 1) + rx} top={lineTop} />
           })}
         </div>
       )}

@@ -180,7 +180,7 @@ function concat(parts: Uint8Array[]) {
 }
 
 function name(family: string): Uint8Array {
-  const recs: [number, string][] = [[1, family], [2, 'Regular'], [3, family], [4, family], [6, family.replace(/[^\x21-\x7e]|[\[\](){}<>/%]/g, '')]]
+  const recs: [number, string][] = [[1, family], [2, 'Regular'], [3, family], [4, family], [6, family.replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '')]]
   const strs = recs.map(([, s]) => utf16be(s))
   const w = new W().u16(0).u16(recs.length).u16(6 + recs.length * 12)
   let off = 0

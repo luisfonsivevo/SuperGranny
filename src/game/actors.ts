@@ -3,7 +3,7 @@ import { single, ftol, cellOf, rand } from './float.ts'
 import type { Rect, Vec } from './geom.ts'
 import { AnimSet } from './anim.ts'
 import { FadingParticleEffect, vector } from './fx.ts'
-import { GameObject, MapObject, LandTile, type GameMap, type Rec } from './world.ts'
+import { GameObject, MapObject, LandTile, type GameMap } from './world.ts'
 import { playTable } from '../audio.ts'
 
 /** MovingGameObject 0x46e8c0 + Character 0x46e9a0-ish fields. */

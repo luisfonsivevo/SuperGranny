@@ -173,8 +173,8 @@ export function layout(name: string, ctx: Ctx): Row[] {
     if (!it.abs && saved >= 0 && it.help) cursor = saved
     const vis = isVisible(it, ctx)
     const y = it.abs ? it.yoff : cursor + it.yoff
-    const text = textOf(it, ctx)
-    out.push({ it, y, vis, text, W: it.font && text ? textWidth(it.font, text) : 0 })
+    const label = textOf(it, ctx)
+    out.push({ it, y, vis, text: label, W: it.font && label ? textWidth(it.font, label) : 0 })
     if (!it.abs) {
       let h = 0
       if (it.cls && ['UIBuffer', 'UIBitmap', 'UISlider', 'UIBitmapLink'].includes(it.cls)) h = it.height || 0
@@ -217,9 +217,9 @@ const MARK_OFFS: [number, number][] = [[8, 5], [24, 24], [79, 24], [111, 24]]
 export function markTip(n: number, ctx: Ctx, world = WORLDS[ctx.prog?.world ?? 0]): TipSpec {
   if (n >= 1000) return { text: 'Enter the Shop to buy useful Items!' }
   const r = recOf(ctx.prog, n), name = levelName(world, n)
-  let text: string
-  if (!r.unlocked) text = 'Locked!\n0\n0\nBest score: 0'
-  else if (!r.completed) text = `${name}\n0\n0\nBest score: 0`
-  else text = `${name}\n${r.totalFlowers === 0 ? '0' : `${r.bestFlowers}/${r.totalFlowers}`}\n${(r.taken ?? []).filter(k => k >= 0 && k < 16).length}/${r.coins}\nBest score: ${r.best}`
-  return { text, back: true, offs: MARK_OFFS }
+  let tip: string
+  if (!r.unlocked) tip = 'Locked!\n0\n0\nBest score: 0'
+  else if (!r.completed) tip = `${name}\n0\n0\nBest score: 0`
+  else tip = `${name}\n${r.totalFlowers === 0 ? '0' : `${r.bestFlowers}/${r.totalFlowers}`}\n${(r.taken ?? []).filter(k => k >= 0 && k < 16).length}/${r.coins}\nBest score: ${r.best}`
+  return { text: tip, back: true, offs: MARK_OFFS }
 }

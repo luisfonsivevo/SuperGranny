@@ -5,7 +5,8 @@
   "main": "index.html",
   "scripts": {
     "typecheck": "tsc -p .",
-    "build": "tsc -p . && node build.ts"
+    "lint": "oxlint --deny-warnings",
+    "build": "tsc -p . && oxlint --deny-warnings && node build.ts"
   },
   "keywords": [],
   "author": "",
@@ -20,6 +21,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
+    "oxlint": "^1.95.0",
     "typescript": "^7.0.2"
   },
   "type": "module"

@@ -127,9 +127,10 @@ export class Crate extends MovingObject {
       if (!this.thrown) { this.vx = 0; ay = 2.0 }
       else ay = sp.gravity
     } else if (this.thrown) ay = sp.gravity
-    this.vx = single(this.vx + dt * 0)
+    // v += a * dt, with no acceleration across (a.x = a.z = 0)
+    this.vx = single(this.vx + 0)
     this.vy = single(ay * dt + this.vy)
-    this.vz = single(this.vz + dt * 0)
+    this.vz = single(this.vz + 0)
     // damping (none while it stands on slippery ground)
     if (0.3 <= gs || !this.grounded) {
       if (!this.thrown) {

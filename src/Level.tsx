@@ -11,11 +11,10 @@ import { levelMusic, escapeTarget, playTable } from './audio.ts'
 import { rand } from './game/float.ts'
 import { TextLayer } from './game/text.ts'
 import { useStore, totals, rankingOf } from './store.ts'
-import { node } from './db.ts'
 
 import { Page } from './App.tsx'
-import { face } from './layout.ts'
 import { pages } from './ui.ts'
+import { face } from './layout.ts'
 import { WORLDS, recKey } from './worldmap.ts'
 
 const wName = () => WORLDS[useStore.getState().prog?.world ?? 0]
@@ -66,6 +65,7 @@ export default function Level() {
       })
     }
     return () => cleanup()
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- startLevel is rebuilt each render; the level starts once per run
   }, [go, completeLevel, run])
 
   function startLevel(data: LevelData, imgs: Map<string, Img>, levelNo: number, bonus: boolean) {
@@ -187,7 +187,7 @@ export default function Level() {
   const onGoRef = useRef<(it: Pick<Item, 'target'>) => void>(() => {})
   const onGo = (it: Pick<Item, 'target'>) => {
     const t = (it.target ?? '').replace(/^\//, '')
-    const g = gameRef.current, st = useStore.getState(), lives = st.prog?.lives ?? 5, tut = !!g?.data.tutorial
+    const g = gameRef.current, now = useStore.getState(), lives = now.prog?.lives ?? 5, tut = !!g?.data.tutorial
     const to = (name: string) => open({ name, extra: {}, prev: menuRef.current })
     if (settingsTarget(t)) return   // ingame_options: screen mode and volumes
     if (t === 'none') { if (g?.granny) g.granny.keys = 0; open(null) }
@@ -206,7 +206,7 @@ export default function Level() {
       if (lives < 1) return       // 0x43274f: nothing at all without a life
       if (!tut && !bonusRef.current) {
         // 0x416c1e: outside tutorials and bonus levels the same map starts again, keeping what was done in it (0x414890)
-        st.loseLife()
+        now.loseLife()
         const l = useStore.getState().prog?.lives ?? 0
         if (g) g.start(-1 < l)
         open(null)
@@ -220,12 +220,12 @@ export default function Level() {
     else if (t === 'skip_tutorial') { open(null); g?.levelComplete() }   // 0x432c4x: Game::levelComplete
     else if (t === 'endgame') {   // 0x432c90: a tutorial goes to the map; else a life, or the game is over without one
       if (tut) useStore.getState().open(wName() + '_map')
-      else if (lives > 0) { st.loseLife(); useStore.getState().open(wName() + '_map') }
+      else if (lives > 0) { now.loseLife(); useStore.getState().open(wName() + '_map') }
       else if (g) gameOver(g)
     }
     else if (/^ig_selhuditem\d$/.test(t)) {   // the item, then "none" (0x43599b)
       const n = +t.slice(-1), had = !!useStore.getState().powerups[n]
-      st.selHudItem(n)
+      now.selHudItem(n)
       if (g && !had) { if (n === 4) g.power.shield = true; if (n === 3) g.power.bone = true; if (n === 5) g.power.monkey = true }
       open(null)
     }

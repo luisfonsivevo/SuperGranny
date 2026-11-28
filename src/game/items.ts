@@ -360,7 +360,7 @@ export class UsingObject implements Effect {
     for (let i = 0; i < 100; i++) {
       let a = single(rand() / 32767 - 0.5), b = single(rand() / 32767 - 0.5), c = 0
       const n = single(Math.sqrt(a * a + b * b + c * c))
-      if (n !== 0) { a = single(a / n); b = single(b / n); c = single(0 / n) }
+      if (n !== 0) { a = single(a / n); b = single(b / n); c = 0 }   // c / n: c is 0 and n > 0
       const m = single(rand() / 32767)
       this.drop(vector(single(m * a), single(b * m), single(m * c)))
     }
@@ -368,7 +368,7 @@ export class UsingObject implements Effect {
     const col = this.game.map.col
     // more plants (or killer tomatoes, 0x14 with +0x64 unset) still to water: the watering can comes back to its spawn point
     const more = (want: (o: MapObject) => boolean) => {
-      for (let c = 0; c < 20; c++) for (let r = 0; r < 14; r++) { const o = col.cell(c, r); if (o && want(o)) return true }
+      for (let cc = 0; cc < 20; cc++) for (let rr = 0; rr < 14; rr++) { const o = col.cell(cc, rr); if (o && want(o)) return true }
       return false
     }
     if (tt === 0x13) {

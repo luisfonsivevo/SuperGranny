@@ -25,10 +25,10 @@ export function getWorld(name: string): World {
   const nodes = new Map<number, MapNode>()
   for (const k of child(w, 'marks')?.kids ?? []) nodes.set(+k.tag, { n: +k.tag, x: +k.attrs.x, y: +k.attrs.y, next: [], access: parseInt(child(k, 'mark')?.attrs.access ?? '0', 10) || 0, gateFrom: null })
   for (const k of child(w, 'unlocks')?.kids ?? []) {
-    const node = nodes.get(+k.tag)
-    if (!node) continue
+    const mark = nodes.get(+k.tag)
+    if (!mark) continue
     const seen = new Set<string>()
-    for (const u of k.kids) if (/^u\d$/.test(u.tag) && !seen.has(u.tag)) { seen.add(u.tag); node.next.push(parseInt(u.text, 10)) }
+    for (const u of k.kids) if (/^u\d$/.test(u.tag) && !seen.has(u.tag)) { seen.add(u.tag); mark.next.push(parseInt(u.text, 10)) }
   }
   // the shops: <shops><n x y unlocked_by><mark level_number="100x" prev next/></n></shops>
   for (const k of child(w, 'shops')?.kids ?? []) {

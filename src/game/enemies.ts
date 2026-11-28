@@ -264,7 +264,7 @@ export class Bat extends MovingObject {
   kind() { return 8 }
   /** slot 29 0x412880 */
   touchedByGranny(g: GameObject) {
-    if ((g as Grandma).stun()) this.anim.sound && this.game.sfxFrom(this.anim.sound, 'strike')
+    if ((g as Grandma).stun() && this.anim.sound) this.game.sfxFrom(this.anim.sound, 'strike')
   }
   /** slot 23 0x412900 */
   whacked(by: GameObject) {
