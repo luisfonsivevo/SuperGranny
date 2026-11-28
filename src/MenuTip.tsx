@@ -12,6 +12,7 @@ import { fonts, textWidth } from './layout.ts'
 import { sfx } from './audio.ts'
 import { useStore } from './store.ts'
 import { Scaled } from './App.tsx'
+import { isRepeat } from './keyRepeat.ts'
 
 export type TipArt = {
   key: string
@@ -88,7 +89,7 @@ export default function MenuTip() {
       if (w < 0) open.current = false
     }
     const key = (e: KeyboardEvent) => {
-      if (!e.repeat) close()
+      if (!isRepeat(e)) close()
     }
     window.addEventListener('keydown', key, true)
     window.addEventListener('pointerdown', close, true)

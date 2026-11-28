@@ -22,6 +22,7 @@ const wName = () => WORLDS[useStore.getState().prog?.world ?? 0]
 let reloadNext = false
 const wIdx = () => useStore.getState().prog?.world ?? 0
 import type { Item } from './types.ts'
+import { isRepeat } from './keyRepeat.ts'
 
 type Menu = { name: string; extra: Record<string, string>; prev?: Menu } | null
 
@@ -161,7 +162,7 @@ export default function Level() {
 
     const handled = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Enter'])
     const down = (e: KeyboardEvent) => {
-      if (e.repeat) {
+      if (isRepeat(e)) {
         if (handled.has(e.code) || e.code === 'Escape') e.preventDefault()
         return
       } // the WndProc drops auto-repeat

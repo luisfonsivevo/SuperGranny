@@ -14,6 +14,7 @@ import MapGranny from './MapGranny.tsx'
 import { getWorld, findPath, neighbourFor, unlockedNode, WORLDS, recKey } from './worldmap.ts'
 import { justUnlocked, clearJustUnlocked } from './store.ts'
 import type { Ctx, FontName, Item, TipSpec, TipState } from './types.ts'
+import { isRepeat } from './keyRepeat.ts'
 
 /** An image key from the page data -> its data URL (a missing key renders nothing). */
 const art = (key: string | undefined): string | undefined => (key ? ASSETS[key] : undefined)
@@ -111,7 +112,7 @@ function InputText({
         value={value}
         onChange={e => onChange(e.target.value)}
         onKeyDown={e => {
-          if (e.key === 'Enter' && !e.repeat) onEnter()
+          if (e.key === 'Enter' && !isRepeat(e.nativeEvent)) onEnter()
         }}
       />
     </>
@@ -314,7 +315,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
     const k = (e: KeyboardEvent) => {
       if (name === 'level' || takesKeyboard(name)) return
       const rows = layout(name, ctx)
-      if (e.repeat) return // the WndProc drops auto-repeat (lParam bit 30)
+      if (isRepeat(e)) return // the WndProc drops auto-repeat (lParam bit 30)
       // UISlider's key listener (0x45c080): Left/Right while it is the selection fire its left/right target on the next draw
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && rows[sel]?.it.cls === 'UISlider' && rows[sel].vis) {
         e.preventDefault()
@@ -394,7 +395,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
   useEffect(() => {
     if (!world || leaving) return
     const k = (e: KeyboardEvent) => {
-      if (e.repeat) return
+      if (isRepeat(e)) return
       const dirs: Record<string, 'L' | 'R' | 'U' | 'D'> = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D' }
       const here = cur // 0x467db0 works from +0x4c, the dot she is at now
       if (dirs[e.key]) {
@@ -775,7 +776,7 @@ export default function App() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || page === 'level' || takesKeyboard(page)) return
-      if (e.repeat) {
+      if (isRepeat(e)) {
         e.preventDefault()
         return
       } // the WndProc drops auto-repeat
@@ -830,7 +831,7 @@ export default function App() {
   useEffect(() => {
     if (page !== 'levelsummary') return
     const k = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !e.repeat) {
+      if (e.code === 'Space' && !isRepeat(e)) {
         e.preventDefault()
         go({ target: 'nextlevel' })
       }
