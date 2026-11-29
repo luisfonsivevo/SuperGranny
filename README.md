@@ -1,6 +1,11 @@
-# Super Granny 3 for Web
+# Super Granny 1 and 3 for Web
 
-Experiment into the wonders of AI-generated software porting, from x86 assembly into React/TSX. Level editor is not implemented (yet).
+Experiment into the wonders of AI-generated software porting, from x86 assembly into React/TSX: Super Granny 3
+(`prog.exe`) and Super Granny 1 (`granny.exe`). SG3's level editor is not implemented (yet); SG1 never had one.
+
+SG1 is ported as the full version: the WildTangent demo, unlock and buy screens never show, and with no leaderboard its
+Contest Mode is not offered. It keeps the level previews it makes the first time a level is played in the browser's
+storage.
 
 Requires Node.js 20.19+ / 22.12+ (Vite 8).
 
