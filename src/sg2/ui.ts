@@ -338,27 +338,33 @@ export function buildPages(root: XNode | null, toggle: (name: string) => boolean
   return true
 }
 
-/* (not in the game: as SG3's port has it) "Reset to Defaults" on the options pages, on the line of their way back: the two
-   links side by side, each coming in from its own side */
+/* (not in the game: as SG3's port has it) "Reset to Defaults" on the options pages, a line of its own above their way back,
+   coming in from the other side. It takes the place of the 20 px gap there: a line more would run the page off the
+   screen. On the main options page that is still 12 px too tall with the build number's line under Back (after a 10 px
+   gap), so the build number moves up onto Back's line, at the right as before, its foot on the line's foot. */
 function resetLinks() {
-  const add = (page: string, beside: string, off: number) => {
+  const add = (page: string, beside: string) => {
     const l = pages.get(page)
     const i = l?.findIndex(w => w.cls === 'UILink' && w.target === beside) ?? -1
-    if (!l || i < 0) return
+    if (!l || i < 1 || l[i - 1].cls !== 'UIBuffer') return
     const back = l[i] as LinkWidget
-    back.xoff = -off
-    l.splice(i + 1, 0, {
+    l[i - 1] = {
       ...back,
       text: 'Reset to Defaults',
       user: false,
       target: 'reset_volume',
       key: -1,
       dir: -back.dir || 1,
-      xoff: off,
       help: false,
-      sameRow: true,
-    })
+    }
+    const gap = l[i + 1],
+      build = l[i + 2]
+    if (gap?.cls === 'UIBuffer' && build?.cls === 'UIText' && build.user && build.text === 'build_number') {
+      l.splice(i + 1, 1)
+      build.sameRow = true
+      build.yoff += back.font.h - build.font.h
+    }
   }
-  add('options', '/mainmenu', 150)
-  add('ingame_options', '/ingame', 90)
+  add('options', '/mainmenu')
+  add('ingame_options', '/ingame')
 }

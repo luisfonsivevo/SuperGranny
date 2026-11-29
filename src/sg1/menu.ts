@@ -240,29 +240,22 @@ export class MenuDialog {
     g.drawImage(this.mix, 0, 0)
     if (this.cur) {
       this.row = 0
-      let last = 0
       for (const w of this.cur) {
-        if ((w.cls === 'UIText' || w.cls === 'UILink') && w.sameRow) this.row -= last
-        last = heightOf(w)
         drawWidget(w, this, g, dt, texts)
         if (w === this.sel && this.pos === full) {
           const f = ART[this.flower.key],
             fh = this.flower.h >> 1
           const y = ((heightOf(w) / 2) | 0) - fh + this.row
-          const ww = widthOf(w, this),
-            xo = w.cls === 'UILink' ? w.xoff : 0
-          g.drawImage(f.el, (640 >> 1) - ((ww / 2) | 0) - this.flower.w - 10 + xo, y)
-          g.drawImage(f.el, ((ww / 2) | 0) + 10 + (640 >> 1) + xo, y)
+          const ww = widthOf(w, this)
+          g.drawImage(f.el, (640 >> 1) - ((ww / 2) | 0) - this.flower.w - 10, y)
+          g.drawImage(f.el, ((ww / 2) | 0) + 10 + (640 >> 1), y)
         }
         this.row += heightOf(w)
       }
     }
     if (this.old) {
       this.row = 0
-      let last = 0
       for (const w of this.old) {
-        if ((w.cls === 'UIText' || w.cls === 'UILink') && w.sameRow) this.row -= last
-        last = heightOf(w)
         drawWidget(w, this, g, dt, texts)
         this.row += heightOf(w)
       }
@@ -382,11 +375,11 @@ function activate(w: Widget, d: MenuDialog) {
   if (w.target.startsWith('/')) d.open(w.target.slice(1))
   else d.api.command(w.target, w)
 }
-/** UIText's slide (slot 10, 0x41ab60): x moves dir * 20 a tick; while shown it stops on reaching 0 (the port's xoff) */
+/** UIText's slide (slot 10, 0x41ab60): x moves dir * 20 a tick; while shown it stops on reaching 0 */
 function slide(w: TextWidget | LinkWidget, dt: number) {
   const v = Math.fround(Math.fround(w.dir * dt) * 20 + w.off)
   w.off = v
-  if (w.on && (w.dir < 0 ? v < w.xoff : w.xoff < v)) w.off = w.xoff
+  if (w.on && (w.dir < 0 ? v < 0 : 0 < v)) w.off = 0
 }
 
 /** the preview pictures (0x41b480: previews\<map, . as _>.png; none: a black 213 x 154). The game saves one the first time
@@ -498,9 +491,9 @@ function drawLink(w: LinkWidget, d: MenuDialog, dt: number, out: Text[]) {
   let font = w.font
   const s = d.textOf(w)
   const tw = textWidth(w.font, s)
-  const mx = mouse.x - ((((d.w - tw) / 2) | 0) + d.x + w.xoff),
+  const mx = mouse.x - ((((d.w - tw) / 2) | 0) + d.x),
     my = mouse.y - d.top
-  if (w.off === w.xoff && 0 < mx && 0 < my && mx < tw && my < w.font.h) {
+  if (w.off === 0 && 0 < mx && 0 < my && mx < tw && my < w.font.h) {
     font = w.hilight
     cursor.hand = true
     if (!w.over) {
