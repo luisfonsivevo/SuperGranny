@@ -549,7 +549,7 @@ function drawSlider(w: SliderWidget, d: MenuDialog, g: CanvasRenderingContext2D)
   }
   if (w.drag && !mouse.held) w.drag = false
   g.drawImage(ART[w.under.key].el, x, d.top)
-  const ow = ftol(Math.fround(w.over.w * w.v))
+  const ow = ftol(w.over.w * w.v) // fild * fmul on the x87, truncated (no rounding to a float between)
   if (ow > 0) g.drawImage(ART[w.over.key].el, 0, 0, ow, w.over.h, x, d.top, ow, w.over.h)
   if (w.v !== w.last && w.check) {
     w.last = w.v

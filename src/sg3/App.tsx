@@ -645,11 +645,12 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
 }
 
 /* UISlider (vtable 0x4c9edc, draw 0x45bd50): the underlay centred at ((640 - w) / 2 + xoff, y), the overlay over it cut to
-   round(w * value). While the button is held inside the underlay the value is (mouse x - left) / w (its setting clamps and is
+   its own width * value, truncated (0x45bf67: fistp with the control word set to chop). While the button is held inside the underlay the value is (mouse x - left) / w (its setting clamps and is
    read back). A change of value plays <checksound> at the new value, except on the frame the page opens. Hovering selects it;
    the keyboard can select it; Enter does nothing, Left/Right fire its left/right targets (its own key listener 0x45c080). */
 function Slider({ it, y, onHover }: { it: Item; y: number; onHover: (e: React.PointerEvent) => void }) {
   const u = artSize(it.under!),
+    o = artSize(it.over!),
     left = ((640 - u.w) >> 1) + it.xoff
   const v = getSetting(it.setting ?? '')
   const last = useRef<number | null>(null)
@@ -664,7 +665,7 @@ function Slider({ it, y, onHover }: { it: Item; y: number; onHover: (e: React.Po
   return (
     <div className="sld" style={{ left, top: y, width: u.w, height: u.h }}>
       <img className="bm" src={ASSETS[it.under!]} alt="" draggable={false} style={{ left: 0, top: 0 }} />
-      <div style={{ position: 'absolute', left: 0, top: 0, width: Math.round(u.w * v), height: u.h, overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', left: 0, top: 0, width: Math.trunc(o.w * v), height: o.h, overflow: 'hidden' }}>
         <img className="bm" src={ASSETS[it.over!]} alt="" draggable={false} style={{ left: 0, top: 0 }} />
       </div>
       <input
