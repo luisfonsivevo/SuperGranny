@@ -14,6 +14,7 @@ import { CollisionChunk, PositionChunk, type Vec } from '../engine/systems.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 
+const f = Math.fround
 type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
 
 export class GameObj extends GameObject {
@@ -104,7 +105,6 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
     op.y = m.pos.y + m.y0 - oc.y1
     return
   }
-  const f = Math.fround
   const hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
   const hx = v.x >= 0 ? f(Math.abs(m.x0) + Math.abs(oc.x1)) : -f(Math.abs(m.x1) + Math.abs(oc.x0))
   let rx = v.x / hx
@@ -114,7 +114,7 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
   let dx = 0,
     dy = 0
   if (Math.abs(rx) <= Math.abs(v.y / hy)) {
-    if (Math.abs(hy - v.y) <= 1e-5) return
+    if (Math.abs(hx - v.x) <= 1) return
     dy = hy - v.y
     if (on) on.vy = 0
     if (v.y > 0) {
@@ -148,6 +148,7 @@ function helperTop(mine: CollisionChunk, _o: CollisionChunk) {
 /** Ladder, HiddenLadder (0x429990) */
 export class Ladder extends BaseCollidable {
   override readonly cls: string = 'Ladder'
+  override v12: V = (o, v, t, m) => ladderVisit(this, o, v, m, t)
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v16')(this, o, v, t, m)
   }
@@ -188,66 +189,37 @@ export class BaseMovable extends GameObj {
   }
 }
 
-/** BaseCharacter (0x431680) */
-export class BaseCharacter extends BaseMovable {
-  override readonly cls: string = 'BaseCharacter'
-  landed = false // +0x40
-  moveSpeed = 0 // +0x8c
-  pauseClimbOff = 0 // +0x70
-  touching = false // +100
-  override loadData(l: import('../sexp.ts').SList | null) {
-    if (!l) return
-    for (let i = 1; i < l.length; i++) {
-      const e = l[i]
-      if (!Array.isArray(e) || typeof e[0] !== 'string') continue
-      const n = parseFloat(String(e[1] ?? '0')) || 0
-      if (e[0] === 'moveSpeed') this.moveSpeed = Math.fround(n)
-      else if (e[0] === 'pauseClimbOff') this.pauseClimbOff = Math.fround(n)
+/** 0x43e310: a character over a ladder: within 18 of its middle it may stand on its top (+0x48) when its box can
+    (+0x33); its box's edge at the ladder's (within its fall this update, at least 4) it stands on the top, else, within
+    18, it is on the ladder (+0x44) when it can climb (+0x32). Either way its gravity is off for the update and its
+    friction at least the ladder's. (The test of its height against the top always passes.) */
+export function ladderVisit(self: BaseCollidable, o: GameObj, v: Vec, mine: CollisionChunk, oc: CollisionChunk) {
+  const ch = o as GameObj & { top: GameObj | null; ladder: GameObj | null }
+  const c = o.coli()!
+  const edge = v.y >= 0 ? Math.abs(c.y1) + Math.abs(mine.y0) : Math.abs(c.y0) + Math.abs(mine.y1)
+  const n = o.newt()
+  const d = n ? Math.max(4, f(n.vy * f(1 / 30))) : 1
+  let b = false
+  if (Math.abs(v.x) < 18 && oc.canStandOnLadder) {
+    ch.top = self
+    b = true
+  }
+  if (Math.abs(Math.abs(v.y) - edge) > d) {
+    if (Math.abs(v.x) < 18 && oc.canClimb) {
+      ch.ladder = self
+      b = true
     }
+  } else if (oc.canStandOnLadder) {
+    ch.top = self
+    b = true
   }
-  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
-    visit('v11')(this, o, v, t, m)
-  }
-  /** 0x42a5b0 */
-  override v28: V = () => {
-    this.touching = true
-  }
-}
-
-export class Grandma extends BaseCharacter {
-  override readonly cls: string = 'Grandma'
-  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
-    visit('v10')(this, o, v, t, m)
-  }
-}
-export class Cat extends BaseCharacter {
-  override readonly cls: string = 'Cat'
-  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
-    visit('v8')(this, o, v, t, m)
-  }
-  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
-    visit('v23')(this, o, v, t, m)
+  if (n && b && (oc.canClimb || oc.canStandOnLadder)) {
+    n.gravity = false
+    if (n.friction < self.friction) n.friction = self.friction
   }
 }
 
 /** Background (its sprite the skin's BACK) */
 export class Background extends GameObj {
   override readonly cls: string = 'Background'
-}
-
-export const GAME_CLASSES: Record<string, new () => GameObject> = {
-  BaseCollidable,
-  Land,
-  Rock,
-  SuperRock,
-  Ladder,
-  HiddenLadder,
-  CatExit,
-  GrandmaExit,
-  Collectible,
-  Tutorial,
-  BaseMovable,
-  BaseCharacter,
-  Grandma,
-  Cat,
 }

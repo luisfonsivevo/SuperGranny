@@ -29,6 +29,7 @@ export class PositionChunk extends Chunk {
   x = 0 // +0x28
   y = 0 // +0x2c
   rot = 0 // +0x30, degrees
+  facing = 0 // +0x34: 0 left, 1 right
   override init(l: SList) {
     for (const [k, c] of entries(l)) {
       if (k === 'position') {
@@ -70,6 +71,7 @@ export class CollisionChunk extends Chunk {
   helper = false // +0x30
   canMonkeyWalk = true // +0x31
   canClimb = true // +0x32
+  canStandOnLadder = true // +0x33
   canFall = true // +0x34
   canMonkeyWalkOn = false // +0x35
   canClimbOn = false // +0x36
@@ -349,6 +351,7 @@ abstract class RenderChunk extends Chunk {
 /* SPRT (SpriteRenderChunk: ctor 0x473060, init 0x473f50, update 0x46f5e0, draw 0x470590 then 0x475510) */
 export class SpriteRenderChunk extends RenderChunk {
   visualName = '' // +0x48: a level's visual (the system's table) in place of a file
+  variant = '' // +0xd4: a character's animations' prefix (a powerup's)
   anim = new Player() // +0x4c
   shiftX = 0 // +0xcc
   shiftY = 0 // +0xd0

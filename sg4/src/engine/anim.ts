@@ -144,7 +144,7 @@ export class Player {
   time = 0 // +0x40
   frame = 0 // +0x44
   loop = true // +0x48 (the constructor 0x475de0 sets it)
-  stay = false // +0x49: a non-looping animation stays finished (no going back)
+  goBack = false // +0x49: a non-looping animation, ended, goes back to `back` (else it stays ended, unseen)
   wrapped = false // +0x4a: it started over this update
   finished = false // +0x4b
   /** 0x47b880 then 0x475010: a new animation file, at its first animation */
@@ -169,33 +169,39 @@ export class Player {
     this.back = this.set!.list.indexOf(a)
     return true
   }
-  /** 0x476870: plays the animation `name` (loop, stay); false when the file has none of that name */
-  play(name: string, loop = true, stay = false) {
+  /** 0x476870 (0x4761b0): plays the animation `name`; false when the file has none of that name */
+  play(name: string, loop = true, goBack = false) {
     if (!this.set || !this.set.list.length) {
       this.cur = 0
       return false
     }
     const a = this.set.anims.get(name)
-    if (a) {
-      const i = this.set.list.indexOf(a)
-      // the same animation again only restarts once it has ended (a looping one never does)
-      if (i !== this.cur || (!this.loop && this.finished) || this.wrapped) {
-        this.time = 0
-        this.frame = 0
-        this.cur = i
-        this.finished = false
-      }
+    if (!a) {
+      this.loop = loop
+      return false
     }
-    this.stay = stay
+    const i = this.set.list.indexOf(a)
+    // the same animation again only restarts once it has ended or just started over
+    if (i !== this.cur || (!this.loop && this.finished) || this.wrapped) {
+      this.time = 0
+      this.frame = 0
+      this.cur = i
+      this.finished = false
+    }
+    this.goBack = goBack
     this.loop = loop
     return true
+  }
+  /** 0x475030: a non-looping animation has ended */
+  ended() {
+    return !this.loop && this.finished
   }
   /** 0x4768d0 */
   update(dt: number) {
     this.wrapped = false
     const a = this.anim()
     if (!a) return
-    this.time += dt
+    this.time = Math.fround(this.time + dt)
     this.frame = roundEven(a.fps * this.time)
     if (this.frame >= a.frames.length) {
       if (this.loop) {
@@ -203,6 +209,10 @@ export class Player {
         this.time = 0
         this.finished = false
         this.wrapped = true
+        return
+      }
+      if (!this.goBack) {
+        this.finished = true
         return
       }
       this.time = 0

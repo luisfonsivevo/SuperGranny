@@ -53,6 +53,8 @@ export abstract class System {
   draw() {}
   /** +0xc: after the frame */
   postDraw() {}
+  /** +0x1c: an object joined the world */
+  objectAdded(_o: GameObject) {}
 }
 
 export class GameObject {
@@ -194,6 +196,7 @@ export class ObjectsManager {
   /** vtable +8 (0x4675d0 and the managers' own): an object joins the world */
   add(o: GameObject) {
     this.objects.push(o)
+    for (const s of this.systems.values()) s.objectAdded(o)
   }
   /** vtable +0x14: a (Meta (key value)...) entry of an objects file */
   async meta(_k: string, _v: string) {}
