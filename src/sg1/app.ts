@@ -1,0 +1,318 @@
+/* The application (DAT_0043fa50; ctor 0x40cf00, vtable 0x4354d4, with its callback objects at +0xe0 (0x4354b8: the
+   menus' commands, texts and settings), +0xe4 (0x4354b4: keys) and +0xe8 (0x4354ac)), as far as the menus and the
+   frame see it: the settings, the level list, the toggles, the texts the pages ask for, the commands their links send,
+   and the frame (0x40dec0) that runs the game under the menu.
+   The game is the full version: WildTangent's licence state (DAT_0043fa6c+0x70) is 0, so the demo pages and the
+   unlock and buy screens never show, and with no leaderboard (+0x191) Contest Mode is not offered. */
+import { node, val } from './db.ts'
+import { text, has } from './archive.ts'
+import { parseXml, at, child, textOf } from './xml.ts'
+import { MenuDialog, mouse, cursor, type MenuApp, type Text } from './menu.ts'
+import { buildPages, artOf, type Widget } from './ui.ts'
+import { ART } from './assetmap.ts'
+import { volumes, setMusic, getMusic } from './audio.ts'
+import { progress, saveSettings, setFullscreen, isFullscreen, fsAvailable } from './settings.ts'
+import type { Game } from './game/game.ts'
+
+/** one entry of the level list (app+0xf8, 0x4105b0) */
+type CursorCell = { x: number; y: number; w: number; h: number; px: number; py: number }
+export type MapEntry = { file: string; skin: string; name: string }
+
+const ftol = Math.trunc
+
+export class App implements MenuApp {
+  maps: MapEntry[] = [] // +0xf8
+  selected = 0 // +0x124: the level selector's level (a float)
+  menu!: MenuDialog
+  game: Game | null = null // DAT_0043fa54
+  msg = ['', '', ''] // +0x68, +0x70, +0x78
+  private bg: { key: string; w: number; h: number } | null = null // +0x164: the menus' background when no game is up
+  private bgX = 0 // +0x168
+  /** app.txt <mouse> (+0x170 arrow, +0x174 hand): the image, and each cursor's cell and hot spot */
+  cursor!: { art: { key: string }; arrow: CursorCell; hand: CursorCell }
+  /* 0x4105b0: /mapset's maps in order (a map whose file is missing is left out); a level that is neither a tutorial nor a
+     bonus level is named "<n>. <its name>", n counting those levels from 1 */
+  private readMaps() {
+    this.maps = []
+    let n = 1
+    for (const m of node('mapset')?.kids ?? []) {
+      if (m.tag !== 'map') continue
+      const file = textOf(m)
+      const path = 'assets/maps/' + file
+      if (!has(path)) continue
+      let name = textOf(at(parseXml(text(path)), 'map/name'))
+      if (!file.includes('bonus') && !file.includes('tutorial')) name = `${n++}. ${name}`
+      this.maps.push({ file, skin: val(m, 'skin') ?? '', name })
+    }
+  }
+  init(game: Game) {
+    this.readMaps()
+    this.selected = progress.highest
+    this.game = game
+    this.menu = new MenuDialog(this)
+    if (!buildPages(name => this.toggle(name))) throw new Error('the menus did not build')
+    const m = node('application/mouse')
+    const cell = (k: string) => {
+      const a = child(m, k)!.attrs
+      return { x: +a.x, y: +a.y, w: +a.w, h: +a.h, px: +a.px, py: +a.py }
+    }
+    this.cursor = { art: artOf(child(m, 'image'))!, arrow: cell('arrow'), hand: cell('hand') }
+    this.bg = artOf({
+      tag: 'background',
+      attrs: { bitmap: 'assets/graphics/ui/background.png' },
+      kids: [],
+      text: '',
+      parent: null,
+    })
+    this.menu.open('mainmenu')
+  }
+
+  /* ---- the toggles (0x40fbe0) ---- */
+  toggle(name: string) {
+    switch (name) {
+      case 'download':
+        return true // licence state 0
+      case 'fullscreenavaliable':
+        return fsAvailable()
+      default:
+        return false // online_demo, download_demo, highscores (no leaderboard), download_hasmoreinfo (no moreInfoURL)
+    }
+  }
+
+  /* ---- texts (0x40f8f0) ---- */
+  usertext(name: string): string {
+    const g = this.game
+    switch (name) {
+      case 'current_selected_level': {
+        // 0x410490 -> 0x410410: the name of the level the selector is on
+        const i = ftol(this.selected)
+        const e = this.maps[Math.max(0, Math.min(i, this.maps.length))]
+        if (!e) {
+          progress.highest = 4
+          return 'error'
+        }
+        return e.name
+      }
+      case 'togglefs':
+        return isFullscreen() ? 'Switch to Windowed Mode' : 'Switch to Fullscreen'
+      case 'results0':
+      case 'results1':
+      case 'results2':
+      case 'results3':
+        return g?.bonusResult(+name.slice(-1)) ?? ' '
+      case 'points':
+        return String(g?.score ?? 0)
+      case 'label_points':
+        return 'Total Points : ' + (g?.score ?? 0)
+      case 'timer_points':
+        return 'Bonus Timer : ' + ftol((g?.timer ?? 0) / 10)
+      case 'flowers_found':
+        return g?.flowersText() ?? ''
+      case 'ranking':
+        return g?.ranking() ?? ''
+      case 'msg1':
+        return this.msg[0]
+      case 'msg2':
+        return this.msg[1]
+      case 'msg3':
+        return this.msg[2]
+    }
+    return 'Not Handled'
+  }
+  /** a UILevelPreviewPane's callback (0x40f8f0 "highest_level"): the file of the selector's level */
+  callback(name: string) {
+    if (name !== 'highest_level') return ''
+    const i = Math.min(ftol(this.selected), this.maps.length)
+    return this.maps[i]?.file ?? 'err'
+  }
+
+  /* ---- settings (get 0x410020, set 0x40fe10) ---- */
+  getSetting(name: string): number {
+    switch (name) {
+      case 'sfxvolume':
+        return volumes.sfx
+      case 'musicvolume':
+        return Math.fround(getMusic() * Math.fround(1 / 255))
+      case 'voicevolume':
+        return volumes.voice
+      case 'selected_level':
+        return Math.fround(this.selected / (this.maps.length - 1))
+      case 'volume_speed':
+        return Math.fround(0.1)
+    }
+    return 0.5
+  }
+  private get top() {
+    return Math.max(progress.highest, 3) // the selector reaches the highest level, and always the first three
+  }
+  setSetting(name: string, v: number) {
+    const unit = (x: number) => (1 < x ? 1 : x < 0 ? 0 : x)
+    switch (name) {
+      case 'sfxvolume':
+        volumes.sfx = unit(v)
+        return
+      case 'musicvolume':
+        setMusic(ftol(Math.fround(v * 255)))
+        return
+      case 'voicevolume':
+        volumes.voice = unit(v)
+        return
+      case 'selected_level': {
+        let s = Math.fround(this.maps.length * v)
+        if (this.top < s) s = this.top
+        if (s < 0) s = 0
+        if (this.maps.length <= s) s = this.maps.length - 1
+        this.selected = s
+        this.menu.refresh()
+        return
+      }
+    }
+  }
+
+  /* ---- commands (0x40e500) ---- */
+  command(t: string, _from?: Widget) {
+    const g = this.game
+    const open = (p: string) => this.menu.open(p)
+    switch (t) {
+      case 'quit':
+        // the game closes; here the page goes back to the site's front page
+        saveSettings()
+        location.href = '../'
+        return
+      case 'start_game':
+        open('none')
+        g?.setLives(5)
+        g?.start(ftol(this.selected))
+        return
+      case 'inc_sfx':
+        volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
+        this.menu.refresh()
+        return
+      case 'dec_sfx': {
+        const v = Math.fround(volumes.sfx - Math.fround(0.1))
+        volumes.sfx = v < 0 ? 0 : v
+        this.menu.refresh()
+        return
+      }
+      case 'inc_music':
+        setMusic(Math.min(0xff, getMusic() + 0x19))
+        this.menu.refresh()
+        return
+      case 'dec_music':
+        setMusic(Math.max(0, getMusic() - 0x19))
+        this.menu.refresh()
+        return
+      case 'inc_voice':
+        volumes.voice = Math.min(1, Math.fround(volumes.voice + Math.fround(0.1)))
+        this.menu.refresh()
+        return
+      case 'dec_voice': {
+        const v = Math.fround(volumes.voice - Math.fround(0.1))
+        volumes.voice = v < 0 ? 0 : v
+        this.menu.refresh()
+        return
+      }
+      case 'inc_lvl': {
+        const s = Math.fround(this.selected + 1)
+        this.selected = this.top < s ? this.top : s
+        this.menu.refresh()
+        return
+      }
+      case 'dec_lvl': {
+        const s = Math.fround(this.selected - 1)
+        this.selected = s < 0 ? 0 : s
+        this.menu.refresh()
+        return
+      }
+      case 'togglefs':
+        void setFullscreen(!isFullscreen())
+        return
+      case 'bonuscontinue':
+        open('none')
+        g?.nextLevel()
+        return
+      case 'retry':
+        if (!g || g.lives < 1) return
+        if (!g.tutorial) g.setLives(g.lives - 1)
+        g.restart = true
+        open('none')
+        return
+      case 'nextlevel':
+        g?.requestNext()
+        open('none')
+        return
+      case 'reset_confirm':
+        if (g && 0 < g.lives) open(g.bonus ? 'nobonusskip_confirm' : g.tutorial ? 'tutorial_restart_confirm' : 'restart_confirm')
+        else open('nomorelives_confirm')
+        return
+      case 'show_help':
+        // the game leaves fullscreen and opens its help page
+        void setFullscreen(false)
+        window.open('help/introduction.htm', '_blank')
+        return
+      case 'endgame':
+        this.msg = ['', 'Quitter!', '']
+        open(g?.tournament ? 'tournament_gameover' : 'gameover')
+        g?.end()
+        return
+      case 'gameover':
+        g?.end()
+        open('mainmenu')
+        return
+    }
+  }
+
+  /** the app's keys (0x40d3d0) */
+  key(code: string) {
+    const g = this.game
+    const playing = !!g && g.active
+    switch (code) {
+      case 'KeyO':
+        if (!playing) return
+        if (!this.menu.busy()) this.menu.open('ingame')
+        else if (this.menu.name === 'ingame') this.menu.open('none')
+        return
+      case 'Escape':
+        void setFullscreen(false)
+        return
+      case 'KeyF':
+        if (playing && !this.menu.busy()) this.menu.open('paused')
+        void setFullscreen(!isFullscreen())
+        return
+      case 'KeyH':
+        this.command('show_help')
+        return
+      case 'KeyP':
+        if (!playing) return
+        if (!this.menu.busy()) this.menu.open('paused')
+        else if (this.menu.name === 'paused') this.menu.open('none')
+        return
+      case 'KeyQ':
+        if (playing && !this.menu.busy()) this.menu.open('end_confirm_q')
+        return
+    }
+  }
+
+  /* ---- the frame (0x40dec0) ---- */
+  frame(g: CanvasRenderingContext2D, dt: number): Text[] {
+    cursor.hand = false
+    const game = this.game
+    if (!this.menu.busy()) game?.update(g, dt)
+    else if (game?.active) game.update(g, 0)
+    else if (this.bg) {
+      // the background tile, moving one pixel a tick down and right
+      const im = ART[this.bg.key],
+        w = this.bg.w,
+        h = this.bg.h
+      this.bgX = Math.fround(this.bgX + dt)
+      if (w < this.bgX) this.bgX = Math.fround(this.bgX - w)
+      const o = ftol(this.bgX)
+      for (let i = -1, x = -w; i < ftol(640 / w); i++, x += w)
+        for (let j = -1, y = -h; j < ftol(480 / h) + 1; j++, y += h) g.drawImage(im.el, o + x, o + y)
+    }
+    const texts = game ? game.texts() : []
+    return texts.concat(this.menu.draw(g, dt))
+  }
+}
+
+export { mouse, cursor }

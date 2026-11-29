@@ -7,14 +7,6 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-* {
-  user-select: none;
-  -webkit-user-select: none;
-}
-input {
-  user-select: text;
-  -webkit-user-select: text;
-}
 body {
   display: flex;
   align-items: center;
@@ -36,90 +28,11 @@ body {
   overflow: hidden;
   background: #000;
 }
-/* text: the game's fonts as web fonts (bitmapFonts.ts), set inline at their cell height; each glyph is its bitmap cell, colours
-   and all, starting where the pen is (it may reach left of it) and advancing by the .fm width, so nothing here may space,
-   kern, synthesise or clip it */
-.w,
-.tl,
-.gt {
-  font-kerning: none;
-  font-variant-ligatures: none;
-  font-synthesis: none;
-  letter-spacing: 0;
-  word-spacing: 0;
-  color: #fff;
-  white-space: pre;
+/* the game draws its own cursor */
+#stage,
+#stage * {
+  cursor: none;
 }
-.w {
-  position: absolute;
-  overflow: visible;
-  background: none;
-  border: 0;
-  padding: 0;
-  margin: 0;
-  text-align: left;
-}
-.w > span,
-.tl > span,
-.gt > span {
-  display: block;
-  white-space: pre;
-}
-/* UILink (0x465aa0): the hilightfont under the mouse, the pushedfont while the button is down there too */
-.lnk {
-  cursor: pointer;
-}
-.lnk:hover > span {
-  font-family: var(--hilight);
-}
-#stage.down .lnk:hover > span {
-  font-family: var(--pushed);
-}
-/* slide: text width / 50 px per tick, 30 ticks per second, linear */
-.slide {
-  transform: translateX(0);
-  transition: transform var(--dur) linear;
-}
-@starting-style {
-  .slide {
-    transform: translateX(var(--from));
-  }
-}
-.slide.out {
-  transform: translateX(var(--to));
-  transition-duration: 1s;
-  pointer-events: none;
-}
-/* UIInputText: the keys go to an unseen input over the drawn text; the caret '|' shows while (ms / 500) is odd */
-.inp {
-  position: absolute;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  color: transparent;
-  caret-color: transparent;
-  opacity: 0;
-}
-.caret {
-  font-style: normal;
-  animation: caret 1s step-end infinite;
-}
-@keyframes caret {
-  0% {
-    visibility: hidden;
-  }
-  50% {
-    visibility: visible;
-  }
-}
-.sld {
-  position: absolute;
-  touch-action: none;
-}
-
 .bg {
   position: absolute;
   left: 0;
@@ -127,200 +40,23 @@ body {
   width: 640px;
   height: 480px;
 }
-.tips {
-  pointer-events: none;
-}
-.titleart {
-  position: absolute;
-  left: 120px;
-  width: 400px;
-  height: 208px;
-}
-
-.bm {
-  position: absolute;
-  pointer-events: none;
-  image-rendering: auto;
-}
-.fade {
-  animation: fadein var(--fd) linear var(--fi) both;
-}
-.fadeout {
-  animation:
-    fadein var(--fd) linear var(--fi) both,
-    fadeout var(--fd) linear var(--fo) forwards;
-}
-@keyframes fadein {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes fadeout {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-.bl {
-  position: absolute;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  display: block;
-}
-.bl img {
-  position: absolute;
-  left: -1px;
-  top: -1px;
-  max-width: none;
-  display: block;
-}
-.bl .hov {
-  opacity: 0;
-}
-.bl:hover .hov {
-  opacity: 1;
-}
-.bl:hover .base {
-  opacity: 0;
-}
-.hit {
-  position: absolute;
-}
-.tip {
-  position: absolute;
-  background: rgb(0, 100, 160);
-  pointer-events: none;
-}
-.tipw {
-  position: absolute;
-  pointer-events: none;
-  max-width: none;
-}
-.tl {
-  position: absolute;
-  pointer-events: none;
-}
-
-.mk {
-  position: absolute;
-}
-.mk > img {
-  position: absolute;
-  left: 0;
-  top: 0;
-  max-width: none;
-  pointer-events: none;
-}
-.mk .under {
-  opacity: 0;
-}
-.mk:has(.hit:hover) .under {
-  opacity: 1;
-}
-.mk .hit {
-  position: absolute;
-}
-/* the game's paw replaces the OS cursor only while the page has focus (it is hidden otherwise, so the OS one shows) */
-#stage.own-cursor,
-#stage.own-cursor * {
-  cursor: none !important;
-}
-/* hidden once the mouse has stayed put for 300 ticks (10 s) during play: the delay is set by App */
-.cursor.idle {
-  animation: cursor-idle 0s forwards;
-}
-@keyframes cursor-idle {
-  to {
-    visibility: hidden;
-  }
-}
-.cursor {
-  position: absolute;
-  pointer-events: none;
-  z-index: 1000;
-  max-width: none;
-}
-/* in-game text (game/text.ts) */
-.lvl {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 640px;
-  height: 480px;
-  overflow: hidden;
-  pointer-events: none;
-}
+/* text: the game's fonts as web fonts (bitmapFonts.ts), set inline at their cell height; each glyph is its bitmap cell,
+   colours and all, starting where the pen is (it may reach left of it) and advancing by the .fm width, so nothing here may
+   space, kern, synthesise or clip it */
 .gt {
   position: absolute;
   left: 0;
   top: 0;
-  transform-origin: 0 0;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: #fff;
+  white-space: pre;
   pointer-events: none;
 }
-/* UILevelMark of the level just completed for the first time (0x466f84): its current art with the completed art over it at the
-   map fade clock's alpha (App.tsx sets --mark-fade each frame) */
-.mk .mdone {
-  opacity: var(--mark-fade, 0);
-}
-/* keyboard focus on menu links shows like the hover state */
-button:focus {
-  outline: none;
-}
-.ovl {
-  position: absolute;
-  inset: 0;
-}
-/* MenuDialog (0x465520): BltFast flag 6 = colour fill + opacity: black (0) at 180/255 over the frame */
-.tint {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.7059);
-}
-/* the keyboard selection marker only while the page has focus (keys do not reach it otherwise) */
-#stage:not(.own-cursor) .flower {
-  display: none;
-}
-.maptip {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-}
-.ups {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 640px;
-  height: 480px;
-  z-index: 5;
-  background: #000;
-}
-.slin {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  -webkit-appearance: none;
-  appearance: none;
-}
-.slin::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 1px;
-  height: 30px;
-}
-.slin::-moz-range-thumb {
-  width: 1px;
-  height: 30px;
-  border: 0;
+.gt > span {
+  display: block;
+  white-space: pre;
 }

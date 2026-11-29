@@ -1,0 +1,14 @@
+<!-- assets/xml/app.txt (unscrambled): the <loadscreen> node, all the loading screen reads before the data arrives -->
+<application>
+	<loadscreen>
+		<loadcount>308</loadcount>
+		<wtloadcount>65</wtloadcount>
+		<wtpausecount>40</wtpausecount>
+		<background bitmap="assets/graphics/skin/farm/farmclouds.jpg" />
+		<title bitmap="assets/graphics/ui/title.png" alphamap="assets/graphics/ui/title-alpha.png" />
+		<sandlot bitmap="assets/graphics/ui/sandlot-logo.png" alphamap="assets/graphics/ui/sandlot-logo-alpha.png" />
+
+		<batarang bitmap="assets/graphics/wt/batarang.png" />
+		<wtlogo bitmap="assets/graphics/wt/wtlogo.png" />
+	</loadscreen>
+</application>
