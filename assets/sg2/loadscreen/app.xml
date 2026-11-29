@@ -1,0 +1,10 @@
+<!-- assets/xml/app.txt (unscrambled): the <loadscreen> node, all the loading screen reads before the data arrives -->
+<application>
+	<loadscreen>
+		<loadcount>895</loadcount>
+		<background bitmap="assets/graphics/skin/resort/resort_clouds.jpg" />
+		<title bitmap="assets/graphics/ui/title.jpg" alphamap="assets/graphics/ui/title-alpha.png" />
+		<sandlot bitmap="assets/graphics/ui/sandlot-logo.png" alphamap="assets/graphics/ui/sandlot-logo-alpha.png" />
+
+	</loadscreen>
+</application>

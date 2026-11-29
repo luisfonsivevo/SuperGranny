@@ -1,0 +1,169 @@
+/* Animators (0x4036c0): an object's art (its <art_left> or <art_right> pictures), its animations by name, and its sounds by
+   name (the object's sfx.txt set). Animation parse 0x403460, frame parse 0x4031d0, play 0x403a10, advance 0x403630, draw
+   0x4035e0; sound lists 0x41ff20, an entry 0x41fdd0, play 0x420010. */
+import type { Img } from '../archive.ts'
+import { image } from '../archive.ts'
+import { val } from '../db.ts'
+import type { XNode } from '../xml.ts'
+import { play, volumes, type Channel } from '../audio.ts'
+import { rand } from './float.ts'
+
+type Frame = { img: Img; sx: number; sy: number; sw: number; sh: number; ax: number; ay: number; dur: number }
+
+/* 0x4031d0: "n:t" is cell n of 32 x 32 cells, 64 to a picture (8 a row), anchored at (16, 32); "(x,y,w,h,ax,ay):t" is
+   picture x / 256 at (x % 256, y), anchored at (ax, ay), with ax taken from the right for the left-facing art */
+function parseFrame(tok: string, arts: Img[], left: boolean): Frame {
+  if (!tok.startsWith('(')) {
+    const [ns, ts] = tok.split(':')
+    const n = parseInt(ns, 10)
+    const c = n % 64
+    return {
+      img: arts[Math.trunc(n / 64)],
+      sx: (c % 8) << 5,
+      sy: Math.trunc(c / 8) << 5,
+      sw: 32,
+      sh: 32,
+      ax: 16,
+      ay: 32,
+      dur: Math.fround(parseFloat(ts)),
+    }
+  }
+  const p = tok
+    .split(/[(),:]+/)
+    .filter(Boolean)
+    .map(Number)
+  const [x, y, w, h, , ay] = p
+  let ax = p[4]
+  if (left) ax = w - ax
+  return { img: arts[Math.trunc(x / 256)], sx: x % 256, sy: y, sw: w, sh: h, ax, ay, dur: Math.fround(p[6]) }
+}
+
+class Animation {
+  frames: Frame[]
+  frame = 0 // +0x20
+  timer = 0 // +0x24
+  owner: Animator | null = null // +0x18: the animator whose sound replays each time it loops
+  constructor(list: string, arts: Img[], left: boolean) {
+    this.frames = list
+      .trim()
+      .split(/\s+/)
+      .map(t => parseFrame(t, arts, left))
+    this.timer = this.frames[0].dur
+  }
+}
+
+/* ---- sounds ---- */
+type Entry = { kind: 0 | 1 | 2; file: string } // 0 voice, 1 music, 2 sfx
+/** the voice lines already spoken in this level (DAT_0043faa8; emptied as a level loads, 0x420170) */
+export const spoken = new Set<string>()
+/** the voice playing (DAT_0043faa0), and the tutorial's narration (DAT_0043fac0) */
+export const voice: { now: Channel | null; tutorial: Channel | null; inTutorial: boolean } = {
+  now: null,
+  tutorial: null,
+  inTutorial: false,
+}
+export class SoundList {
+  private list: Entry[]
+  constructor(n: XNode) {
+    this.list = n.kids.map(k => {
+      const t = val(k, 'type') ?? ''
+      return { kind: t === 'sfx' ? 2 : t === 'music' ? 1 : 0, file: val(k, 'file') ?? '' }
+    })
+  }
+  /** 0x420010: a random entry; a voice line is picked again (up to 10 times) while a voice is playing (or, in a tutorial,
+      its narration) or the line was already spoken this level, and dropped if the last pick is still one of those */
+  play() {
+    const n = this.list.length
+    if (!n) return
+    const pick = () => this.list[Math.trunc(Math.fround(rand() * Math.fround(3.05185094e-5)) * n)]
+    const blocked = (e: Entry) => (voice.inTutorial && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file)
+    let e = pick()
+    for (let i = 0; e.kind === 0 && blocked(e) && i < 10; i++) e = pick()
+    if (e.kind === 0 && blocked(e)) return
+    if (e.kind === 2) play(e.file, volumes.sfx)
+    else if (e.kind === 0) {
+      voice.now = play(e.file, volumes.voice)
+      spoken.add(e.file)
+    } else play(e.file, 1)
+  }
+}
+
+export class Animator {
+  private anims = new Map<string, Animation>()
+  private sounds = new Map<string, SoundList>()
+  cur: Animation | null = null // +0x28
+  sound: SoundList | null = null // +0x2c
+  name = ''
+  private constructor() {}
+  /** 0x4036c0: `art` its pictures, `anims` its <animations>, `sfx` its sound set (or null); `left`: anchors from the right */
+  static async make(art: XNode, anims: XNode, sfx: XNode | null, left: boolean) {
+    const a = new Animator()
+    const imgs: Img[] = []
+    for (const k of art.kids) {
+      const b = val(k, 'bitmap')
+      if (!b) continue
+      const am = val(k, 'alphamap')
+      imgs.push(await image(am ? { b, a: am } : { b }))
+    }
+    for (const k of anims.kids) {
+      const an = new Animation(k.text, imgs, left)
+      a.anims.set(k.tag, an)
+      if (!a.cur) a.cur = an
+    }
+    for (const k of sfx?.kids ?? []) a.sounds.set(k.tag, new SoundList(k))
+    return a
+  }
+  /** 0x403a10: mode 0 silent, 1 its sound once, 2 its sound again each time it loops */
+  play(name: string, mode: 0 | 1 | 2 = 1) {
+    const an = this.anims.get(name) ?? null
+    this.cur = an
+    this.name = name
+    if (an) {
+      an.owner = mode === 2 ? this : null
+      an.frame = 0
+      an.timer = an.frames[0].dur
+    }
+    if (mode === 0) this.sound = null
+    else {
+      this.sound = this.sounds.get(name) ?? null
+      this.sound?.play()
+    }
+    return an
+  }
+  /** 0x4039e0: a sound of the set by name */
+  sfx(name: string) {
+    this.sounds.get(name)?.play()
+  }
+  /** 0x403630: false once a non-looping animation has passed its last frame */
+  advance(dt: number, loop: boolean): boolean {
+    const a = this.cur
+    if (!a) return true
+    let ok = true
+    a.timer = Math.fround(a.timer - dt)
+    while (a.timer < 0) {
+      a.frame++
+      if (!loop) {
+        if (a.frames.length <= a.frame) {
+          ok = false
+          a.frame = a.frames.length - 1
+        }
+      } else {
+        if (a.frames.length <= a.frame && a.owner?.sound) a.owner.sound.play()
+        a.frame %= a.frames.length
+      }
+      a.timer = Math.fround(a.frames[a.frame].dur + a.timer)
+    }
+    return ok
+  }
+  /** 0x4035e0: the frame at (x - ax, y - ay) */
+  draw(g: CanvasRenderingContext2D, x: number, y: number) {
+    const a = this.cur
+    if (!a) return
+    const f = a.frames[a.frame]
+    g.drawImage(f.img.el, f.sx, f.sy, f.sw, f.sh, x - f.ax, y - f.ay, f.sw, f.sh)
+  }
+  /** the current animation's length in ticks (+0x1c) */
+  get length() {
+    return this.cur ? this.cur.frames.reduce((s, f) => Math.fround(s + f.dur), 0) : 0
+  }
+}

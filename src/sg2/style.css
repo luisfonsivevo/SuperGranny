@@ -1,0 +1,62 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* the game's window is exactly 640x480 (assets/xml/app.txt); scaled uniformly to fit */
+#wrap {
+  position: relative;
+  width: min(100vw, calc(100vh * 4 / 3));
+  aspect-ratio: 4/3;
+}
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 480px;
+  transform-origin: 0 0;
+  overflow: hidden;
+  background: #000;
+}
+/* the game draws its own cursor */
+#stage,
+#stage * {
+  cursor: none;
+}
+.bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 480px;
+}
+/* text: the game's fonts as web fonts (bitmapFonts.ts), set inline at their cell height; each glyph is its bitmap cell,
+   colours and all, starting where the pen is (it may reach left of it) and advancing by the .fm width, so nothing here may
+   space, kern, synthesise or clip it */
+.gt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: #fff;
+  white-space: pre;
+  pointer-events: none;
+}
+.gt > span {
+  display: block;
+  white-space: pre;
+}

@@ -1,0 +1,533 @@
+/* The application (DAT_004a1160; vtable 0x487764, with its callback objects at +0xe0 (0x48773c: the menus' commands,
+   texts, toggles and settings) and +0xe4 (0x487734: keys)), as far as the menus and the frame see it: the players
+   (profiles), the adventures' progress, the level list, the toggles, the texts the pages ask for, the commands their links
+   send, and the frame (0x41c380) that runs the game under the menu.
+   The game keeps five players, each with a name, an id (a GUID) and its own volumes, in <profiles>/profile<n>.dat
+   (0x41be90 reads them all, 0x41bb50 loads one, 0x41b760 saves the current one) and the last one played in
+   lastprofile.dat. An adventure's folder keeps each player's highest level in adventure.dat, by the player's id (0x4275d0,
+   0x427890). Here those are kept in the browser's storage (see store()).
+   Granny's Quest, the game's own adventure, is the maps 1.map.. of the data, its folder the user maps folder itself (the
+   adventure named ""). The level editor's own adventures (Additional Adventures) and the sharing of adventures with
+   Sandlot's server are not part of this port yet. */
+import { node } from './db.ts'
+import { text, has } from './archive.ts'
+import { parseXml, at, child, textOf } from './xml.ts'
+import { MenuDialog, mouse, cursor, type MenuApp, type Text } from './menu.ts'
+import { buildPages, artOf, type Widget } from './ui.ts'
+import { ART } from './assetmap.ts'
+import { volumes, setMusic, getMusic } from './audio.ts'
+import { setFullscreen, isFullscreen, fsAvailable } from './settings.ts'
+import type { Game } from './game/game.ts'
+
+/** one entry of the level list (app+0x144, 0x4277d0) */
+type CursorCell = { x: number; y: number; w: number; h: number; px: number; py: number }
+export type MapEntry = { file: string; skin: string; name: string }
+/** a player (profile<n>.dat): version 5, the id (16 bytes, app+0x2144), the name, the sfx and voice volumes, the music
+    volume (0..255) and the screen mode (not kept here) */
+type Profile = { id: string; name: string; sfx: number; voice: number; music: number }
+
+const ftol = Math.trunc
+const PLAYERS = 'sg2-players' // the five profile<n>.dat and lastprofile.dat
+const ADVENTURE = 'sg2-adventure-' // + the adventure's name: its adventure.dat
+
+function load<T>(key: string): T | null {
+  try {
+    const s = localStorage.getItem(key)
+    return s === null ? null : (JSON.parse(s) as T)
+  } catch {
+    return null
+  }
+}
+function store(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v))
+  } catch {
+    /* private mode */
+  }
+}
+/** CoCreateGuid */
+const guid = () =>
+  typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from({ length: 16 }, () => ((Math.random() * 256) | 0).toString(16).padStart(2, '0')).join('')
+
+export class App implements MenuApp {
+  maps: MapEntry[] = [] // +0x144
+  selected = 0 // +0x190: the level selector's level (a float)
+  highest = 0 // +0x18c: the highest level the player has reached in the adventure being played
+  adventure = '' // +0x15c: the adventure's name ("" for Granny's Quest)
+  main = false // +0x104: Granny's Quest is being played (not an adventure of the level editor)
+  menu!: MenuDialog
+  game: Game | null = null // DAT_004a1164
+  msg = ['', '', ''] // +0x2104, +0x210c, +0x2114
+  private bg: { key: string; w: number; h: number } | null = null // +0x2120: the menus' background when no level is up
+  private bgX = 0 // +0x2124
+  private active = true // +0x21dd: the window is active (0x427a90 sets it, 0x41a6d0 clears it)
+  /** app.txt <mouse>: the image, and each cursor's cell and hot spot (+0x212c arrow, +0x2130 hand) */
+  cursor!: { art: { key: string }; arrow: CursorCell; hand: CursorCell }
+  /* the players: +0x21a4 names, +0x21d4 which exist, +0x17c the current one, +0x21de no player exists */
+  private players: (Profile | null)[] = [null, null, null, null, null]
+  private cur = 0
+  private none = true
+
+  /* 0x424fe0(app, "assets/maps/"): the maps 1.map, 2.map, ... in order, as long as the next one is there; each entry has
+     the map's <name> and <skin> */
+  private readMaps() {
+    this.maps = []
+    for (let n = 1; has(`assets/maps/${n}.map`); n++) {
+      const file = `${n}.map`
+      const m = parseXml(text('assets/maps/' + file))
+      this.maps.push({ file, skin: textOf(at(m, 'map/skin')), name: textOf(at(m, 'map/name')) })
+    }
+  }
+  /** 0x41ab80 */
+  init(game: Game) {
+    this.readMaps()
+    this.game = game
+    this.readPlayers()
+    this.menu = new MenuDialog(this)
+    if (!buildPages(node('ui_cutscenes/pages_cutscenes'), name => this.toggle(name))) throw new Error('the menus did not build')
+    const m = node('application/mouse')
+    const cell = (k: string) => {
+      const a = child(m, k)!.attrs
+      return { x: +a.x, y: +a.y, w: +a.w, h: +a.h, px: +a.px, py: +a.py }
+    }
+    this.cursor = { art: artOf(child(m, 'image'))!, arrow: cell('arrow'), hand: cell('hand') }
+    this.bg = artOf({
+      tag: 'background',
+      attrs: { bitmap: 'assets/graphics/ui/background.png' },
+      kids: [],
+      text: '',
+      parent: null,
+    })
+    this.menu.open('mainmenu')
+  }
+
+  /* ---- the players ---- */
+  /** 0x41be90: every player there is (the others are "New Player"), then the last one played, or the first there is */
+  private readPlayers() {
+    const s = load<{ players: (Profile | null)[]; last: number | null }>(PLAYERS)
+    this.none = true
+    let first = -1
+    for (let i = 0; i < 5; i++) {
+      const p = s?.players?.[i] ?? null
+      this.players[i] = p
+      if (p) {
+        this.none = false
+        if (first < 0) first = i
+      }
+    }
+    const last = typeof s?.last === 'number' ? s.last : first
+    if (0 <= last) {
+      this.cur = last
+      this.loadPlayer()
+    } else this.defaults()
+  }
+  /** 0x41bb50: the current player's volumes; with no file, the defaults (sfx 0.75, voice 1, music 128) */
+  private loadPlayer() {
+    const p = this.players[this.cur]
+    if (!p) return this.defaults()
+    volumes.sfx = p.sfx
+    volumes.voice = p.voice
+    setMusic(p.music)
+  }
+  private defaults() {
+    volumes.sfx = Math.fround(0.75)
+    volumes.voice = 1
+    setMusic(0x80)
+  }
+  /** 0x41b760: the current player's file (when it exists: a player not created yet has no file), and lastprofile.dat */
+  savePlayer() {
+    const p = this.players[this.cur]
+    if (p) {
+      p.sfx = volumes.sfx
+      p.voice = volumes.voice
+      p.music = getMusic()
+    }
+    store(PLAYERS, { players: this.players, last: this.cur })
+  }
+  /** 0x427b90: the current player's name */
+  private playerName() {
+    return this.players[this.cur]?.name ?? 'New Player'
+  }
+
+  /* ---- the adventures' progress (adventure.dat) ---- */
+  /** 0x4275d0: the player's highest level in the adventure; a record that is not the player's (another id) is reset to 0 */
+  private progress(adventure: string, player: number): number {
+    const recs = load<{ id: string; level: number }[]>(ADVENTURE + adventure) ?? []
+    const me = this.players[player]?.id ?? ''
+    const r = recs[player]
+    if (r && r.id === me) return r.level
+    recs[player] = { id: me, level: 0 }
+    store(ADVENTURE + adventure, recs)
+    return 0
+  }
+  /** 0x427890: the current player's highest level in the adventure being played */
+  writeProgress(level: number) {
+    const recs = load<{ id: string; level: number }[]>(ADVENTURE + this.adventure) ?? []
+    recs[this.cur] = { id: this.players[this.cur]?.id ?? '', level }
+    store(ADVENTURE + this.adventure, recs)
+  }
+
+  /* ---- the toggles (0x4237f0) ---- */
+  toggle(name: string) {
+    switch (name) {
+      case 'download':
+        return true
+      case 'fullscreenavaliable':
+        return fsAvailable()
+      case 'next10':
+        return false // the high score pages (TODO)
+      case 'prev10':
+        return false
+    }
+    const u = /^user_exists([0-4])$/.exec(name)
+    if (u) return this.players[+u[1]] !== null
+    // online_demo, download_demo, highscores (no Contest Mode page), download_hasmoreinfo, sdk_installed (no Sandlot SDK)
+    return false
+  }
+
+  /* ---- texts (0x422470) ---- */
+  usertext(name: string): string {
+    const g = this.game
+    switch (name) {
+      case 'highest_level': {
+        const e = this.maps[Math.min(this.maps.length, ftol(this.selected))]
+        return e ? e.file : 'err'
+      }
+      case 'current_selected_level':
+        return (0 < this.maps.length ? `${ftol(this.selected) + 1} - ` : '') + this.levelName(ftol(this.selected))
+      case 'togglefs':
+        return isFullscreen() ? 'Switch to Windowed Mode' : 'Switch to Fullscreen'
+      case 'results0':
+      case 'results1':
+      case 'results2':
+      case 'results3':
+        return g?.bonusResult(+name.slice(-1)) ?? ' '
+      case 'points':
+        return String(g?.score ?? 0)
+      case 'label_points':
+        return ''
+      case 'timer_points':
+        return 'Total Points : ' + (g?.timePoints() ?? 0)
+      case 'flowers_found':
+        return g?.flowersText() ?? ''
+      case 'build_number':
+        return 'Build: 55'
+      case 'ranking':
+        return g?.ranking() ?? ''
+      case 'msg1':
+        return this.msg[0]
+      case 'msg2':
+        return this.msg[1]
+      case 'msg3':
+        return this.msg[2]
+      case 'current_profile':
+        return 'PLAYER: ' + this.playerName()
+    }
+    const p = /^profile([0-4])$/.exec(name)
+    if (p) return this.players[+p[1]]?.name ?? 'New Player' // 0x427d10
+    return 'Not Handled'
+  }
+  /** 0x424a40: the name of the level at `i` of the list */
+  levelName(i: number) {
+    const e = this.maps[i < 0 ? 0 : Math.min(i, this.maps.length)]
+    return e ? e.name : 'error'
+  }
+  /** 0x424c40: a level reached: the highest level goes up to it (at most the last), the selector to the highest */
+  reached(i: number) {
+    if (this.highest < i) this.highest = i
+    if (this.maps.length <= this.highest) this.highest = this.maps.length - 1
+    this.selected = this.highest
+    this.writeProgress(this.highest)
+  }
+  /** 0x422310: Granny died (only while no menu is up): a life goes, and a page says how, or the game is over */
+  grannyDied(m1: string, m2: string, m3: string) {
+    const g = this.game
+    if (!g || this.menu.busy()) return
+    this.msg = [m1, m2, m3]
+    g.setLives(g.lives - 1)
+    this.menu.open(g.lives < 1 ? (g.tournament ? 'tournament_gameover' : 'gameover') : 'grannydied')
+  }
+  /** a UILevelPreviewPane's level (0x43fe60): the adventure's and the selector's (none while the list is empty) */
+  preview() {
+    return 0 < this.maps.length ? { adventure: this.adventure, level: ftol(this.selected) } : null
+  }
+
+  /* ---- settings (get 0x423e10, set 0x423ad0) ---- */
+  getSetting(name: string): number {
+    switch (name) {
+      case 'sfxvolume':
+        return volumes.sfx
+      case 'musicvolume':
+        return Math.fround(getMusic() * Math.fround(1 / 255))
+      case 'voicevolume':
+        return volumes.voice
+      case 'selected_level':
+        return this.maps.length === 0 ? 0 : Math.fround(this.selected / (this.maps.length - 1))
+      case 'volume_speed':
+        return Math.fround(0.1)
+    }
+    return 0.5
+  }
+  setSetting(name: string, v: number) {
+    const unit = (x: number) => (1 < x ? 1 : x < 0 ? 0 : x)
+    switch (name) {
+      case 'sfxvolume':
+        volumes.sfx = unit(v)
+        return
+      case 'musicvolume':
+        setMusic(ftol(Math.fround(v * 255)))
+        return
+      case 'voicevolume':
+        volumes.voice = unit(v)
+        return
+      case 'selected_level': {
+        let s = Math.fround(this.maps.length * v)
+        if (this.highest < s) s = this.highest
+        if (s < 0) s = 0
+        if (this.maps.length <= s) s = this.maps.length - 1
+        this.selected = s
+        this.menu.refresh()
+        return
+      }
+    }
+  }
+
+  /* ---- commands (0x41ca10) ---- */
+  command(t: string, _from?: Widget) {
+    const g = this.game
+    const open = (p: string) => this.menu.open(p)
+    switch (t) {
+      case 'back':
+        if (this.menu.last) open(this.menu.last) // 0x43c300: back to the page before
+        return
+      case 'quit':
+        // the game closes; here the page goes back to the site's front page
+        this.savePlayer()
+        location.href = '../'
+        return
+      case 'play_game_cmd':
+        open(this.none ? 'profile_select' : 'play_game')
+        return
+      case 'newgame':
+        // Granny's Quest: its progress, the level list read again, the selector on the highest level reached
+        this.adventure = ''
+        this.highest = this.progress('', this.cur)
+        this.readMaps()
+        this.selected = Math.min(this.highest, this.maps.length - 1)
+        open('newgame_menu')
+        return
+      case 'start_game':
+        if (this.maps.length === 0) return
+        this.adventure = ''
+        this.highest = this.progress('', this.cur)
+        this.main = true
+        open('none')
+        g?.setLives(5)
+        g?.start(ftol(this.selected))
+        return
+      case 'inc_sfx':
+        volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
+        this.menu.refresh()
+        return
+      case 'dec_sfx': {
+        const v = Math.fround(volumes.sfx - Math.fround(0.1))
+        volumes.sfx = v < 0 ? 0 : v
+        this.menu.refresh()
+        return
+      }
+      case 'inc_music':
+        setMusic(Math.min(0xff, getMusic() + 0x19))
+        this.menu.refresh()
+        return
+      case 'dec_music':
+        setMusic(Math.max(0, getMusic() - 0x19))
+        this.menu.refresh()
+        return
+      case 'inc_voice':
+        volumes.voice = Math.min(1, Math.fround(volumes.voice + Math.fround(0.1)))
+        this.menu.refresh()
+        return
+      case 'dec_voice': {
+        const v = Math.fround(volumes.voice - Math.fround(0.1))
+        volumes.voice = v < 0 ? 0 : v
+        this.menu.refresh()
+        return
+      }
+      case 'inc_lvl': {
+        let s = Math.fround(this.selected + 1)
+        const top = this.highest < 0 ? 0 : this.highest
+        if (top < s) s = top
+        if (this.maps.length <= s) s = Math.fround(this.maps.length - 1)
+        this.selected = this.maps.length === 0 ? 0 : s
+        this.menu.refresh()
+        return
+      }
+      case 'dec_lvl': {
+        const s = Math.fround(this.selected - 1)
+        this.selected = s < 0 ? 0 : s
+        this.menu.refresh()
+        return
+      }
+      case 'togglefs':
+        void setFullscreen(!isFullscreen())
+        return
+      case 'bonuscontinue':
+        open('none')
+        g?.nextLevel()
+        return
+      case 'retry':
+        if (!g || g.lives < 1) return
+        // (fixed) the original takes a life here even from the grannydied page's Continue, after its death has taken one
+        // (0x422310): only Restart Level costs a life now
+        if (!g.tutorial && this.menu.name !== 'grannydied') g.setLives(g.lives - 1)
+        g.restart = true
+        open('none')
+        return
+      case 'nextlevel':
+        g?.requestNext()
+        return
+      case 'next_level_cut':
+        open('none')
+        g?.nextLevel()
+        return
+      case 'reset_confirm':
+        if (g && 0 < g.lives) open(g.bonus ? 'nobonusskip_confirm' : g.tutorial ? 'tutorial_restart_confirm' : 'restart_confirm')
+        else open('nomorelives_confirm')
+        return
+      case 'show_help':
+        // the game leaves fullscreen and opens its help page
+        void setFullscreen(false)
+        window.open('help/introduction.htm', '_blank')
+        return
+      case 'moregames':
+        void setFullscreen(false)
+        return
+      case 'endgame':
+        this.msg = ['', 'Quitter!', '']
+        open(this.main ? 'gameover' : 'gameover_cust')
+        g?.end()
+        return
+      case 'gameover':
+        g?.end()
+        open('mainmenu')
+        return
+      case 'demo_finished':
+        open('mainmenu')
+        return
+      case 'gameover_post':
+        // Granny's Quest: the score into the high scores (TODO), then their page; an adventure: the main menu
+        open(this.main ? 'highscores' : 'mainmenu')
+        return
+      case 'show_highscores':
+        open('highscores')
+        return
+    }
+    let m = /^select_profile([0-4])$/.exec(t)
+    if (m) {
+      // the current player saved; a player that does not exist yet is made first
+      this.savePlayer()
+      const n = +m[1]
+      if (!this.players[n]) return open('create_user' + n)
+      this.cur = n
+      this.loadPlayer()
+      open('mainmenu')
+      return
+    }
+    m = /^confirm_user([0-4])$/.exec(t)
+    if (m) {
+      // the name typed, its spaces at both ends gone (0x427bc0); empty, or "new_player" in any case: the input is emptied
+      const name = this.menu.input().replace(/^ +| +$/g, '')
+      if (name === '' || name.toLowerCase() === 'new_player') return this.menu.setInput('')
+      const n = +m[1]
+      // the new player has a new id; the current one is saved, and the new one loaded: it has no file yet, so the
+      // volumes go to their defaults
+      this.players[n] = { id: guid(), name, sfx: Math.fround(0.75), voice: 1, music: 0x80 }
+      open('mainmenu')
+      this.savePlayer()
+      this.cur = n
+      this.loadPlayer()
+      this.none = false
+      return
+    }
+    m = /^delete_user([0-4])$/.exec(t)
+    if (m) {
+      this.players[+m[1]] = null
+      store(PLAYERS, { players: this.players, last: this.cur })
+      open('profile_select')
+      return
+    }
+    // anything else: the main menu
+    open('mainmenu')
+  }
+
+  /** 0x41a6d0: the window loses the focus: a level being played pauses, and Granny's keys are let go */
+  deactivate() {
+    this.active = false
+    const g = this.game
+    if (!g || !g.active) return
+    if (!this.menu.busy()) this.menu.open('paused')
+    g.blur()
+  }
+  /** 0x427a90: the window is active again */
+  activate() {
+    this.active = true
+  }
+  /** the app's keys (0x41a780): Escape opens and closes the in-game menu, F pauses and switches the screen mode, H the
+      help, P pause/resume, Q the "end the game?" page. R (reload the data files, for the developers) and F2's screenshot
+      are left out. */
+  key(code: string) {
+    const g = this.game
+    const playing = !!g && g.active
+    switch (code) {
+      case 'Escape': // (in fullscreen the page holds Escape: holding it leaves fullscreen)
+        if (!playing) return
+        if (!this.menu.busy()) this.menu.open('ingame')
+        else if (this.menu.name === 'ingame') this.menu.open('none')
+        return
+      case 'KeyF':
+        if (g && !this.menu.busy()) this.menu.open('paused')
+        void setFullscreen(!isFullscreen())
+        return
+      case 'KeyH':
+        this.command('show_help')
+        return
+      case 'KeyP':
+      case 'MediaStop': // VK 0xb2
+        if (!playing) return
+        if (!this.menu.busy()) this.menu.open('paused')
+        else if (this.menu.name === 'paused') this.menu.open('none')
+        return
+      case 'KeyQ':
+      case 'BrowserBack': // VK 0xa6
+        if (playing && !this.menu.busy()) this.menu.open('end_confirm_q')
+        return
+    }
+  }
+
+  /* ---- the frame (0x41c380) ---- */
+  frame(g: CanvasRenderingContext2D, dt: number): Text[] {
+    cursor.hand = false
+    const game = this.game
+    if (!this.menu.busy()) {
+      game?.update(g, dt)
+      game?.updateTips(g, dt)
+    } else if (game?.active) game.update(g, 0)
+    else if (this.active && this.bg) {
+      // the background tile, moving one pixel a tick down and right
+      const im = ART[this.bg.key],
+        w = this.bg.w,
+        h = this.bg.h
+      this.bgX = Math.fround(this.bgX + dt)
+      if (w < this.bgX) this.bgX = Math.fround(this.bgX - w)
+      const o = ftol(this.bgX)
+      for (let i = -1, x = -w; i < ftol(640 / w); i++, x += w)
+        for (let j = -1, y = -h; j < ftol(480 / h) + 1; j++, y += h) g.drawImage(im.el, o + x, o + y)
+    }
+    const texts = game ? game.texts : []
+    return texts.concat(this.menu.draw(g, dt))
+  }
+}
+
+export { mouse, cursor }
