@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react'
-import { getSetting, setSetting } from './settings.ts'
+import { getSetting, setSetting, setFullscreen, isFullscreen } from './settings.ts'
 import { useStore, SPEED, TICKS_PER_SEC, mapFadeClock } from './store.ts'
 import Level from './Level.tsx'
 import { layout, face, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
@@ -773,6 +773,17 @@ export default function App() {
     pageT,
   }
   const [cursor, cursorHandlers] = useCursor()
+  /* the app's keys (0x438d80) that work everywhere: F switches the screen mode, H opens the help (the level also pauses
+     on F: Level). Not on a page that takes typing (the original reads them while a name is typed, too). */
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (takesKeyboard(page) || isRepeat(e)) return
+      if (e.code === 'KeyF') void setFullscreen(!isFullscreen())
+      else if (e.code === 'KeyH') useStore.getState().go({ target: 'show_help' })
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [page])
   /* Escape follows the page's key="27" link (ui.txt); arrows/Enter are the page's own (Page) */
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

@@ -175,6 +175,13 @@ export default function Level() {
         return
       } // the WndProc drops auto-repeat
       if (!menuRef.current) game.anyKey() // app+0xf2c7: a key closes the tips once they can be dismissed
+      // the app's keys (0x438d80): P (and the media Stop key) pause and resume; F pauses (App switches the screen mode)
+      if (e.code === 'KeyP' || e.code === 'MediaStop') {
+        if (!menuRef.current) open({ name: 'paused', extra: {} })
+        else if (menuRef.current.name === 'paused') open(null)
+        return
+      }
+      if (e.code === 'KeyF' && !menuRef.current) open({ name: 'paused', extra: {} })
       if (menuRef.current) {
         // the page has the keyboard; Escape follows its key="27" link
         if (e.code === 'Escape') {

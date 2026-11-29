@@ -291,7 +291,8 @@ export class App implements MenuApp {
     }
   }
 
-  /** the app's keys (0x40d3d0) */
+  /** the app's keys (0x40d3d0): O the in-game menu (open/close), Escape the window back from fullscreen, F pauses and
+      switches the screen mode, H the help, P pause/resume, Q the "end the game?" page; F2's screenshot is left out */
   key(code: string) {
     const g = this.game
     const playing = !!g && g.active
@@ -312,11 +313,13 @@ export class App implements MenuApp {
         this.command('show_help')
         return
       case 'KeyP':
+      case 'MediaStop': // VK 0xb2
         if (!playing) return
         if (!this.menu.busy()) this.menu.open('paused')
         else if (this.menu.name === 'paused') this.menu.open('none')
         return
       case 'KeyQ':
+      case 'BrowserBack': // VK 0xa6
         if (playing && !this.menu.busy()) this.menu.open('end_confirm_q')
         return
     }

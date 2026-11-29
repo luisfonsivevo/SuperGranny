@@ -100,7 +100,7 @@ export default function App({ app }: { app: Application }) {
     }
     const key = (e: KeyboardEvent) => {
       if (isRepeat(e)) return // the window procedure drops auto-repeat
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter'].includes(e.code)) e.preventDefault()
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'BrowserBack'].includes(e.code)) e.preventDefault()
       app.key(e.code)
       app.menu.key(e.code)
       app.game?.key(e.code, true)
