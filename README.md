@@ -27,6 +27,7 @@ advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`
 it. `scripts/` also has the tools used to port the games from their original executables (see `scripts/README.md`).
 The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
 available.
+
 `npm run make-preview -- sg2|sg2.5` makes the first level's picture the level selector shows a new player
 (`<game>/assets/previews/1.png`) with the game's own preview routine, running the game in headless Chrome.
 
