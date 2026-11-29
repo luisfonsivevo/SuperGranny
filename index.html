@@ -22,7 +22,8 @@
         color: inherit;
         text-decoration: none;
       }
-      a:hover {
+      /* only the name is underlined on hover, not the year */
+      a:hover .name {
         text-decoration: underline;
       }
       .year {
@@ -36,8 +37,12 @@
   </head>
   <body>
     <!-- each game's icon is the one in its exe; the year it came out, in grey so it does not read as part of the name -->
-    <a href="sg1/"><img src="sg1/favicon.ico" alt="" />Super Granny <span class="year">(2004)</span></a>
-    <a href="sg2/"><img src="sg2/favicon.ico" alt="" />Super Granny 2 <span class="year">(2005)</span></a>
-    <a href="sg3/"><img src="sg3/favicon.ico" alt="" />Super Granny 3 <span class="year">(2006)</span></a>
+    <a href="sg1/"><img src="sg1/favicon.ico" alt="" /><span class="name">Super Granny</span> <span class="year">(2004)</span></a>
+    <a href="sg2/"
+      ><img src="sg2/favicon.ico" alt="" /><span class="name">Super Granny 2</span> <span class="year">(2005)</span></a
+    >
+    <a href="sg3/"
+      ><img src="sg3/favicon.ico" alt="" /><span class="name">Super Granny 3</span> <span class="year">(2006)</span></a
+    >
   </body>
 </html>
