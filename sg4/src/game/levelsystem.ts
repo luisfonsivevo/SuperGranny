@@ -2,7 +2,8 @@
    0x472450: its chunks' particle files, 0x46fe40). */
 import { Chunk, System } from '../engine/objects.ts'
 import { Cur, type SList } from '../sexp.ts'
-import { PositionChunk, KeyboardChunk } from '../engine/systems.ts'
+import { PositionChunk, KeyboardChunk, CollisionChunk } from '../engine/systems.ts'
+import { LandRenderChunk } from './land.ts'
 import type { GameObject } from '../engine/objects.ts'
 import { player } from '../profiles.ts'
 
@@ -17,14 +18,32 @@ export class LevelSystem extends System {
   exit: GameObject | null = null // +0x88
   cats: GameObject[] = [] // +0x6c (+0x98 their count)
   collectibles = 0 // +0xa8
+  hidden: GameObject[] = [] // +0x3c: hidden ladders, shown when the last cat is in
+  catsLeft = 0 // +0x9c
+  rescued = 0 // +0x1d4
+  points = 0 // +0x1c0
+  finished = false
   constructor() {
     super('LEVS')
+  }
+  /** 0x451dc0: a granny in the exit (TODO: her points) */
+  grannyIn(_g: GameObject) {}
+  /** 0x451ab0: the level done (TODO: menus/single_summary.txt first): the level's result 1 */
+  finish() {
+    if (this.finished) return
+    this.finished = true
+    ;(this.man as unknown as { result: number }).result = 1
   }
   /** 0x4543e0 (in part): the level's objects counted as they come */
   override objectAdded(o: GameObject) {
     if (o.cls === 'GrandmaExit') this.exit = o
-    else if (o.cls === 'Cat') this.cats.push(o)
-    else if (o.cls === 'Collectible') this.collectibles++
+    else if (o.cls === 'Cat') {
+      this.cats.push(o)
+      this.catsLeft++
+    } else if (o.cls === 'HiddenLadder') {
+      this.hidden.push(o)
+      o.chunk<LandRenderChunk>('LRND')?.hide()
+    } else if (o.cls === 'Collectible') this.collectibles++
     else if (o.cls === 'Grandma') {
       this.grannies.push(o)
       if (this.grannies.length === 1) this.granny = o
@@ -56,6 +75,22 @@ export class ParticleRenderSystem extends System {
   make() {
     return new ParticleChunk()
   }
+}
+
+/** 0x4505f0: a cat in at a cat door (its `n`th): its points; the last one opens the exit and shows the hidden
+    ladders (0x43cae0) */
+export function catIn(levs: LevelSystem, _g: GameObject | null, n: number) {
+  levs.catsLeft--
+  if (levs.catsLeft === 0) {
+    if (levs.exit) (levs.exit as GameObject & { open: boolean }).open = true
+    for (const h of levs.hidden) {
+      h.chunk<LandRenderChunk>('LRND')?.show()
+      const c = h.chunk<CollisionChunk>('COLI')
+      if (c) c.othersCollide = true
+    }
+  }
+  levs.rescued++
+  levs.points += n * 10
 }
 
 /** 0x4306b0: a granny's keys (her keyboard chunk's map), the profile's single-player ones or the second player's */

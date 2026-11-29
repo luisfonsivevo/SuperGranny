@@ -29,6 +29,7 @@ import { AISystem, NewtonSystem } from './physics.ts'
 import { LandRenderSystem, type TileSet } from './land.ts'
 import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
 import { GAME_CLASSES } from './classes.ts'
+import { AICatChunk } from './character.ts'
 import { Process, current, run } from '../process.ts'
 import { UserInterface } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
@@ -80,7 +81,9 @@ export class Level extends ObjectsManager {
     const k = new KeyboardSystem()
     k.receivers.push(this)
     this.addSystem(k)
-    this.addSystem(new AISystem())
+    const ai = new AISystem()
+    ai.makers.set('CAT', () => new AICatChunk())
+    this.addSystem(ai)
     this.addSystem(new PositionSystem())
     this.addSystem(new NewtonSystem())
     this.addSystem(new CollisionsSystem())

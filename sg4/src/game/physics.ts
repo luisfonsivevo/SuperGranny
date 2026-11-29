@@ -103,9 +103,6 @@ export abstract class AIChunk extends Chunk {
   think(_dt: number) {}
 }
 
-/** AICatChunk (its think 0x426ac0): a cat's AI (TODO) */
-export class AICatChunk extends AIChunk {}
-
 /** AISystem: each update, the map of what is in each of the 25 x 17 cells (the OR of the AI flags of the chunks the
     collision grid has there), then each enabled AI chunk thinks */
 export class AISystem extends System {
@@ -114,7 +111,6 @@ export class AISystem extends System {
   makers = new Map<string, () => AIChunk>()
   constructor() {
     super('AISY', ['COLI'])
-    this.makers.set('CAT', () => new AICatChunk())
   }
   /** 0x44da70: a chunk of the kind its id names */
   make(id: string): Chunk {

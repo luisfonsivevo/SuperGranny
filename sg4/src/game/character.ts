@@ -8,9 +8,10 @@
    - Its intents, LEFT RGHT "  UP" DOWN, come as messages (its keys translated by its keyboard chunk) each update one
      is held; the first update of one is its "pressed" flag. */
 import { SpriteRenderChunk } from '../engine/systems.ts'
-import { rand } from '../engine/sound.ts'
+import { play as playSound, rand } from '../engine/sound.ts'
 import { CELL, CollisionsSystem, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
+import { AIChunk } from './physics.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
 
@@ -324,16 +325,231 @@ export class BaseCharacter extends BaseMovable {
 
 export class Grandma extends BaseCharacter {
   override readonly cls: string = 'Grandma'
+  exiting = false // +0xa3
+  /** 0x42c920: a cat she meets follows her (in a single-player level, the main granny) */
+  override v23 = (o: GameObj) => {
+    const ai = o.chunk<AICatChunk>('AISY')
+    if (!ai) return
+    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+    const t = ai.target
+    if (t && t.cls === 'Grandma') {
+      if (t === levs.granny || t === this || levs.multi || this !== levs.granny) return
+      ai.target = null
+      ai.timer = -1
+    }
+    if (ai.timer < 0) {
+      if (ai.target !== this) ai.timer = 3
+      ai.target = this
+    }
+    o.chunk<SpriteRenderChunk>('SPRT', 'LAST')?.anim.play('empty', true, true)
+    playSound('kitty_follow')
+  }
+  /** 0x42d3a0: an open exit takes her in */
+  override v17 = (o: GameObj) => {
+    if (!(o as { open?: boolean }).open || this.exiting) return
+    this.exiting = true
+    this.sprite().visible = false
+    this.busyTime = 0.4
+    this.busy = true
+    const facing = this.pos()!.facing ? '_r' : '_l'
+    o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(this.name.toLowerCase() + facing, false, true)
+    ;(this.man.system('LEVS') as { grannyIn?: (g: GameObject) => void }).grannyIn?.(this)
+  }
+  override update(dt: number) {
+    if (this.exiting) {
+      this.busyTime = f(this.busyTime - dt)
+      this.busy = this.busyTime > 0
+      if (!this.busy) (this.man.system('LEVS') as { finish?: () => void }).finish?.()
+      return true
+    }
+    const c = this.coli()!
+    if (this.landed || this.bars) {
+      c.canStandOnLadder = true
+      c.canClimb = true
+      c.canMonkeyWalk = true
+    }
+    if (!this.characterUpdate(dt)) return true
+    return this.movableUpdate()
+  }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v10?.(this, v, m as CollisionChunk, t as CollisionChunk)
   }
 }
 export class Cat extends BaseCharacter {
   override readonly cls: string = 'Cat'
+  exited = false // +0xa0
+  exitPlayed = false // +0xa1
+  startX = 0 // +0xa4
+  startY = 0 // +0xa8
+  respawn = false // +0xac
+  ai() {
+    return this.chunk<AICatChunk>('AISY')!
+  }
+  /** 0x42aa10: where it starts (its own entries' position) */
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    const p = this.pos()
+    if (p) {
+      this.startX = p.x
+      this.startY = p.y
+    }
+  }
+  /** 0x42d620: after its fall or its death, a cat is back where it started, following no one; in the cat door it
+      plays "exit" and then is gone */
+  override update(dt: number) {
+    const s = this.sprite(),
+      n = this.newt()!,
+      ai = this.ai()
+    if (!this.exited) {
+      const ok = this.characterUpdate(dt)
+      const p = this.pos()!
+      const alive = this.movableUpdate()
+      if (this.dead && s.anim.ended()) this.respawn = true
+      if (!alive || !ok || this.respawn) {
+        p.x = this.startX
+        p.y = this.startY
+        ai.target = null
+        this.dead = false
+        n.useGravity = true
+        this.respawn = false
+      }
+      if (!this.exited) return true
+    } else if (!this.exitPlayed) {
+      this.exitPlayed = true
+      playSound('cat_exited')
+      this.play('exit', true, true)
+      this.busy = true
+      ai.timer = -1
+      ai.target = null
+    }
+    return !s.anim.ended()
+  }
+  /** 0x42ad10: within 4 of the cat door's middle, in */
+  override v22 = (o: GameObj, v: Vec) => {
+    if (this.exited) return
+    if (Math.abs(v.x) >= 4) return
+    this.pos()!.x = o.pos()!.x
+    this.exited = true
+    const t = this.ai().target
+    ;(o as { catIn?: (g: GameObject | null) => void }).catIn?.(t && t.cls === 'Grandma' ? t : null)
+  }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v8?.(this, v, m as CollisionChunk, t as CollisionChunk)
   }
   override collidedBy(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v23?.(this, v, m as CollisionChunk, t as CollisionChunk)
+  }
+}
+
+/** 0x4327d0: the others' chunks in the cells a rectangle covers (x, y its top left), as the cells list them */
+export function inRect(coli: CollisionsSystem, x: number, y: number, w: number, h: number) {
+  const cl = (v: number, hi: number) => Math.min(hi, Math.max(0, v))
+  const x0 = cl(Math.trunc(Math.floor(x / CELL)), 24),
+    x1 = cl(Math.trunc(Math.floor((x + w) / CELL)), 24),
+    y0 = cl(Math.trunc(Math.floor(y / CELL)), 16),
+    y1 = cl(Math.trunc(Math.floor((y + h) / CELL)), 16)
+  const out: CollisionChunk[] = []
+  for (let cx = x0; cx <= x1; cx++)
+    for (let cy = y0; cy <= y1; cy++)
+      for (const c of coli.cell(cx, cy)) {
+        const p = c.pos
+        if (!c.disabled && c.x0 + p.x <= x + w && x <= c.x1 + p.x && c.y0 + p.y <= y + h && y <= c.y1 + p.y) out.push(c)
+      }
+  return out
+}
+
+/** AICatChunk (ctor: +0x2c -1, active +0x3a; think 0x426ac0): a cat following a granny keeps near her, some way behind
+    (a random 5..15 behind her facing, chosen again every 5..10 seconds or when she turns; none while either is on a
+    ladder or she rides something), sending itself LEFT/RGHT, and "  UP"/DOWN on a ladder towards her height */
+export class AICatChunk extends AIChunk {
+  target: BaseCharacter | null = null // +0x24
+  timer = -1 // +0x2c
+  turnTime = 0 // +0x30
+  offset = 0 // +0x34
+  facing = 0 // +0x38
+  aligned = false // +0x39
+  active = true // +0x3a
+  override think(dt: number) {
+    if (!this.active) return
+    const cat = this.obj as BaseCharacter
+    const n = cat.newt()!,
+      p = cat.pos()!,
+      c = cat.coli()!
+    const coli = cat.man.system<CollisionsSystem>('COLI')!
+    this.timer = f(this.timer - dt)
+    const bx = p.x + c.x0 + 4,
+      bw = c.x1 - c.x0 - 8
+    let onLadder = false,
+      downOnly = false
+    for (const o of inRect(coli, bx, p.y + c.y0 + 1, bw, c.y1 - c.y0))
+      if (o.ai & 2) {
+        onLadder = true
+        downOnly = ((o.ai >> 5) & 1) !== 0
+        break
+      }
+    let ladderBelow = false,
+      groundBelow = false
+    for (const o of inRect(coli, bx, p.y + c.y1 + 10, bw, c.y1 - c.y0 - 20)) {
+      if (o.helper) continue
+      if (o.ai & 2) {
+        ladderBelow = true
+        break
+      }
+      if (o.ai !== 0 && !(o.ai & 2)) groundBelow = true
+    }
+    const g = this.target
+    if (!g) return
+    const gp = g.pos()!
+    this.turnTime = f(this.turnTime - dt)
+    if (this.turnTime < 0 || this.facing !== gp.facing) {
+      this.offset = f(((rand() % 1000) / 1000) * 10 + 5)
+      this.turnTime = f(5 + ((rand() % 1000) / 1000) * 5)
+      if (gp.facing) this.offset = -this.offset
+      this.facing = gp.facing
+    }
+    const gn = g.newt()
+    const riding = g.wasStanding && (gn?.lastMoveY ?? 0) !== 0
+    if (g.wasLadder || g.wasTop || cat.wasLadder || cat.wasTop || cat.ladder || riding) this.offset = 0
+    const dy = gp.y - p.y
+    let left = false,
+      right = false
+    if (Math.abs(dy) >= 16) {
+      if (Math.abs(dy) > 16) {
+        if (this.aligned) {
+          this.aligned = false
+          p.facing = p.x < gp.x ? 1 : 0
+        }
+        if (p.facing === 0) left = true
+        else right = true
+      }
+    } else {
+      const k = riding ? 2 : 8
+      if (riding) n.vx = 0
+      const d = this.offset + gp.x - p.x
+      if (d < -k && gp.x - p.x < -k) {
+        if (p.facing) n.vx = 0
+        p.facing = 0
+        left = true
+      }
+      if (d <= k || gp.x - p.x <= k) this.aligned = true
+      else {
+        if (p.facing === 0) n.vx = 0
+        p.facing = 1
+        right = true
+        this.aligned = true
+      }
+    }
+    const down = dy > 16 && ((onLadder && !groundBelow) || ladderBelow)
+    const up = dy < -16 && onLadder && !downOnly
+    const send = (code: string) => cat.message(code)
+    if (left && (!cat.ladderWas || cat.landedWas || !cat.lL) && !up && !down) send('LEFT')
+    if (right && (!cat.ladderWas || cat.landedWas || !cat.lR)) {
+      if (up) send('  UP')
+      else if (down) send('DOWN')
+      else send('RGHT')
+    } else {
+      if (up) send('  UP')
+      if (down) send('DOWN')
+    }
   }
 }

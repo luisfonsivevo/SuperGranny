@@ -13,6 +13,7 @@ import type { Chunk } from '../engine/objects.ts'
 import { CollisionChunk, PositionChunk, type Vec } from '../engine/systems.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
+import { catIn, LevelSystem } from './levelsystem.ts'
 
 const f = Math.fround
 type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
@@ -159,6 +160,12 @@ export class HiddenLadder extends Ladder {
 
 export class CatExit extends GameObj {
   override readonly cls: string = 'CatExit'
+  count = 0 // +0x48
+  /** 0x43cc30 */
+  catIn(g: GameObject | null) {
+    this.count++
+    catIn(this.man.system<LevelSystem>('LEVS')!, g, this.count)
+  }
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v13')(this, o, v, t, m)
   }
@@ -168,6 +175,7 @@ export class CatExit extends GameObj {
 }
 export class GrandmaExit extends GameObj {
   override readonly cls: string = 'GrandmaExit'
+  open = false // +0x44
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v13')(this, o, v, t, m)
   }
