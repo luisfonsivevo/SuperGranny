@@ -125,6 +125,22 @@ export class Game implements ThrowGame {
     this.level = index - 1
     void this.nextLevel().then(() => (this.lights = 1))
   }
+  /** 0x408700: a Contest Mode game from the level at `index` (the flag is set once its first level is up) */
+  startContest(index: number) {
+    this.hud.setScore(0)
+    this.hud.setFlowerPower(0)
+    this.tournament = false
+    this.lights = 1
+    this.cantMove = false
+    this.cantDig = false
+    this.timers = true
+    this.frozen = false
+    this.level = index - 1
+    void this.nextLevel().then(() => {
+      this.lights = 1
+      this.tournament = true
+    })
+  }
   /** 0x4087c0 */
   end() {
     if (voice.tutorial?.playing) voice.tutorial.stop()

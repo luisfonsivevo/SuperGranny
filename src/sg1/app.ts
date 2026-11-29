@@ -3,7 +3,8 @@
    frame see it: the settings, the level list, the toggles, the texts the pages ask for, the commands their links send,
    and the frame (0x40dec0) that runs the game under the menu.
    The game is the full version: WildTangent's licence state (DAT_0043fa6c+0x70) is 0, so the demo pages and the
-   unlock and buy screens never show, and with no leaderboard (+0x191) Contest Mode is not offered. */
+   unlock and buy screens never show. Contest Mode is offered as if WildTangent's leaderboard (+0x191) were there, but
+   without its online parts (offline()). */
 import { node, val } from './db.ts'
 import { text, has } from './archive.ts'
 import { parseXml, at, child, textOf } from './xml.ts'
@@ -19,6 +20,19 @@ type CursorCell = { x: number; y: number; w: number; h: number; px: number; py: 
 export type MapEntry = { file: string; skin: string; name: string }
 
 const ftol = Math.trunc
+
+/** Contest Mode without WildTangent's online parts: its page loses "Show High Scores" and the "latest contests" line, and
+    its game over page loses "Post high score", its other link (to the game over page) saying "Continue" */
+function offline() {
+  const pages = node('ui/pages')
+  const t = child(pages, 'tournament')
+  if (t) t.kids = t.kids.filter(k => k.attrs.target !== 'show_highscores' && k.tag !== 'desc')
+  const go = child(pages, 'tournament_gameover')
+  if (go) {
+    go.kids = go.kids.filter(k => k.attrs.target !== 'gameover_postscore')
+    for (const k of go.kids) if (k.attrs.target === 'gameover') k.attrs.text = 'Continue'
+  }
+}
 
 export class App implements MenuApp {
   maps: MapEntry[] = [] // +0xf8
@@ -50,6 +64,7 @@ export class App implements MenuApp {
     this.selected = progress.highest
     this.game = game
     this.menu = new MenuDialog(this)
+    offline()
     if (!buildPages(name => this.toggle(name))) throw new Error('the menus did not build')
     const m = node('application/mouse')
     const cell = (k: string) => {
@@ -74,8 +89,10 @@ export class App implements MenuApp {
         return true // licence state 0
       case 'fullscreenavaliable':
         return fsAvailable()
+      case 'highscores':
+        return true // WildTangent's leaderboard is there: its Contest Mode, without the leaderboard (see offline())
       default:
-        return false // online_demo, download_demo, highscores (no leaderboard), download_hasmoreinfo (no moreInfoURL)
+        return false // online_demo, download_demo, download_hasmoreinfo (no moreInfoURL)
     }
   }
 
@@ -210,6 +227,12 @@ export class App implements MenuApp {
         open('none')
         g?.setLives(5)
         g?.start(ftol(this.selected))
+        return
+      case 'newtournament':
+        // (the licence's count of games played, app+0x104, is left out)
+        open('none')
+        g?.setLives(1)
+        g?.startContest(3)
         return
       case 'inc_sfx':
         volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
