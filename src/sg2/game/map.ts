@@ -48,7 +48,7 @@ export abstract class MapObject {
     return false
   }
   /** slot 10: Granny is on it */
-  touched() {}
+  touched(_granny?: unknown) {}
   /** slot 22 (0x4344b0) */
   blast() {
     this.blasted = true
@@ -102,6 +102,8 @@ export class GameMap {
   hearts = 0 // +0x504: the bonus hearts collected
   /** +0x4cc */
   hRespawns: MapObject[] = []
+  /** +0x478: the teleport targets, by landing (0x436da0) */
+  targets: (MapObject | null)[] = new Array<MapObject | null>(10).fill(null)
   constructor(
     name: string,
     readonly skin: LevelSkin, // +0x508
@@ -268,7 +270,7 @@ export class Debris implements Effect {
   constructor(
     private im: Img, // +0xc (with the alphamap +0x10 put on it)
     private src: [number, number, number, number], // +4
-    private p: [number, number, number], // +0x14
+    protected p: [number, number, number], // +0x14
     private v: [number, number, number], // +0x20
     private a: [number, number, number], // +0x2c
     private spin = 0, // +0x3c

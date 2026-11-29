@@ -33,6 +33,7 @@ import {
   type LandTile,
 } from './tiles.ts'
 import * as O from './objects.ts'
+import * as G from './gadgets.ts'
 import { Granny } from './granny.ts'
 import { Agent } from './agent.ts'
 import { Cat, cats } from './cat.ts'
@@ -321,6 +322,26 @@ export class Game implements ThrowGame {
         return new O.AgentSpawn(this)
       case 'AgentRespawn':
         return new O.AgentRespawn(this)
+      case 'SuperAgentSpawn':
+        return new O.SuperAgentSpawn(this)
+      case 'SuperAgentRespawn':
+        return new O.SuperAgentRespawn(this)
+      case 'HorizontalAgentRespawn':
+        return new O.HorizontalAgentRespawn(this)
+      case 'MovingPlatform':
+        return new G.MovingPlatform()
+      case 'MovingPlatformBase':
+        return new G.MovingPlatformBase()
+      case 'Teleport':
+        return new G.Teleport(this as unknown as G.GadgetGame)
+      case 'TeleportTarget':
+        return new G.TeleportTarget(this as unknown as G.GadgetGame)
+      case 'CrumblingTile':
+        return new G.CrumblingTile()
+      case 'AirJetBase':
+        return new G.AirJetBase()
+      case 'AirJet':
+        return new G.AirJet()
       case 'Exit':
         return new O.Exit(this)
       case 'CatDoor':
@@ -564,6 +585,10 @@ export class Game implements ThrowGame {
     this.actors.push(await Dog.make(this, n, spawn))
   }
   async makeAgent(n: XNode, spawn: MapObject) {
+    this.actors.push(await Agent.make(this, n, spawn))
+  }
+  /** 0x442c70: TODO (the agents' port): the super agent's own slots (vtable 0x488c08) */
+  async makeSuperAgent(n: XNode, spawn: MapObject) {
     this.actors.push(await Agent.make(this, n, spawn))
   }
   catFound() {

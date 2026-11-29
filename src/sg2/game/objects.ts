@@ -72,6 +72,7 @@ export type ObjGame = ThrowGame & {
   readonly editing: boolean
   makeDog(n: XNode, spawn: MapObject): Promise<void>
   makeAgent(n: XNode, spawn: MapObject): Promise<void>
+  makeSuperAgent(n: XNode, spawn: MapObject): Promise<void>
 }
 
 /** an object's animator: <animator>/<art>, <animator>/<animations>, its <sfx> */
@@ -148,6 +149,40 @@ export class AgentRespawn extends MapObject {
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     if (!this.game.editing) map.respawns.push(this) // 0x436d40
+  }
+}
+export class SuperAgentSpawn extends MapObject {
+  type = 13
+  constructor(private game: ObjGame) {
+    super()
+  }
+  /** 0x442c70: a super agent (an agent, vtable 0x488c08, +0xd64 set, +0xda4 1.05) of the skin's kind
+      (/levelskin/<skin>/superagent) */
+  async start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    await this.game.makeSuperAgent(node(map.skin.name + '/superagent')!, this)
+  }
+}
+export class SuperAgentRespawn extends MapObject {
+  type = 14
+  constructor(private game: ObjGame) {
+    super()
+  }
+  /** 0x442e10: into the map's super agent respawns (0x436d60) */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    if (!this.game.editing) map.superRespawns.push(this)
+  }
+}
+export class HorizontalAgentRespawn extends MapObject {
+  type = 0x3a
+  constructor(private game: ObjGame) {
+    super()
+  }
+  /** 0x442e40: into the map's sideways respawns (0x436d80) */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    if (!this.game.editing) map.hRespawns.push(this)
   }
 }
 

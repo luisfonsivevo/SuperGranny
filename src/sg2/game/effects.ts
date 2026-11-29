@@ -7,7 +7,7 @@
    Debris (the dug-up pieces) is in map.ts. */
 import type { Img } from '../archive.ts'
 import { Animator } from './anim.ts'
-import type { Effect } from './map.ts'
+import { Debris, type Effect } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
 import type { Font } from '../ui.ts'
 import type { Text } from '../menu.ts'
@@ -69,6 +69,30 @@ export class Sparkle implements Effect {
     g.globalAlpha = 1
     const [x, y] = this.p
     return -w < x && -h < y && x < w + 640 && y < h + 480
+  }
+}
+
+/** 0x411450 / 0x4114c0 set, 0x411570 update (vtable 0x4876a4): a piece (as Debris, still) carried in a straight line
+    from one point to another over `life` ticks, then gone */
+export class FromTo extends Debris {
+  private left: number // +0x60
+  private total: number // +0x5c
+  constructor(
+    im: Img,
+    src: [number, number, number, number],
+    private from: V3, // +0x44
+    private to: V3, // +0x50
+    life: number,
+  ) {
+    super(im, src, [...from], [0, 0, 0], [0, 0, 0], 0, 1)
+    this.left = this.total = life
+  }
+  update(g: CanvasRenderingContext2D, dt: number) {
+    this.left = single(this.left - dt)
+    if (this.left < 0) return false
+    const k = single(1 - this.left / this.total)
+    for (let i = 0; i < 3; i++) this.p[i] = single(k * single(this.to[i] - this.from[i]) + this.from[i])
+    return super.update(g, dt)
   }
 }
 
