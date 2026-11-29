@@ -116,3 +116,44 @@ export function checkSound(file: string, volume: number) {
     checks.set(file, s)
   })
 }
+
+/* ---- channels: a one-shot that can be asked whether it is still playing (FUN_00429910) ---- */
+export type Channel = { playing: boolean; stop(): void }
+/** plays a file on its own channel at a volume (0..1) */
+export function play(path: string, volume: number): Channel {
+  const ch: Channel & { src: AudioBufferSourceNode | null; stopped: boolean } = {
+    playing: true,
+    src: null,
+    stopped: false,
+    stop() {
+      this.stopped = true
+      this.playing = false
+      try {
+        this.src?.stop()
+      } catch {
+        /* ended */
+      }
+    },
+  }
+  if (!has(path)) {
+    ch.playing = false
+    return ch
+  }
+  decode(path).then(buf => {
+    if (!buf || ch.stopped) {
+      ch.playing = false
+      return
+    }
+    const s = ac().createBufferSource(),
+      g = ac().createGain()
+    g.gain.value = volume
+    s.buffer = buf
+    s.connect(g).connect(ac().destination)
+    s.onended = () => {
+      ch.playing = false
+    }
+    s.start()
+    ch.src = s
+  })
+  return ch
+}

@@ -8,6 +8,7 @@ import { ART } from './assetmap.ts'
 import { image, has } from './archive.ts'
 import { advance } from './cells.ts'
 import { menuSound, music, checkSound } from './audio.ts'
+import { rand } from './game/float.ts'
 import { artOf, pages, type Art, type Font, type Widget, type TextWidget, type LinkWidget, type SliderWidget } from './ui.ts'
 
 /** the app as the dialog calls it (the callback object at +0x94: slots 0 command, 4 usertext, 0xc get, 0x10 set) */
@@ -28,7 +29,6 @@ export type Text = { font: Font; text: string; x: number; y: number }
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc
-const rnd = () => Math.random() * 32767 // rand() / 32767 is taken as rand() * 3.05185094e-05 (DAT_0043533c)
 const RAND_K = Math.fround(3.05185094e-5)
 
 /* ---- the background splats (0x4181d0 / 0x4183c0) ---- */
@@ -75,14 +75,14 @@ export class MenuDialog {
     }
   }
   private pick() {
-    return this.splats[ftol(Math.fround(rnd() * RAND_K) * this.splats.length)] ?? null
+    return this.splats[ftol(Math.fround(rand() * RAND_K) * this.splats.length)] ?? null
   }
   /* 0x4183c0: the shape turned a random 0..359 degrees in place (corners it leaves keep their old pixels), a colour within
      +0..15 of r-8, g-8, b-8 painted through it into A, and white through it into B */
   private paint(s: Splat, x: number, y: number) {
     const w = s.shape.width,
       h = s.shape.height
-    const turn = ftol(Math.fround(rnd() * RAND_K) * 360)
+    const turn = ftol(Math.fround(rand() * RAND_K) * 360)
     const copy = canvas(w, h)
     copy.getContext('2d')!.drawImage(s.shape, 0, 0)
     const sg = s.shape.getContext('2d')!
@@ -91,7 +91,7 @@ export class MenuDialog {
     sg.rotate((turn * Math.PI) / 180)
     sg.drawImage(copy, -(w >> 1), -(h >> 1))
     sg.restore()
-    const add = () => ftol(Math.fround(rnd() * RAND_K) * -16)
+    const add = () => ftol(Math.fround(rand() * RAND_K) * -16)
     const col = `rgb(${(s.r - add()) & 255}, ${(s.g - add()) & 255}, ${(s.b - add()) & 255})`
     const a = alphaOf(s.shape)
     const tint = canvas(w, h),
@@ -206,8 +206,8 @@ export class MenuDialog {
         while (0 < ftol(this.acc)) {
           const s = this.pick()
           if (s) {
-            const y = 40 - ftol(Math.fround(rnd() * RAND_K) * -400)
-            const x = 160 - ftol(Math.fround(rnd() * RAND_K) * -320)
+            const y = 40 - ftol(Math.fround(rand() * RAND_K) * -400)
+            const x = 160 - ftol(Math.fround(rand() * RAND_K) * -320)
             this.wipe(s, x - (s.shape.width >> 1), y - (s.shape.width >> 1))
           }
           this.acc = Math.fround(this.acc - 1)
@@ -223,8 +223,8 @@ export class MenuDialog {
         while (0 < ftol(this.acc)) {
           const s = this.pick()
           if (s) {
-            const y = 40 - ftol(Math.fround(rnd() * RAND_K) * -400)
-            const x = 160 - ftol(Math.fround(rnd() * RAND_K) * -320)
+            const y = 40 - ftol(Math.fround(rand() * RAND_K) * -400)
+            const x = 160 - ftol(Math.fround(rand() * RAND_K) * -320)
             this.paint(s, x, y)
           }
           this.acc = Math.fround(this.acc - 1)

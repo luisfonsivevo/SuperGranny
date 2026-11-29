@@ -20,10 +20,13 @@ def main():
     for f in (int(a, 16) for a in sys.argv[3:]):
         print(f'== {f:08x}')
         insns = []
+        # to the padding after a ret (a function can return early)
+        after_ret = False
         for i in md.disasm(exe.read(f, 0x4000), f):
-            insns.append(i)
-            if i.mnemonic == 'ret':
+            if after_ret and i.mnemonic in ('int3', 'nop'):
                 break
+            insns.append(i)
+            after_ret = i.mnemonic == 'ret'
         stack = []
         for i in insns:
             op = i.op_str
