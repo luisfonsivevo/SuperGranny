@@ -1,0 +1,153 @@
+/* The game's effects:
+     AnimEffect  vtable 0x435428 (made by 0x406eb0 / 0x406f70 from game.txt <animeffect>, started 0x407080, update 0x407120):
+                 an animation of the fx set that moves; done when the animation ends (then kept for reuse, 0x409790)
+     Sparkle     vtable 0x4353e4 (set 0x407380, update 0x407400): a 4 x 4 piece of an fx picture that moves and fades
+     Thrown      vtable 0x435440 (set 0x407580, update 0x4077b0): Granny's key or watering can flying to its target
+   Debris (the dug-up pieces) is in map.ts. */
+import type { Img } from '../archive.ts'
+import { Animator } from './anim.ts'
+import type { Effect } from './map.ts'
+import { ftol, randUnit, single } from './float.ts'
+
+type V3 = [number, number, number]
+
+export class AnimEffect implements Effect {
+  p: V3 = [0, 0, 0] // +0x10
+  v: V3 = [0, 0, 0] // +0x1c
+  a: V3 = [0, 0, 0] // +0x28
+  constructor(readonly anim: Animator) {}
+  /** 0x407080 */
+  start(name: string, p: V3, v: V3, a: V3) {
+    this.p = [...p]
+    this.v = [...v]
+    this.a = [...a]
+    this.anim.play(name, 1)
+  }
+  /** 0x407120: false once its animation has ended (it is not drawn that frame) */
+  update(g: CanvasRenderingContext2D, dt: number) {
+    if (!this.anim.advance(dt, false)) return false
+    for (let i = 0; i < 3; i++) this.v[i] = single(dt * this.a[i] + this.v[i])
+    for (let i = 0; i < 3; i++) this.p[i] = single(dt * this.v[i] + this.p[i])
+    this.anim.draw(g, ftol(this.p[0]), ftol(this.p[1]))
+    return true
+  }
+}
+
+export class Sparkle implements Effect {
+  private alpha = 255 // +0x34
+  constructor(
+    private im: Img, // +0xc
+    private src: [number, number, number, number], // +4
+    private p: V3, // +0x10
+    private v: V3, // +0x1c
+    private a: V3, // +0x28
+    private fade: number, // +0x38: alpha lost a tick
+  ) {}
+  /** 0x407400: false once faded out or off the screen */
+  update(g: CanvasRenderingContext2D, dt: number) {
+    for (let i = 0; i < 3; i++) this.v[i] = single(dt * this.a[i] + this.v[i])
+    for (let i = 0; i < 3; i++) this.p[i] = single(dt * this.v[i] + this.p[i])
+    this.alpha = single(this.alpha - dt * this.fade)
+    if (this.alpha < 0) return false
+    const [sx, sy, w, h] = this.src
+    g.globalAlpha = Math.min(255, ftol(this.alpha)) / 255
+    g.drawImage(this.im.el, sx, sy, w, h, ftol(this.p[0]), ftol(this.p[1]), w, h)
+    g.globalAlpha = 1
+    const [x, y] = this.p
+    return -w < x && -h < y && x < w + 640 && y < h + 480
+  }
+}
+
+/** what a thrown item reaches: the locked door (type 0x11), a vine base (0x13) or a trap (0x14) */
+export type Target = {
+  typeId(): number
+  /** 0x41d250 (the door opens), 0x41e0a0 (the vine grows), 0x41e780 (the trap grows) */
+  reached(): void
+}
+export type ThrowGame = {
+  addSparkle(e: Effect): void
+  /** a vine base or trap of the map still unwatered (VineBase +0x20, AgentTrap +0x24 unset) */
+  thirsty(): boolean
+}
+/** the powerup spawn the item came from (Granny+0x5c): slot 9 puts the item back */
+export type ItemSpawn = {
+  respawn(): void
+}
+export class Thrown implements Effect {
+  private sparkT = 0 // +0x28
+  constructor(
+    private anim: Animator, // +4: the item's animator, playing "idle" (+8)
+    private target: Target, // +0x30
+    private spawn: ItemSpawn | null, // +0x34
+    private p: V3, // +0xc
+    private to: V3, // +0x18
+    private time: number, // +0x24
+    private fx: Img, // +0x2c
+    private game: ThrowGame,
+  ) {
+    this.anim.play('idle', 1)
+  }
+  /** 0x407600: a sparkle from where it is */
+  private sparkle(v: V3) {
+    const sx = randUnit() <= 0.5 ? 4 : 0
+    const sy = randUnit() <= 0.5 ? 4 : 0
+    const y = single(this.p[1] - 4 + single(single(randUnit() + 1) * 8))
+    const x = single(this.p[0] - 8 + single(randUnit() * 8))
+    this.game.addSparkle(new Sparkle(this.fx, [sx, sy, 4, 4], [x, y, 0], [...v], [0, single(0.01), 0], 10))
+  }
+  /** 0x4077b0: circles in on its target, a pixel nearer a tick while turning 3 a tick across its line to it, sparkling;
+      within a pixel of it, a burst of 100 sparkles and the target takes it. A watering can is put back at its spawn
+      while some vine base or trap is still dry. */
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
+    this.time = single(this.time - dt)
+    const d: V3 = [single(this.p[0] - this.to[0]), single(this.p[1] - this.to[1]), single(this.p[2] - this.to[2])]
+    let ax = single(-d[0]),
+      ay = d[1],
+      az = 0
+    const l2 = Math.sqrt(ax * ax + ay * ay)
+    if (l2 !== 0) {
+      ay = single(ay / l2)
+      ax = single(ax / l2)
+      az = 0 // 0 / the length
+    }
+    const old: V3 = [d[0], d[1], d[2]]
+    const k = single(dt * 3)
+    d[0] = single(k * ay + d[0])
+    d[1] = single(ax * k + d[1])
+    d[2] = single(az * k + d[2])
+    const l3 = Math.sqrt(d[2] * d[2] + d[1] * d[1] + d[0] * d[0])
+    if (l3 !== 0) for (let i = 0; i < 3; i++) d[i] = single(d[i] / l3)
+    const r = single(Math.sqrt(old[2] * old[2] + old[1] * old[1] + old[0] * old[0]) - dt)
+    for (let i = 0; i < 3; i++) this.p[i] = single(single(r * d[i]) + this.to[i])
+    this.anim.advance(dt + dt, true)
+    this.anim.draw(g, ftol(this.p[0]), ftol(this.p[1]) + 16)
+    this.sparkT = single(this.sparkT - dt)
+    if (this.sparkT < 0) {
+      const t = randUnit()
+      this.sparkT = single(t + t)
+      this.sparkle([0, single(-0.1), 0])
+    }
+    const dx = this.p[0] - this.to[0],
+      dy = this.p[1] - this.to[1],
+      dz = this.p[2] - this.to[2]
+    if (!(Math.sqrt(dx * dx + dy * dy + dz * dz) < 1)) return true
+    for (let i = 0; i < 100; i++) {
+      const ry = single(randUnit() - 0.5)
+      let vx = single(randUnit() - 0.5),
+        vy = ry,
+        vz = 0
+      const n = Math.sqrt(vx * vx + ry * ry)
+      if (n !== 0) {
+        vx = single(vx / n)
+        vz = 0 // 0 / the length
+        vy = single(ry / n)
+      }
+      const s = randUnit()
+      this.sparkle([single(s * vx), single(vy * s), single(vz * s)])
+    }
+    const t = this.target.typeId()
+    this.target.reached()
+    if ((t === 0x13 || t === 0x14) && this.game.thirsty()) this.spawn?.respawn()
+    return false
+  }
+}
