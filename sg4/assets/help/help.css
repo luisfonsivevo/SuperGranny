@@ -1,0 +1,61 @@
+body {
+	background : url('img/background.jpg');
+	background-repeat: no-repeat;
+	background-position: top center;
+	background-color: #000000;
+	margin: 0; /* it's good practice to zero the margin and padding of the body element to account for differing browser defaults */
+	padding: 0;
+	text-align: center; /* this centers the container in IE 5* browsers. The text is then set to the left aligned default in the #container selector */
+}
+
+
+.oneColFixCtrHdr #container {
+	width: 800px;  
+	/*background-image: url('img/background.jpg');
+	background-repeat: no-repeat; */
+	margin: 0 auto; /* the auto margins (in conjunction with a width) center the page */
+	text-align: left; /* this overrides the text-align: center on the body element. */
+}
+.oneColFixCtrHdr #mainContent {
+	padding: 0 20px; /* remember that padding is the space inside the div box and margin is the space outside the div box */
+	
+}
+.oneColFixCtrHdr #footer {
+	text-align: center; /* this centers the container in IE 5* browsers. The text is then set to the left aligned default in the #container selector */
+	padding: 0 10px; /* this padding matches the left alignment of the elements in the divs that appear above it. */
+}
+.oneColFixCtrHdr #footer p {
+	margin: 0; /* zeroing the margins of the first element in the footer will avoid the possibility of margin collapse - a space between divs */
+	padding: 10px 0; /* padding on this element will create space, just as the the margin would have, without the margin collapse issue */
+}
+a {
+	font-size: 11px;
+	color: #FFCC33;
+}
+a:link {
+	text-decoration: underline;
+}
+a:visited {
+	text-decoration: underline;
+	color: #CC00CC;
+}
+a:hover {
+	text-decoration: none;
+	color: #FFCC99;
+}
+a:active {
+	text-decoration: underline;
+	color: #FFCC99;
+}
+.legal {font-size: 11px}
+body,td,th {
+	font-family: Arial, Helvetica, sans-serif;
+	font-size: 14px;
+	color: #ffffff;
+}
+h1 {
+	font-size: 22px;
+}
+h2 {
+	font-size: 16px;
+}
