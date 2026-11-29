@@ -177,6 +177,12 @@ export class App implements MenuApp {
     if (this.maps.length <= progress.highest) progress.highest = this.maps.length - 1
     this.selected = progress.highest
   }
+  /** (the dev tools') level `i` done: the next one becomes reachable, as finishing it would make it, and it is saved */
+  completeLevel(i: number) {
+    this.reached(Math.min(i + 1, this.maps.length - 1))
+    this.save()
+    this.menu.refresh()
+  }
   /** 0x40dc00 */
   save() {
     saveSettings()

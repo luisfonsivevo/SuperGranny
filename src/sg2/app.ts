@@ -358,6 +358,15 @@ export class App implements MenuApp {
     this.selected = this.highest
     this.writeProgress(this.highest)
   }
+  /** (the dev tools') level `i` of Granny's Quest done for the current player: the next one becomes reachable, as
+      finishing it would make it (written to the adventure's progress) */
+  completeLevel(i: number) {
+    if (!this.players[this.cur]) throw new Error('no player is loaded')
+    this.adventure = ''
+    this.highest = this.progress('', this.cur)
+    this.reached(Math.min(i + 1, this.maps.length - 1))
+    this.menu.refresh()
+  }
   /** 0x422310: Granny died (only while no menu is up): a life goes, and a page says how, or the game is over */
   grannyDied(m1: string, m2: string, m3: string) {
     const g = this.game

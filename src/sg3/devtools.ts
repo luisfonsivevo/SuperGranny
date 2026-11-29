@@ -89,10 +89,6 @@ export function installDevTools() {
   }
   const g = globalThis as unknown as Record<string, unknown>
   for (const [k, t] of Object.entries(tools)) g[k] = t.fn
-  console.log(
-    '[sg3] dev tools (localhost / file:/// only):\n' +
-      Object.values(tools)
-        .map(t => '  ' + t.doc)
-        .join('\n'),
-  )
+  console.log('[sg3] dev tools (localhost / file:/// only):')
+  for (const t of Object.values(tools)) console.log(t.doc)
 }
