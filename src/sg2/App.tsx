@@ -2,7 +2,7 @@
    elements in the game's web fonts, and the cursor on its own canvas on top. One frame a display refresh, as the
    framework's loop (0x42a6xx) runs one a vertical blank: dt is the time since the last frame in ticks of 1/30 s
    (milliseconds * 0.03), averaged with the last frame's. The mouse is sampled for the frame like the framework's
-   (0x428300): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
+   (0x456510): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
 import { mouse, cursor, type Text } from './menu.ts'

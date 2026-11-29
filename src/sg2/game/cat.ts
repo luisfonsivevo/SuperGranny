@@ -1,4 +1,4 @@
-/* The cats (vtable 0x4353d4, ctor 0x404370, dtor 0x4043e0, init 0x404490, update 0x404820; actor type 1 0x405db0).
+/* The cats (vtable 0x4353d4, ctor 0x405220, dtor 0x4052f0, init 0x4053c0, update 0x4057a0; actor type 1 0x4073b0).
    Their states (+0x64):
      0 waiting at its spawn to be found   4 walking after her     7 on a ladder           10 going out of the cat door
      2 warping back in to its spawn       5 falling               9 warping out (the bog)
@@ -26,9 +26,9 @@ export type CatGame = {
   fx: { yellow: Img }
   animEffect(back: boolean, name: string, p: V3, v: V3, a: V3): void
   addSparkle(e: Effect): void
-  /** 0x4109f0: a cat was found */
+  /** 0x425340: a cat was found */
   catFound(): void
-  /** 0x410a60: a cat went out of the cat door; with `last`, the last one (then 0x409670 opens the exit, 0x410aa0) */
+  /** 0x4253c0: a cat went out of the cat door; with `last`, the last one (then 0x4146a0 opens the exit, 0x425400) */
   catSaved(last: boolean): void
 }
 
@@ -57,7 +57,7 @@ export class Cat extends Body {
   protected get map() {
     return this.game.map
   }
-  /** 0x4043e0 */
+  /** 0x4052f0 */
   dispose() {
     if (this.gone) return
     this.gone = true
@@ -65,7 +65,7 @@ export class Cat extends Body {
     if (cats.alive === 0) cats.lost = 0
   }
 
-  /** 0x404490 */
+  /** 0x4053c0 */
   static async make(game: CatGame, n: XNode, spawn: MapObject) {
     const c = new Cat(game)
     const an = child(n, 'animator')!
@@ -91,14 +91,14 @@ export class Cat extends Body {
     c.near = false
     return c
   }
-  /** 0x405db0 */
+  /** 0x4073b0 */
   kind() {
     return 1
   }
   private get cur() {
     return this.right ? this.leftAnim : this.rightAnim
   }
-  /** 0x404780 */
+  /** 0x4056f0 */
   setAnim(name: string, mode: 0 | 1 | 2) {
     this.leftAnim.play(name, mode)
     this.rightAnim.play(name, mode)
@@ -111,7 +111,7 @@ export class Cat extends Body {
     ;[this.x, this.y, this.z] = this.spawn.spawnPoint()
   }
 
-  /** 0x404820: false once it has gone out of the cat door */
+  /** 0x4057a0: false once it has gone out of the cat door */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny!
     if (this.state === 0 || this.state === 1) return this.waiting(g, dt, gr)

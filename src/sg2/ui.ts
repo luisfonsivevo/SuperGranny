@@ -20,8 +20,9 @@
      UIHelpLine          (no init) starts a row: the widgets after it with help_line="1" go on it
      UILevelPreviewPane  0x43f860  titlefont and subtitlefont (required), callback, xoff, yoff, help_line, and its parts
                                    decr (xoff - 120), incr (xoff + 120), level_name and sld (xoff), made from its children
-   (UIFramedInputText, UITable and UITableButton are the level editor's; UIHighscoreEntry and UILevelSelector are
-   registered but no page uses them.) */
+   (UIFramedInputText, UITable and UITableButton belong to the level editor and the custom adventures, which this port
+   leaves out, as the SG3 port does: they are not made. UIHighscoreEntry and UILevelSelector are registered but no page
+   uses them.) */
 import { bytes, has, type Recipe } from './archive.ts'
 import { val } from './db.ts'
 import { child, textOf, type XNode } from './xml.ts'
@@ -242,8 +243,7 @@ function make(n: XNode): Widget[] | null {
     case 'UITable':
     case 'UITableButton':
     case 'UIFramedInputText':
-      // the level editor's widgets (TODO: not ported yet; they show nothing)
-      return [{ cls: 'UIHelpLine', ...noBase }]
+      return [] // the level editor's and the custom adventures' widgets: no page of this port shows them (as in SG3's)
     case 'UIText': {
       const t = textWidget(n)
       return one(t && { ...t, cls: 'UIText' })

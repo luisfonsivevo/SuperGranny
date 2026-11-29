@@ -1,11 +1,11 @@
 /* settings.dat (read 0x40dcc0, written 0x40dc00 and by the app's dtor 0x40d080), kept in localStorage here: the sound FX
-   volume (DAT_0043fa64), the voice volume (DAT_0043fa60), the music volume (0..255, 0x4277b0 / 0x427750) and the highest
+   volume (DAT_0043fa64), the voice volume (DAT_0043fa60), the music volume (0..255, 0x4277b0 / 0x4555e0) and the highest
    level reached (app+0x120, which the selector starts on: app+0x124). A missing or short file gives the defaults: sfx 0.75,
    voice 1.0, music 128, level 0. The file also holds the screen mode; that is not kept here (the page is never put in
    fullscreen on its own).
    Fullscreen is the browser's: the page (document element) goes fullscreen, and (as in SG3) the Keyboard Lock API holds
    Escape so a short press reaches the game (the in-game menu) while holding it leaves fullscreen. In the original
-   (0x40d3d0) Escape leaves fullscreen. */
+   (0x41a780) Escape leaves fullscreen. */
 import { volumes, setMusic, getMusic } from './audio.ts'
 
 const KEY = 'sg2-settings'
@@ -42,7 +42,7 @@ export function loadSettings() {
   })
 }
 
-/* ---- screen mode (0x428850 is it fullscreen, 0x4287f0 set it) ---- */
+/* ---- screen mode (0x456b90 is it fullscreen, 0x456b30 set it) ---- */
 export const fsAvailable = () => !!document.fullscreenEnabled
 export const isFullscreen = () => !!document.fullscreenElement
 export async function setFullscreen(on: boolean) {

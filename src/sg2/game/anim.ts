@@ -1,6 +1,6 @@
-/* Animators (0x4036c0): an object's art (its <art_left> or <art_right> pictures), its animations by name, and its sounds by
-   name (the object's sfx.txt set). Animation parse 0x403460, frame parse 0x4031d0, play 0x403a10, advance 0x403630, draw
-   0x4035e0; sound lists 0x41ff20, an entry 0x41fdd0, play 0x420010. */
+/* Animators (0x404550): an object's art (its <art_left> or <art_right> pictures), its animations by name, and its sounds by
+   name (the object's sfx.txt set). Animation parse 0x4041e0, frame parse 0x403eb0, play 0x4048a0, advance 0x4044c0, draw
+   0x404410; sound lists 0x4484a0, an entry 0x448250, play 0x448590. */
 import type { Img } from '../archive.ts'
 import { image } from '../archive.ts'
 import { val } from '../db.ts'
@@ -10,7 +10,7 @@ import { rand } from './float.ts'
 
 type Frame = { img: Img; sx: number; sy: number; sw: number; sh: number; ax: number; ay: number; dur: number }
 
-/* 0x4031d0: "n:t" is cell n of 32 x 32 cells, 64 to a picture (8 a row), anchored at (16, 32); "(x,y,w,h,ax,ay):t" is
+/* 0x403eb0: "n:t" is cell n of 32 x 32 cells, 64 to a picture (8 a row), anchored at (16, 32); "(x,y,w,h,ax,ay):t" is
    picture x / 256 at (x % 256, y), anchored at (ax, ay), with ax taken from the right for the left-facing art */
 function parseFrame(tok: string, arts: Img[], left: boolean): Frame {
   if (!tok.startsWith('(')) {
@@ -54,7 +54,7 @@ class Animation {
 
 /* ---- sounds ---- */
 type Entry = { kind: 0 | 1 | 2; file: string } // 0 voice, 1 music, 2 sfx
-/** the voice lines already spoken in this level (DAT_0043faa8; emptied as a level loads, 0x420170) */
+/** the voice lines already spoken in this level (DAT_0043faa8; emptied as a level loads, 0x448740) */
 export const spoken = new Set<string>()
 /** the voice playing (DAT_0043faa0), and the tutorial's narration (DAT_0043fac0) */
 export const voice: { now: Channel | null; tutorial: Channel | null; inTutorial: boolean } = {
@@ -70,16 +70,18 @@ export class SoundList {
       return { kind: t === 'sfx' ? 2 : t === 'music' ? 1 : 0, file: val(k, 'file') ?? '' }
     })
   }
-  /** 0x420010: a random entry; a voice line is picked again (up to 10 times) while a voice is playing (or, in a tutorial,
-      its narration) or the line was already spoken this level, and dropped if the last pick is still one of those */
-  play() {
+  /** 0x448590: entry `at`, or (at < 0) a random one (rand() % count); a voice line is picked again at random (up to 10
+      times) while it may not play: while a voice is playing, while the tutorial's narration is (in a tutorial), when the
+      line was already spoken this level, and in a tutorial at all; it is dropped if the last pick still may not */
+  play(at = -1) {
     const n = this.list.length
     if (!n) return
-    const pick = () => this.list[Math.trunc(Math.fround(rand() * Math.fround(3.05185094e-5)) * n)]
-    const blocked = (e: Entry) => (voice.inTutorial && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file)
-    let e = pick()
-    for (let i = 0; e.kind === 0 && blocked(e) && i < 10; i++) e = pick()
-    if (e.kind === 0 && blocked(e)) return
+    const pick = () => this.list[rand() % n]
+    const tut = voice.inTutorial
+    const blocked = () => (tut && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file) || tut
+    let e = at < 0 ? pick() : this.list[at]
+    for (let i = 0; e.kind === 0 && blocked() && i < 10; i++) e = pick()
+    if (e.kind === 0 && blocked()) return
     if (e.kind === 2) play(e.file, volumes.sfx)
     else if (e.kind === 0) {
       voice.now = play(e.file, volumes.voice)
@@ -95,7 +97,7 @@ export class Animator {
   sound: SoundList | null = null // +0x2c
   name = ''
   private constructor() {}
-  /** 0x4036c0: `art` its pictures, `anims` its <animations>, `sfx` its sound set (or null); `left`: anchors from the right */
+  /** 0x404550: `art` its pictures, `anims` its <animations>, `sfx` its sound set (or null); `left`: anchors from the right */
   static async make(art: XNode, anims: XNode, sfx: XNode | null, left: boolean) {
     const a = new Animator()
     const imgs: Img[] = []
@@ -113,8 +115,9 @@ export class Animator {
     for (const k of sfx?.kids ?? []) a.sounds.set(k.tag, new SoundList(k))
     return a
   }
-  /** 0x403a10: mode 0 silent, 1 its sound once, 2 its sound again each time it loops */
-  play(name: string, mode: 0 | 1 | 2 = 1) {
+  /** 0x4048a0: mode 0 silent, 1 its sound once, 2 its sound again each time it loops; `at`: which entry of the sound
+      list (-1: a random one) */
+  play(name: string, mode: 0 | 1 | 2 = 1, at = -1) {
     const an = this.anims.get(name) ?? null
     this.cur = an
     this.name = name
@@ -126,15 +129,15 @@ export class Animator {
     if (mode === 0) this.sound = null
     else {
       this.sound = this.sounds.get(name) ?? null
-      this.sound?.play()
+      this.sound?.play(at)
     }
     return an
   }
-  /** 0x4039e0: a sound of the set by name */
+  /** 0x404870: a sound of the set by name (a random entry) */
   sfx(name: string) {
     this.sounds.get(name)?.play()
   }
-  /** 0x403630: false once a non-looping animation has passed its last frame */
+  /** 0x4044c0: false once a non-looping animation has passed its last frame */
   advance(dt: number, loop: boolean): boolean {
     const a = this.cur
     if (!a) return true
@@ -155,7 +158,7 @@ export class Animator {
     }
     return ok
   }
-  /** 0x4035e0: the frame at (x - ax, y - ay) */
+  /** 0x404410: the frame at (x - ax, y - ay) */
   draw(g: CanvasRenderingContext2D, x: number, y: number) {
     const a = this.cur
     if (!a) return

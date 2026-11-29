@@ -1,5 +1,5 @@
-/* The stray dogs (vtable 0x43541c, ctor 0x405dc0, init 0x405e90, update 0x4061e0, squished 0x4061d0; actor type 2
-   0x406ea0). Their states (+0x34):
+/* The stray dogs (vtable 0x43541c, ctor 0x4073c0, init 0x407520, update 0x407890, squished 0x407880; actor type 2
+   0x408a30). Their states (+0x34):
      0 warping in     2 walking            4 falling   6 held in a hole     0xc attacking Granny
      1 idle           3 running at Granny  5 landing   7 hit by her purse
    (9 and 0xd are handled but never entered.) A dog falls into holes but never climbs out; when the hole fills in, it
@@ -34,7 +34,7 @@ export class Dog extends Body {
     return this.game.map
   }
 
-  /** 0x405e90 */
+  /** 0x407520 */
   static async make(game: ActorGame, n: XNode, spawn: MapObject) {
     const d = new Dog(game)
     const an = child(n, 'animator')!
@@ -53,25 +53,25 @@ export class Dog extends Body {
     d.thinkT = single(randUnit() * 300)
     return d
   }
-  /** 0x406ea0 */
+  /** 0x408a30 */
   kind() {
     return 2
   }
   private get cur() {
     return this.right ? this.rightAnim : this.left
   }
-  /** 0x4060e0 */
+  /** 0x407780 */
   setAnim(name: string, mode: 0 | 1 | 2) {
     this.left.play(name, mode)
     this.rightAnim.play(name, mode)
     return this.cur
   }
-  /** 0x4061d0: the hole it was held in filled in: gone, back in 300 ticks */
+  /** 0x407880: the hole it was held in filled in: gone, back in 300 ticks */
   squish() {
     this.respawnT = 300
   }
 
-  /** 0x4061e0: false (taken off the map) without Granny */
+  /** 0x407890: false (taken off the map) without Granny */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny
     if (!gr) return false

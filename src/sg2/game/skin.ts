@@ -1,14 +1,14 @@
-/* The level skin (Game+0x90; vtable 0x43546c, init 0x415580, draw 0x415990): the pictures the tiles are drawn from, the dig
+/* The level skin (Game+0x90; vtable 0x43546c, init 0x436fb0, draw 0x437700): the pictures the tiles are drawn from, the dig
    masks, the darkness of a level with its lights off, and the background, its objects drawn into a screen-sized picture
    (+0x18) each frame and that drawn to the screen.
-   Background objects: SimpleMapBackgroundObject (0x415ab0 / 0x415b40), AnimatedMapBackgroundObject (0x415e20 / 0x416010),
-   MapBackgroundSprinkler (0x4160d0 / 0x416370) with its leaves (MapLeafSprinkle 0x4165a0 / 0x416650) and snowflakes
-   (MapSnowflake 0x416860 / 0x416930). */
+   Background objects: SimpleMapBackgroundObject (0x437820 / 0x437920), AnimatedMapBackgroundObject (0x437be0 / 0x437ef0),
+   MapBackgroundSprinkler (0x438100 / 0x4383a0) with its leaves (MapLeafSprinkle 0x4385d0 / 0x438670) and snowflakes
+   (MapSnowflake 0x438880 / 0x4389a0). */
 import type { Img } from '../archive.ts'
 import { image } from '../archive.ts'
 import { node, val } from '../db.ts'
 import { child, type XNode } from '../xml.ts'
-import { ftol, randUnit, single } from './float.ts'
+import { ftol, rand, randUnit, single } from './float.ts'
 
 /** a picture node (FUN_004267b0): its bitmap with its alphamap */
 export async function pic(n: XNode | null | undefined): Promise<Img | null> {
@@ -25,7 +25,9 @@ type BackgroundObject = {
   draw(g: CanvasRenderingContext2D, dt: number): void
 }
 
-/* 0x415b40: moves, wraps into one picture's size either way, and tiles the screen from there */
+/* 0x437920: moves, tiles the screen from there (across only without donttilex, down only without donttiley), then wraps:
+   past the screen's width plus its own size either way it comes back on the other side (down, by the screen's width,
+   as the original reads it, to go off the bottom) */
 class Simple implements BackgroundObject {
   x = 0 // +0x14
   y = 0
@@ -33,6 +35,8 @@ class Simple implements BackgroundObject {
   vx = 0 // +0x20
   vy = 0
   vz = 0
+  private tileX: boolean // +0x10
+  private tileY: boolean // +0x11
   constructor(
     private im: Img,
     n: XNode,
@@ -41,6 +45,9 @@ class Simple implements BackgroundObject {
     this.y = single(num(at(n, 'position'), 'y'))
     this.vx = single(num(at(n, 'velocity'), 'x'))
     this.vy = single(num(at(n, 'velocity'), 'y'))
+    const bool = (k: string) => (parseInt(n.attrs[k], 10) || 0) !== 0 && n.attrs[k].toLowerCase() !== 'false'
+    this.tileX = n.attrs.donttilex === undefined || !bool('donttilex')
+    this.tileY = n.attrs.donttiley === undefined || !bool('donttiley')
   }
   draw(g: CanvasRenderingContext2D, dt: number) {
     const w = this.im.w,
@@ -48,32 +55,50 @@ class Simple implements BackgroundObject {
     this.x = single(dt * this.vx + this.x)
     this.y = single(dt * this.vy + this.y)
     this.z = single(dt * this.vz + this.z)
-    while (w < this.x) this.x = single(this.x - w)
-    while (this.x < -w) this.x = single(w + this.x)
-    while (h < this.y) this.y = single(this.y - h)
-    while (this.y < -h) this.y = single(h + this.y)
     const nx = Math.max(1, Math.trunc(640 / w) + 1),
       ny = Math.max(1, Math.trunc(480 / h) + 1)
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) g.drawImage(this.im.el, ftol(w * i + this.x), ftol(h * j + this.y))
+    for (let i = 0; i < nx; i++) {
+      for (let j = 0; j < ny; j++) {
+        g.drawImage(this.im.el, ftol(w * i + this.x), ftol(h * j + this.y))
+        if (!this.tileY) break
+      }
+      if (!this.tileX) break
+    }
+    if (w + 640 < this.x) this.x = -w
+    if (this.x < -w) this.x = w + 640
+    if (h + 640 < this.y) this.y = -h
+    if (this.y < -h) this.y = h + 480
   }
 }
 
-/* 0x416010: a frame every 2 ticks; after the last, the first frame waits <animpause> ticks, not drawn */
+/* 0x437ef0: waits out its pause (<initpause> first, then <animpause> after each round), not drawn; moves by its
+   <velocity>, a frame every 2 ticks; once it has left the screen it comes back on the other side, after 15 ticks */
 class Animated implements BackgroundObject {
   private t = 2 // +0x10
   private i = 0 // +0x14
-  private pause = 0 // +0x28
+  private pause: number // +0x28
+  private vx: number // +0x3c
+  private vy: number // +0x40
+  private z = 0 // +0x38
   constructor(
     private frames: Img[],
-    private x: number,
-    private y: number,
-    private animpause: number,
-  ) {}
+    private x: number, // +0x30
+    private y: number, // +0x34
+    private animpause: number, // +0x2c
+    n: XNode,
+  ) {
+    this.pause = n.attrs.initpause !== undefined || child(n, 'initpause') ? single(num(n, 'initpause')) : 0
+    const v = child(n, 'velocity')
+    this.vx = v ? single(num(v, 'x')) : 0
+    this.vy = v ? single(num(v, 'y')) : 0
+  }
   draw(g: CanvasRenderingContext2D, dt: number) {
     if (0 < this.pause) {
       this.pause = single(this.pause - dt)
       return
     }
+    this.x = single(dt * this.vx + this.x)
+    this.y = single(dt * this.vy + this.y)
     this.t = single(this.t - dt)
     if (this.t < 0) {
       this.i++
@@ -83,11 +108,28 @@ class Animated implements BackgroundObject {
         this.pause = this.animpause
       }
     }
-    g.drawImage(this.frames[this.i].el, ftol(this.x), ftol(this.y))
+    const f = this.frames[this.i]
+    g.drawImage(f.el, ftol(this.x), ftol(this.y))
+    if (640 < this.x - f.w) {
+      this.pause = 15
+      this.x = -f.w
+    }
+    if (f.w + this.x < 0) {
+      this.pause = 15
+      this.x = 640
+    }
+    if (480 < this.y - f.h) {
+      this.pause = 15
+      this.y = -f.h
+    }
+    if (f.h + this.y < 0) {
+      this.pause = 15
+      this.y = 480
+    }
   }
 }
 
-/* the sprinkler's particles: a leaf (0x4165a0 / 0x416650) or a snowflake (0x416860 / 0x416930) */
+/* the sprinkler's particles: a leaf (0x4385d0 / 0x438670) or a snowflake (0x438880 / 0x4389a0) */
 type Wind = [number, number, number]
 class Particle {
   x = 0
@@ -104,14 +146,14 @@ class Particle {
     private frames: Img[],
   ) {
     if (leaf) {
-      // 0x4165a0: falls from a random place above the screen, turning through its frames every 2 ticks, fading in
+      // 0x4385d0: falls from a random place above the screen, turning through its frames every 2 ticks, fading in
       this.ay = single(randUnit() * single(0.1) + single(0.03))
-      this.frame = ftol(randUnit() * frames.length)
+      this.frame = rand() % frames.length
       this.x = single(randUnit() * 1280)
       this.y = single(randUnit() * 50)
     } else {
-      // 0x416860: one random frame, from just above the screen at a random x, at a random fixed alpha
-      this.frame = ftol(randUnit() * frames.length)
+      // 0x438880: one random frame, from just above the screen at a random x, at a random fixed alpha
+      this.frame = rand() % frames.length
       this.ay = single(randUnit() * single(0.1) + single(0.03))
       this.x = single(randUnit() * 640)
       this.y = -frames[this.frame].h
@@ -155,7 +197,7 @@ class Particle {
     return this.y < 480
   }
 }
-/* 0x416370: every <time> ticks a new particle of its <class>; the wind is sin of a phase moving <sinspeed> a tick, times a
+/* 0x4383a0: every <time> ticks a new particle of its <class>; the wind is sin of a phase moving <sinspeed> a tick, times a
    random share of <wind>, and only ever blows left */
 class Sprinkler implements BackgroundObject {
   private every: number // +0x24
@@ -190,32 +232,65 @@ class Sprinkler implements BackgroundObject {
 }
 
 export class LevelSkin {
-  name = '' // +0x10
-  dirt!: Img // +0x3c
-  rock!: Img // +0x40
-  ladder!: Img // +0x44
-  lava!: Img // +0x48
-  bars!: Img // +0x4c
-  bubbles!: Img // +0x50
-  darkness: Img | null = null // +0x34
-  dig: Img[] = [] // +0x70, +0x74, +0x78
-  private objects: BackgroundObject[] = [] // +0x54
-  /** +0x18: the background as last drawn (the holes being dug show it) */
+  name = '' // +0x10 (the skin's path; <theme_name>, when it has one, at +0x?)
+  dirt!: Img // +0x44
+  fakeGrass!: Img // +0x70: <discoveredfakegrass>, a fake dirt tile found out
+  fakeRock!: Img // +0x74: <discoveredfakerock>
+  rock!: Img // +0x48
+  superRock!: Img // +0x6c
+  ladder!: Img // +0x4c
+  ice!: Img // +0x60
+  water!: Img // +0x64
+  lava!: Img // +0x50
+  bars!: Img // +0x54
+  bubbles!: Img // +0x58
+  platform!: Img // +0x68: <moving_platform>
+  escapeLadder!: Img // +0x5c
+  editorTiles!: Img // +0xbc
+  editorTilesUi!: Img // +0xc0
+  crumbling: XNode | null = null // +0xc4: the crumbling tile's <animator> and <sfx>
+  theme = '' // <theme_name>
+  darkness: Img | null = null // +0x3c
+  dig: Img[] = [] // +0x94, +0x98, +0x9c
+  private objects: BackgroundObject[] = [] // +0x78
+  /** +0x20: the background as last drawn (the holes being dug show it) */
   bg = canvas(640, 480)
-  /** +0x7c: the dig picture's scratch surface */
+  /** the dig picture's scratch surface */
   scratch = canvas(36, 36)
-  /** 0x415580 */
+  /** 0x436fb0: every picture is required (the skin fails without one), apart from the darkness */
   static async load(path: string): Promise<LevelSkin | null> {
     const n = node(path)
     if (!n) return null
     const s = new LevelSkin()
     s.name = path
     const need = async (k: string) => pic(child(n, k))
-    const [dirt, rock, ladder, lava, bars, bubbles] = await Promise.all(
-      ['dirt', 'rock', 'ladder', 'lava', 'monkeybars', 'lavabubbles'].map(need),
-    )
-    if (!dirt || !rock || !ladder || !lava || !bars || !bubbles) return null
-    Object.assign(s, { dirt, rock, ladder, lava, bars, bubbles })
+    const keys = [
+      'dirt',
+      'discoveredfakegrass',
+      'discoveredfakerock',
+      'rock',
+      'superrock',
+      'ladder',
+      'ice',
+      'water',
+      'lava',
+      'monkeybars',
+      'lavabubbles',
+      'moving_platform',
+      'escapeladder',
+      'editor_tiles',
+      'editor_tiles_ui',
+    ]
+    const got = await Promise.all(keys.map(need))
+    if (got.some(x => !x)) return null
+    const [dirt, fakeGrass, fakeRock, rock, superRock, ladder, ice, water, lava, bars, bubbles, platform, escapeLadder] =
+      got as Img[]
+    Object.assign(s, { dirt, fakeGrass, fakeRock, rock, superRock, ladder, ice, water, lava, bars, bubbles, platform })
+    s.escapeLadder = escapeLadder
+    s.editorTiles = got[13]!
+    s.editorTilesUi = got[14]!
+    s.crumbling = child(n, 'crumbling')
+    s.theme = val(n, 'theme_name') ?? ''
     if (child(n, 'darkness')) s.darkness = await need('darkness')
     // the dig masks are grey pictures used as alpha (a surface's alpha source, FUN_00424e70)
     s.dig = await Promise.all(['dig0', 'dig1', 'dig2'].map(k => image({ b: val(child(n, k), 'bitmap')!, lum: true })))
@@ -227,7 +302,9 @@ export class LevelSkin {
         if (im) s.objects.push(new Simple(im, o))
       } else if (cls === 'AnimatedMapBackgroundObject') {
         const frames = (await Promise.all((child(o, 'frames')?.kids ?? []).map(k => pic(k)))).filter((x): x is Img => !!x)
-        s.objects.push(new Animated(frames, num(child(o, 'position'), 'x'), num(child(o, 'position'), 'y'), num(o, 'animpause')))
+        s.objects.push(
+          new Animated(frames, num(child(o, 'position'), 'x'), num(child(o, 'position'), 'y'), num(o, 'animpause'), o),
+        )
       } else if (cls === 'MapBackgroundSprinkler') {
         const frames = (await Promise.all((child(o, 'frames')?.kids ?? []).map(k => pic(k)))).filter((x): x is Img => !!x)
         s.objects.push(new Sprinkler(val(o, 'class') ?? '', frames, o))
@@ -235,7 +312,7 @@ export class LevelSkin {
     }
     return s
   }
-  /** 0x415990: the background objects into +0x18, and that to the screen */
+  /** 0x437700: the background objects into +0x18, and that to the screen */
   draw(g: CanvasRenderingContext2D, dt: number) {
     const b = this.bg.getContext('2d')!
     for (const o of this.objects) o.draw(b, dt)

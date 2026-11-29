@@ -1,4 +1,4 @@
-/* The map (Game+0x94; vtable 0x435b10, ctor 0x414970, load 0x414b20, start 0x414ae0, update 0x415230): 20 x 14 cells, each
+/* The map (Game+0x94; vtable 0x435b10, ctor 0x435e00, load 0x414b20, start 0x414ae0, update 0x436790): 20 x 14 cells, each
    empty or one map object made from /tiles/<n> by its class (tiles.txt), stored a column after another.
    Map objects (the factory sets each class's type, +0xc) have these slots:
      0 init(node)            4 draw(map, screen, dt)       8 type (+0xc unless the class says otherwise)
@@ -47,46 +47,136 @@ export abstract class MapObject {
   slot9() {
     return false
   }
-  /** 0x403150: the point an actor made here stands on: the cell's middle, its bottom row of pixels */
+  /** slot 6: the fake tiles' second draw (0x436790's second pass) */
+  drawAgain(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
+  /** 0x403db0: the point an actor made here stands on: the cell's middle, its bottom row of pixels */
   spawnPoint(): [number, number, number] {
     return [single(this.col * 32 + 16), single((this.row + 1) * 32 - 1), 0]
   }
 }
 
+/** what the map's start asks of the objects that keep their state over a restart (0x436170) */
+export type Kept = MapObject & {
+  /** BonusFlower: grown (+0x2c not 0 or 4); VineBase: grown (+0x24); LockedDoor: open (+0x20) */
+  done?(): boolean
+  /** put back as it was (BonusFlower 0x443b80, VineBase 0x4447f0, LockedDoor 0x443800) */
+  redo?(): void
+  /** Exit: growing or open (slot 27); SuperBonusFlower: slot 26 / slot 27 */
+  isOpen?(): boolean
+  isOpen2?(): boolean
+  /** Exit: opens (slot 26); SuperBonusFlower: shown again (0x445370) / its "+0x28 = 2" state (see objects.ts) */
+  open?(): void
+  reshow?(a: boolean): void
+  /** CatSpawn in a tutorial map: +0x20 = 1 */
+  tutorialSpawn?(): void
+}
+
 export class GameMap {
-  name: string // +0xc
-  /** +0x14: column-major, cell (c, r) at r + c * 14 */
+  name: string // +0x10
+  /** +0x18: column-major, cell (c, r) at r + c * 14 */
   grid: (MapObject | null)[] = new Array(COLS * ROWS).fill(null)
-  lava: MapObject[] = [] // +0x474
-  loaded = false // +0x480
-  grannySpawn: MapObject | null = null // +0x484
-  respawns: MapObject[] = [] // +0x488
+  bonus = false // +0xc
+  tutorial = false // +0xd
+  music = 0 // +0x514: which of /game/music
+  lava: MapObject[] = [] // +0x4a0
+  loaded = false // +0x4ac
+  grannySpawn: MapObject | null = null // +0x4b0
+  respawns: MapObject[] = [] // +0x4b4
+  superRespawns: MapObject[] = [] // +0x4c0
+  flowers: MapObject[] = [] // +0x4d8
+  /** +0x4e4: the bonus flowers grown */
+  flowersGrown = 0
+  cats: MapObject[] = [] // +0x4e8
+  /** +0x4f4: the cats saved (kept over a restart) */
+  catsSaved = 0
+  hearts = 0 // +0x504: the bonus hearts collected
   constructor(
     name: string,
-    readonly skin: LevelSkin, // +0x494
+    readonly skin: LevelSkin, // +0x508
   ) {
     this.name = name
   }
-  /** 0x4153d0: null left, right or above the map; below it, the bottom row */
+  get flowersFound() {
+    return this.flowersGrown
+  }
+  get flowersTotal() {
+    return this.flowers.length
+  }
+  /** 0x4369e0: null left, right or above the map; below it, the bottom row */
   cell(c: number, r: number): MapObject | null {
     if (c < 0 || 19 < c || r < 0) return null
     return this.grid[Math.min(r, 13) + c * ROWS]
   }
-  /** 0x414ae0: every cell's start, a row at a time */
-  async start() {
+  /** 0x436170: the lists emptied and every cell started, a row at a time (the powerups behind a locked door or a vine
+      or an agent trap last); on a restart (Granny died, or the level was restarted) what was done stays done: the
+      flowers grown, the vines grown, the locked doors opened, the super bonus flower; the cats saved before stay saved,
+      and the exit opens when every cat is saved (or there are none) */
+  async start(restart: boolean, game: { exitOpen: boolean; editing: boolean }) {
+    this.hearts = 0
+    this.flowersGrown = 0
+    if (restart && !this.tutorial) for (const f of this.flowers) if ((f as Kept).done?.()) this.flowersGrown++
+    this.flowers = []
+    this.cats = []
+    this.respawns = []
+    this.superRespawns = []
+    this.lava = []
+    let afterTrap = false,
+      afterDoor = false,
+      exit: Kept | null = null,
+      exitWasOpen = false
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++) {
+        const o = this.grid[r + c * ROWS] as Kept | null
+        if (!o) continue
+        const t = o.typeId()
+        const grown = t === 0x12 && !!o.done?.()
+        if (t === 0x14) afterTrap = true
+        const vineGrown = t === 0x13 && !!o.done?.()
+        if (t === 0x13 && (!vineGrown || !restart)) afterTrap = true
+        const doorOpen = t === 0x11 && !!o.done?.()
+        if (t === 0x11 && (!doorOpen || !restart)) afterDoor = true
+        if (t === 0xf) {
+          exit = o
+          exitWasOpen = !!o.isOpen?.()
+        }
+        const sbA = t === 0x15 && !!o.isOpen?.(),
+          sbB = t === 0x15 && !!o.isOpen2?.()
+        if (this.tutorial && t === 9) o.tutorialSpawn?.()
+        if (o.type !== 0x16 && o.type !== 0x1a) await o.start(this, c, r)
+        if (restart) {
+          if (grown || vineGrown || doorOpen) o.redo?.()
+          if (sbA) o.reshow?.(true)
+          else if (sbB) o.reshow?.(false)
+        }
+      }
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
-        if (o) await o.start(this, c, r)
+        if (!o) continue
+        if (o.typeId() === 0x1f || (o.type === 0x1a && afterDoor) || (o.type === 0x16 && afterTrap)) await o.start(this, c, r)
       }
+    if (!this.tutorial && !game.editing) {
+      const n = this.cats.length
+      const same = n === this.catsSaved
+      if (exit && (n === 0 || (restart && same && exitWasOpen))) exit.open?.()
+      if (n === 0 || same) game.exitOpen = true // 0x4146a0
+    } else {
+      this.flowersGrown = 0
+      this.catsSaved = 0
+    }
   }
-  /** 0x415430: a random agent respawn point */
+  /** a random agent respawn point (TODO: SG2's) */
   randomRespawn() {
     return this.respawns[ftol(randUnit() * this.respawns.length)] ?? null
   }
-  /** 0x415230: the lava's three passes, then every other cell's draw, a row at a time */
+  /** 0x436d20: into the lava's list (its start) */
+  addLava(o: MapObject) {
+    this.lava.push(o)
+  }
+  /** 0x436790: the lava's three passes, then every other cell's draw, a row at a time (the exit and the moving
+      platforms' bases after the rest; the fake tiles draw again then, their slot 6) */
   update(g: CanvasRenderingContext2D, dt: number, clock: { t: number }) {
-    clock.t = single(clock.t + dt) // DAT_0043fa74
+    clock.t = single(clock.t + dt) // DAT_004a96b8
     if (!this.loaded) return
     for (const l of this.lava) (l as Lava).haze(this, g)
     for (const l of this.lava) (l as Lava).bubbling(this, g, dt)
@@ -94,7 +184,16 @@ export class GameMap {
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
-        if (o && o.typeId() !== 7) o.draw(this, g, dt)
+        if (!o) continue
+        const t = o.typeId()
+        if (t !== 7 && t !== 0x1f && t !== 0xf) o.draw(this, g, dt)
+      }
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++) {
+        const o = this.grid[r + c * ROWS]
+        if (!o) continue
+        if (o.type === 6 || o.type === 0x3b) o.drawAgain(this, g, dt)
+        else if (o.typeId() === 0xf || o.typeId() === 0x1f) o.draw(this, g, dt)
       }
   }
 }
@@ -106,7 +205,7 @@ export type Lava = MapObject & {
   art(map: GameMap, g: CanvasRenderingContext2D): void
 }
 
-/* 0x416db0 / 0x416ca0: a tile picture is 4 x 4 cells of 32 x 32, cell n picked by which of a 2 x 2 block of cells hold the
+/* 0x438ea0 / 0x438d90: a tile picture is 4 x 4 cells of 32 x 32, cell n picked by which of a 2 x 2 block of cells hold the
    same type (8 top left, 4 top right, 2 bottom left, 1 bottom right); a tile draws the 4 blocks its corners are in, each
    centred on a corner, but leaves the right, bottom and bottom-right ones to that neighbour when it is the same type */
 function corner(t: MapObject, map: GameMap, c: number, r: number) {
@@ -136,7 +235,7 @@ export function drawTile(t: MapObject, map: GameMap, g: CanvasRenderingContext2D
 export type Effect = {
   update(g: CanvasRenderingContext2D, dt: number): boolean
 }
-/** a flying piece of a picture (vtable 0x435438, set 0x407200, update 0x407270): it moves until off the screen */
+/** a flying piece of a picture (vtable 0x435438, set 0x411210, update 0x4112a0): it moves until off the screen */
 export class Debris implements Effect {
   constructor(
     private im: Img, // +0xc

@@ -8,7 +8,7 @@ export const ftol = (x: number) => (x < 0 ? Math.ceil(x) : Math.floor(x)) | 0
 export const cellOf = (i: number) => (i + ((i >> 31) & 31)) >> 5
 
 /** MSVCRT rand(): holdrand = holdrand*214013 + 2531011; return (holdrand >> 16) & 0x7fff. The game seeds it with the time
-    (srand(time(NULL)) in the game's init 0x407e10). */
+    (srand(time(NULL)) in the game's init 0x4122f0). */
 let holdrand = Math.trunc(Date.now() / 1000) >>> 0
 export function srand(seed: number) {
   holdrand = seed >>> 0

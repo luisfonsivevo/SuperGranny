@@ -1,5 +1,5 @@
-/* The gnome agents (vtable 0x435310, ctor 0x401000, init 0x401120, update 0x4014a0, squished 0x401470; actor type 3
-   0x4031c0). Their states (+0x38):
+/* The gnome agents (vtable 0x435310, ctor 0x401000, init 0x4011d0, update 0x4016a0, squished 0x4015e0; actor type 3
+   0x403e70). Their states (+0x38):
      0 warping in      4 landing         8 climbing out of a hole   0xe shoving Granny over
      1 idle            5 on a ladder     9 hit by her purse         0xf kicking her (she is dead)
      2 walking         6 off a ladder    0xb squished               0x10 sinking in the bog
@@ -26,7 +26,7 @@ export type ActorGame = {
   frozen: boolean
   /** Game+0x50: the level's place in the set */
   level: number
-  /** 0x409790 + 0x407080 */
+  /** 0x4147a0 + 0x411060 */
   animEffect(back: boolean, name: string, p: V3, v: V3, a: V3): void
 }
 
@@ -57,7 +57,7 @@ export class Agent extends Body {
     return this.game.map
   }
 
-  /** 0x401120 */
+  /** 0x4011d0 */
   static async make(game: ActorGame, n: XNode, spawn: MapObject) {
     const a = new Agent(game)
     const an = child(n, 'animator')!
@@ -76,21 +76,21 @@ export class Agent extends Body {
     a.thinkT = single(randUnit() * 300)
     return a
   }
-  /** 0x4031c0 */
+  /** 0x403e70 */
   kind() {
     return 3
   }
   private get cur() {
     return this.right ? this.rightAnim : this.left
   }
-  /** 0x401370: plays an animation on both sides */
+  /** 0x4014d0: plays an animation on both sides */
   setAnim(name: string, mode: 0 | 1 | 2) {
     this.left.play(name, mode)
     this.rightAnim.play(name, mode)
     this.anim = name
     return this.cur
   }
-  /** 0x401470: the hole it was held in filled in */
+  /** 0x4015e0: the hole it was held in filled in */
   squish() {
     if (this.state !== 0xb) {
       this.state = 0xb
@@ -127,7 +127,7 @@ export class Agent extends Body {
     gr.caught(this, CAUGHT[0], CAUGHT[1], CAUGHT[2])
   }
 
-  /** 0x4014a0: false to be taken off the map (no Granny, or eaten by a trap) */
+  /** 0x4016a0: false to be taken off the map (no Granny, or eaten by a trap) */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny
     if (!gr) return false

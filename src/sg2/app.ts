@@ -7,8 +7,9 @@
    lastprofile.dat. An adventure's folder keeps each player's highest level in adventure.dat, by the player's id (0x4275d0,
    0x427890). Here those are kept in the browser's storage (see store()).
    Granny's Quest, the game's own adventure, is the maps 1.map.. of the data, its folder the user maps folder itself (the
-   adventure named ""). The level editor's own adventures (Additional Adventures) and the sharing of adventures with
-   Sandlot's server are not part of this port yet. */
+   adventure named "").
+   The level editor, the adventures made with it (Additional Adventures) and their sharing with Sandlot's server are left
+   out, as the SG3 port leaves out SG3's: their links are there but do nothing. */
 import { node } from './db.ts'
 import { text, has } from './archive.ts'
 import { parseXml, at, child, textOf } from './xml.ts'
@@ -27,6 +28,32 @@ export type MapEntry = { file: string; skin: string; name: string }
 type Profile = { id: string; name: string; sfx: number; voice: number; music: number }
 
 const ftol = Math.trunc
+/** the level editor's and the custom adventures' commands (0x41ca10), left out */
+const EDITOR = new Set([
+  'leveleditor',
+  'play_custom',
+  'start_custom_game',
+  'run_editor',
+  'download_adv',
+  'download_now',
+  'delete_and_download',
+  'create_adv',
+  'delete_and_create',
+  'delete_adv',
+  'edit_adv',
+  'share_adv',
+  'share_agreed',
+  'end_editor',
+  'map_name_confirm',
+  'editor_delete_level_confirmed',
+  'inc_theme',
+  'dec_theme',
+  'inc_frame_music',
+  'dec_frame_music',
+  'change_bonus',
+  'table_up',
+  'table_down',
+])
 const PLAYERS = 'sg2-players' // the five profile<n>.dat and lastprofile.dat
 const ADVENTURE = 'sg2-adventure-' // + the adventure's name: its adventure.dat
 
@@ -320,12 +347,7 @@ export class App implements MenuApp {
         return
       case 'start_game':
         if (this.maps.length === 0) return
-        this.adventure = ''
-        this.highest = this.progress('', this.cur)
-        this.main = true
-        open('none')
-        g?.setLives(5)
-        g?.start(ftol(this.selected))
+        this.startQuest(ftol(this.selected))
         return
       case 'inc_sfx':
         volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
@@ -458,10 +480,20 @@ export class App implements MenuApp {
       open('profile_select')
       return
     }
-    // anything else: the main menu
-    open('mainmenu')
+    // the level editor's and the custom adventures' commands (leveleditor, play_custom, run_editor, create_adv, ...):
+    // nothing, as in the SG3 port; anything else the original does not know: the main menu
+    if (!EDITOR.has(t)) open('mainmenu')
   }
 
+  /** start_game: Granny's Quest from the level at `i` (5 lives) */
+  startQuest(i: number) {
+    this.adventure = ''
+    this.highest = this.progress('', this.cur)
+    this.main = true
+    this.menu.open('none')
+    this.game?.setLives(5)
+    this.game?.start(i)
+  }
   /** 0x41a6d0: the window loses the focus: a level being played pauses, and Granny's keys are let go */
   deactivate() {
     this.active = false

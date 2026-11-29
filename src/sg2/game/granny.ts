@@ -1,4 +1,4 @@
-/* Grandma (vtable 0x43547c, ctor 0x40a1d0, init 0x40a370, update 0x40ae40, her key listener 0x40a9c0 at +0x2c).
+/* Grandma (vtable 0x43547c, ctor 0x415530, init 0x415760, update 0x416c50, her key listener 0x416640 at +0x2c).
    Her states (+0x38):
      0 warping in     5 (unused here)   10 umbrella open      15 caught ("die")
      1 idle           6 falling         11 umbrella opening   16 dead ("dead")
@@ -37,7 +37,7 @@ export type GrannyGame = ThrowGame & {
   /** 0x408540: she may dig */
   canDig(): boolean
   addEffect(e: Effect): void
-  /** 0x409790: an fx animation, behind the actors (back) or in front */
+  /** 0x4147a0: an fx animation, behind the actors (back) or in front */
   animEffect(
     back: boolean,
     name: string,
@@ -45,9 +45,9 @@ export type GrannyGame = ThrowGame & {
     v: [number, number, number],
     a: [number, number, number],
   ): void
-  /** 0x40f340: she died: the lives go down and a page says how */
+  /** 0x422310: she died: the lives go down and a page says how */
   died(msg1: string, msg2: string, msg3: string): void
-  /** 0x410c10: an item picked up (the tutorial's tips); 0x410cc0: her item ran out */
+  /** 0x4255d0: an item picked up (the tutorial's tips); 0x425690: her item ran out */
   pickedUp(item: number): void
   itemTimedOut(): void
   /** the screen's words this frame */
@@ -83,7 +83,7 @@ export class Granny extends Body {
     super()
   }
 
-  /** 0x40a370 */
+  /** 0x415760 */
   static async make(game: GrannyGame, n: XNode, spawn: MapObject) {
     const g = new Granny(game)
     const an = child(n, 'animator')!,
@@ -122,7 +122,7 @@ export class Granny extends Body {
     this.rightAnim.play(name, mode)
     this.anim = name
   }
-  /** 0x40a9c0: her key listener (not in the attract mode) */
+  /** 0x416640: her key listener (not in the attract mode) */
   key(code: string, down: boolean) {
     const bit = (b: number, on: boolean) => (this.keys = on ? this.keys | b : this.keys & ~b)
     switch (code) {
@@ -145,12 +145,12 @@ export class Granny extends Body {
     }
   }
 
-  /* ---- cells around her (0x41c240 .. 0x41c720) ---- */
+  /* ---- cells around her (0x41c240 .. 0x441d70) ---- */
   protected get map() {
     return this.game.map
   }
 
-  /** 0x40ab10: picks up an item (from `spawn`, for `time` ticks), dropping the one she has */
+  /** 0x4167e0: picks up an item (from `spawn`, for `time` ticks), dropping the one she has */
   pickUp(item: number, spawn: ItemSpawn | null, time: number) {
     if (this.item !== 0) this.drop(true)
     this.item = item
@@ -163,9 +163,9 @@ export class Granny extends Body {
       this.setAnim('item_disappear', 1)
       this.state = 0x11
     } else if (this.state === 2) this.setAnim('walk', 2)
-    return true // (0x40ab10 always returns 1: the powerup is taken)
+    return true // (0x4167e0 always returns 1: the powerup is taken)
   }
-  /** 0x40ace0: drops her item; with `back`, its spawn makes it again */
+  /** 0x4169f0: drops her item; with `back`, its spawn makes it again */
   drop(back: boolean) {
     if (this.item === 0) return
     this.item = 0
@@ -173,7 +173,7 @@ export class Granny extends Body {
     if (this.state === 1) this.setAnim('idle', 1)
     else if (this.state === 2) this.setAnim('walk', 2)
   }
-  /** 0x40ad60: caught by `by` (an agent or dog): she turns to it and dies, the page to say `msgs` */
+  /** 0x416b60: caught by `by` (an agent or dog): she turns to it and dies, the page to say `msgs` */
   caught(by: { x: number }, m1: string, m2: string, m3: string) {
     // (dead or sinking she can be caught again)
     if (this.state === 0xf || this.state === 0x12) return
@@ -186,7 +186,7 @@ export class Granny extends Body {
   leave() {
     this.state = 0x12
   }
-  /** 0x42b870 */
+  /** 0x45afb0 */
   kind() {
     return 0
   }
@@ -195,7 +195,7 @@ export class Granny extends Body {
     return this.itemSpawn
   }
 
-  /** 0x40ae40: false once she is gone (dead, the page shown) */
+  /** 0x416c50: false once she is gone (dead, the page shown) */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.ax = this.ay = this.az = 0
     if (this.state === 0x12) return true
@@ -568,7 +568,7 @@ export class Granny extends Body {
     this.digReady = false
   }
 
-  /** the key thrown at the locked door beside her (0x407580), and her key gone */
+  /** the key thrown at the locked door beside her (0x411990), and her key gone */
   private throwKey(door: MapObject) {
     const from: [number, number, number] = [this.x, single(this.y - 32), 0]
     const to: [number, number, number] = [single(door.col * 32 + 16), single(door.row * 32 + 16), 0]

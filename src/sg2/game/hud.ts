@@ -1,4 +1,4 @@
-/* The in-game HUD (IngameHud, Game+0x98; init 0x410e20, draw 0x4115c0): a strip at the bottom with the level's name, the
+/* The in-game HUD (IngameHud, Game+0x98; init 0x4293e0, draw 0x429b90): a strip at the bottom with the level's name, the
    lives, the flower power and the score, and a menu button. It keeps the lives (+0x54), flower power (+0x58) and score
    (+0x5c), each with a scrambled copy (+0x68, +0x64, +0x60) against a random salt (+0x6c) that every read checks; the
    copies always agree here, so they are left out. The score is kept in tenths: the HUD and the pages show it / 10. */
@@ -15,7 +15,7 @@ type Box = { x: number; y: number; w: number; h: number }
 const num = (n: XNode | null, k: string) => parseInt(n?.attrs[k] ?? '0', 10) | 0
 const box = (n: XNode | null): Box => ({ x: num(n, 'x'), y: num(n, 'y'), w: num(n, 'w'), h: num(n, 'h') })
 
-/** a string's width in a font (0x428f00) */
+/** a string's width in a font (0x457570) */
 export function widthOf(f: Font, s: string) {
   let w = 0
   for (const ch of s) {
@@ -66,29 +66,29 @@ export class Hud {
     h.hover = false
     return h
   }
-  /** 0x411a30 / 0x411a50 */
+  /** 0x42a020 / 0x42a040 */
   setLives(n: number) {
     this.livesN = n
   }
-  /** 0x411a80 */
+  /** 0x42a070 */
   setScore(n: number) {
     this.scoreN = n
   }
-  /** 0x411aa0 */
+  /** 0x42a090 */
   addScore(n: number) {
     this.scoreN += n
   }
-  /** 0x411b30: the score shown */
+  /** 0x42a120: the score shown */
   get points() {
     return Math.trunc(this.scoreN / 10)
   }
-  /** 0x411950 */
+  /** 0x429f40 */
   setFlowerPower(n: number) {
     this.flowerPower = n
   }
-  /** 0x411970: flower power, 10 points each; at 100, an extra life */
+  /** 0x429f60: flower power, 50 (tenths of) points each; at 100, an extra life */
   addFlowerPower(n: number) {
-    this.scoreN += n * 10
+    this.scoreN += n * 0x32
     this.flowerPower += n
     if (99 < this.flowerPower) {
       this.flowerPower -= 100
@@ -97,8 +97,11 @@ export class Hud {
     }
   }
 
-  /** 0x4115c0: true when its menu button is clicked; `live`: no menu is up */
+  /** +0x51: drawn at all (a game's start sets it; the level editor clears it) */
+  shown = true
+  /** 0x429b90: true when its menu button is clicked; `live`: no menu is up */
   draw(g: CanvasRenderingContext2D, texts: Text[], live: boolean): boolean {
+    if (!this.shown) return false
     const top = 480 - this.bitmap.h
     g.drawImage(this.bitmap.el, 0, top)
     let clicked = false
@@ -128,7 +131,7 @@ export class Hud {
     centred(this.score, String(this.points))
     return clicked
   }
-  /** 0x411ae0: a timer's number, in the middle at the top */
+  /** 0x42a0d0: a timer's number, in the middle at the top */
   timer(texts: Text[], s: string) {
     texts.push({ font: this.bigFont, text: s, x: 320 - Math.trunc(widthOf(this.bigFont, s) / 2), y: 0 })
   }

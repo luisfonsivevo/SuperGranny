@@ -42,7 +42,7 @@ const mg = () => {
   }
   return musicGain
 }
-/** 0x427750: set from 0..255 (times 1/255), clamped to 0..1 */
+/** 0x4555e0: set from 0..255 (times 1/255), clamped to 0..1 */
 export function setMusic(n: number) {
   musicF = Math.fround(Math.min(1, Math.max(0, n / 255)))
   if (musicGain) musicGain.gain.value = musicF

@@ -1,9 +1,9 @@
 /* The game's effects:
-     AnimEffect  vtable 0x435428 (made by 0x406eb0 / 0x406f70 from game.txt <animeffect>, started 0x407080, update 0x407120):
-                 an animation of the fx set that moves; done when the animation ends (then kept for reuse, 0x409790)
-     Sparkle     vtable 0x4353e4 (set 0x407380, update 0x407400): a 4 x 4 piece of an fx picture that moves and fades
-     Thrown      vtable 0x435440 (set 0x407580, update 0x4077b0): Granny's key or watering can flying to its target
-     TextEffect  vtable 0x435b64 (set 0x407bf0, update 0x407c30): a word that fades
+     AnimEffect  vtable 0x435428 (made by 0x410e90 / 0x410f50 from game.txt <animeffect>, started 0x411060, update 0x411110):
+                 an animation of the fx set that moves; done when the animation ends (then kept for reuse, 0x4147a0)
+     Sparkle     vtable 0x4353e4 (set 0x411680, update 0x411720): a 4 x 4 piece of an fx picture that moves and fades
+     Thrown      vtable 0x435440 (set 0x411990, update 0x4077b0): Granny's key or watering can flying to its target
+     TextEffect  vtable 0x435b64 (set 0x412090, update 0x4120d0): a word that fades
    Debris (the dug-up pieces) is in map.ts. */
 import type { Img } from '../archive.ts'
 import { Animator } from './anim.ts'
@@ -19,14 +19,14 @@ export class AnimEffect implements Effect {
   v: V3 = [0, 0, 0] // +0x1c
   a: V3 = [0, 0, 0] // +0x28
   constructor(readonly anim: Animator) {}
-  /** 0x407080 */
+  /** 0x411060 */
   start(name: string, p: V3, v: V3, a: V3) {
     this.p = [...p]
     this.v = [...v]
     this.a = [...a]
     this.anim.play(name, 1)
   }
-  /** 0x407120: false once its animation has ended (it is not drawn that frame) */
+  /** 0x411110: false once its animation has ended (it is not drawn that frame) */
   update(g: CanvasRenderingContext2D, dt: number) {
     if (!this.anim.advance(dt, false)) return false
     for (let i = 0; i < 3; i++) this.v[i] = single(dt * this.a[i] + this.v[i])
@@ -46,7 +46,7 @@ export class Sparkle implements Effect {
     private a: V3, // +0x28
     private fade: number, // +0x38: alpha lost a tick
   ) {}
-  /** 0x407400: false once faded out or off the screen */
+  /** 0x411720: false once faded out or off the screen */
   update(g: CanvasRenderingContext2D, dt: number) {
     for (let i = 0; i < 3; i++) this.v[i] = single(dt * this.a[i] + this.v[i])
     for (let i = 0; i < 3; i++) this.p[i] = single(dt * this.v[i] + this.p[i])
@@ -64,7 +64,7 @@ export class Sparkle implements Effect {
 /** what a thrown item reaches: the locked door (type 0x11), a vine base (0x13) or a trap (0x14) */
 export type Target = {
   typeId(): number
-  /** 0x41d250 (the door opens), 0x41e0a0 (the vine grows), 0x41e780 (the trap grows) */
+  /** 0x443800 (the door opens), 0x4447f0 (the vine grows), 0x444fb0 (the trap grows) */
   reached(): void
 }
 export type ThrowGame = {
@@ -90,7 +90,7 @@ export class Thrown implements Effect {
   ) {
     this.anim.play('idle', 1)
   }
-  /** 0x407600: a sparkle from where it is */
+  /** 0x411a10: a sparkle from where it is */
   private sparkle(v: V3) {
     const sx = randUnit() <= 0.5 ? 4 : 0
     const sy = randUnit() <= 0.5 ? 4 : 0
@@ -155,8 +155,8 @@ export class Thrown implements Effect {
   }
 }
 
-/** a word that stays put and fades out over the second half of its life (vtable 0x435b64, set 0x407bf0, update
-    0x407c30); it goes in the sparkles' list. Its text goes to `sink` (the screen's text layer) each frame. */
+/** a word that stays put and fades out over the second half of its life (vtable 0x435b64, set 0x412090, update
+    0x4120d0); it goes in the sparkles' list. Its text goes to `sink` (the screen's text layer) each frame. */
 export class TextEffect implements Effect {
   private life: number // +0x10
   private max: number // +0x14

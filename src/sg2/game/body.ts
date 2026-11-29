@@ -1,5 +1,5 @@
 /* What Granny and the animals share: a position, velocity and acceleration (+4, +0x10, +0x1c), whether they stand on
-   something (+0x29), and the map helpers 0x41c240 .. 0x41c720 that look at the cells around their feet. */
+   something (+0x29), and the map helpers 0x41c240 .. 0x441d70 that look at the cells around their feet. */
 import { ftol, cellOf, single } from './float.ts'
 import type { GameMap } from './map.ts'
 
@@ -20,44 +20,44 @@ export abstract class Body {
   protected get col() {
     return cellOf(ftol(this.x))
   }
-  /** 0x41c6a0: the cell it is in */
+  /** 0x441cf0: the cell it is in */
   protected here() {
     return this.map.cell(this.col, cellOf(ftol(this.y) - 16))
   }
-  /** 0x41c6e0: the cell at its chest */
+  /** 0x441d30: the cell at its chest */
   protected chest() {
     return this.map.cell(this.col, cellOf(ftol(this.y) - 0x18))
   }
-  /** 0x41c720 */
+  /** 0x441d70 */
   protected below() {
     return this.map.cell(this.col, cellOf(ftol(this.y) - 16) + 1)
   }
-  /** 0x41c5b0 / 0x41c560 */
+  /** 0x441b60 / 0x441b10 */
   protected belowLeft() {
     return this.map.cell(this.col - 1, cellOf(ftol(this.y) - 16) + 1)
   }
   protected belowRight() {
     return this.map.cell(this.col + 1, cellOf(ftol(this.y) - 16) + 1)
   }
-  /** 0x41c510 / 0x41c4c0 */
+  /** 0x441ac0 / 0x441a70 */
   protected aboveLeft() {
     return this.map.cell(this.col - 1, cellOf(ftol(this.y) - 16) - 1)
   }
   protected aboveRight() {
     return this.map.cell(this.col + 1, cellOf(ftol(this.y) - 16) - 1)
   }
-  /** 0x41c650 / 0x41c600: the cell `off` to its left / right */
+  /** 0x441c00 / 0x441bb0: the cell `off` to its left / right */
   protected leftOf(off: number) {
     return this.map.cell(cellOf(ftol(this.x - off)), cellOf(ftol(this.y) - 16))
   }
   protected rightOf(off: number) {
     return this.map.cell(cellOf(ftol(off + this.x)), cellOf(ftol(this.y) - 16))
   }
-  /** 0x41c3f0: a ladder below */
+  /** 0x441950: a ladder below */
   protected ladderBelow() {
     return !!this.below()?.ladder()
   }
-  /** 0x41c450: x kept within `m` of the middle of its column */
+  /** 0x4419b0: x kept within `m` of the middle of its column */
   protected centre(m: number) {
     const mid = single(this.col * 32 + 16)
     if (single(m + mid) < this.x) this.x = single(m + mid)
@@ -67,7 +67,7 @@ export abstract class Body {
   protected get mid() {
     return this.col * 32 + 16
   }
-  /** 0x41c390: lava where it will be this frame */
+  /** 0x4418f0: lava where it will be this frame */
   protected lavaAhead(dt: number) {
     const c = this.map.cell(ftol(this.x * 0.03125), cellOf(ftol(dt * this.vy + this.y)))
     return !!c && c.typeId() === 7

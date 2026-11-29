@@ -1,4 +1,4 @@
-/* Game (DAT_0043fa54; ctor 0x407d10, init 0x407e10, update 0x408bd0): the level being played and its lists.
+/* Game (DAT_0043fa54; ctor 0x4121a0, init 0x4122f0, update 0x4135d0): the level being played and its lists.
      +0x18 the animation effects not in use      +0x60 the actors (Granny, cats, dogs, agents, powerups)
      +0x54 the dirt tiles being dug              +0x6c sparkles, thrown items and words (in front of everything)
      +0x78 the animation effects in front        +0x84 the effects behind the actors (dug-up pieces, behind animations)
@@ -15,7 +15,7 @@ import { music } from '../audio.ts'
 import { savePreview, hasPreview } from '../menu.ts'
 import { Animator, SoundList, spoken, voice } from './anim.ts'
 import { AnimEffect, type ThrowGame } from './effects.ts'
-import { randUnit, ftol, single } from './float.ts'
+import { rand, randUnit, ftol, single } from './float.ts'
 import { GameMap, type Effect, type MapObject } from './map.ts'
 import { LevelSkin, pic } from './skin.ts'
 import { FakeGrass, Grass, HiddenLadder, Ladder, LavaTile, MonkeyBars, Rock } from './tiles.ts'
@@ -61,9 +61,31 @@ export class Game implements ThrowGame {
   private ranks: string[] = [] // +0xac
   private maxScore = 0 // +0xb8
   private skinPath = '' // +0xbc
-  exitOpen = false // +0xc4
-  private next = false // +0xc5
-  restart = false // +0xc6
+  exitOpen = false // +0x550
+  /** +0x4b2: the skin is drawn (set by a game's start; until then the screen is white) */
+  skinShown = false
+  /** +0x499 (+0x49a: a level of the editor being tried): the level editor is up; never, in this port (no editor) */
+  readonly editing = false
+  /* the last level's results (0x413020 / 0x413480): +0x52c flowers found, +0x530 flowers, +0x4b0 it was a bonus level */
+  found = 0
+  total = 0
+  wasBonus = false
+  /** +0x4a4: the skin's <drmeow> lines; one is said once a level, after a random 0..3600 ticks (+0x49c, +0x4a0) */
+  private drMeow: SoundList | null = null
+  private drMeowT = 0
+  private drMeowSaid = false
+  /** +0x4cc: the cutscene shown last */
+  private cutsceneShown = 0
+  /** +0x4b4: <time_bonus_multiplier> */
+  private timeBonus = 0
+  /** +0x4bc: a bonus level's clock */
+  bonusT = 0
+  /** +0x4c0: the ticks to the next shine on a cat (100) */
+  private shineT = 100
+  private next = false // +0x551
+  restart = false // +0x552
+  /** +0x4b1: the game ends at the end of this frame (the game over pages' links) */
+  ending = false
   granny: Granny | null = null // DAT_0043fa58
   tips: Tips
   /** the screen's words this frame */
@@ -74,11 +96,12 @@ export class Game implements ThrowGame {
     this.tips = new Tips(this)
   }
 
-  /** 0x407e10 */
+  /** 0x4122f0 */
   async init(n: XNode) {
     this.node = n
     this.hud = await Hud.make(child(n, 'hud')!)
     for (let i = 0; i < 10; i++) this.pool.push(await this.makeAnimEffect())
+    this.timeBonus = parseInt(textOf(child(n, 'time_bonus_multiplier')), 10) | 0
     this.maxScore = parseInt(textOf(child(n, 'maxscore')), 10) | 0
     this.ranks = (child(n, 'rankings')?.kids ?? []).map(k => k.text)
     this.levelCleared = new SoundList(child(n, 'levelcleared')!)
@@ -91,13 +114,17 @@ export class Game implements ThrowGame {
       blue: (await pic(child(fx, 'blue')))!,
     }
   }
-  /** 0x406eb0 / 0x406f70: an animation effect, from <animeffect> */
+  /** 0x410e90 / 0x410f50: an animation effect, from <animeffect> */
   private async makeAnimEffect() {
     const an = child(child(this.node, 'animeffect'), 'animator')!
     return new AnimEffect(await Animator.make(child(an, 'art')!, child(an, 'animations')!, null, false))
   }
 
-  /** 0x4085e0: a level is up */
+  /** app+0x104 */
+  get main() {
+    return this.app.main
+  }
+  /** 0x412c20: a level is up */
   get active() {
     return this.loaded
   }
@@ -112,139 +139,135 @@ export class Game implements ThrowGame {
   }
 
   /* ---- the flow ---- */
-  /** 0x408760: a game from the level at `index` */
+  /** 0x412ea0: a game from the level at `index` */
   start(index: number) {
+    this.skinShown = true // +0x4b2
     this.hud.setScore(0)
     this.hud.setFlowerPower(0)
     this.tournament = false
+    this.level = index - 1
     this.lights = 1
     this.cantMove = false
     this.cantDig = false
     this.timers = true
     this.frozen = false
-    this.level = index - 1
+    this.exitOpen = false
     void this.nextLevel().then(() => (this.lights = 1))
   }
-  /** 0x408700: a Contest Mode game from the level at `index` (the flag is set once its first level is up) */
-  startContest(index: number) {
-    this.hud.setScore(0)
-    this.hud.setFlowerPower(0)
-    this.tournament = false
-    this.lights = 1
-    this.cantMove = false
-    this.cantDig = false
-    this.timers = true
-    this.frozen = false
-    this.level = index - 1
-    void this.nextLevel().then(() => {
-      this.lights = 1
-      this.tournament = true
-    })
-  }
-  /** 0x4087c0 */
+  /** 0x413020 */
   end() {
     if (voice.tutorial?.playing) voice.tutorial.stop()
-    this.tips.closeAll()
+    this.tips.closeAll(true)
     this.clearLists()
-    this.attract = null
+    if (this.map) {
+      // the level's results, for the summary pages (0x422470 flowers_found)
+      this.found = this.map.flowersFound
+      this.total = this.map.flowersTotal
+      this.hearts = this.map.hearts
+      this.wasBonus = this.map.bonus
+    }
     this.loaded = false
     this.disposeMap()
   }
-  /** 0x409180: the next level of the app's list, or the end of the game */
+  /** 0x413d40: the next level of the adventure (Granny's Quest: after its cutscene, if one comes before it), or the end
+      of the game */
   async nextLevel() {
+    this.app.menu.open('none')
     this.app.savePlayer()
-    const i = this.level
-    this.level = i + 1
-    const e = this.app.maps[i + 1]
-    if (e) {
-      if (!(await this.loadSkin(e.skin))) return
-      await this.loadMap(e.file)
+    if (this.app.main && this.cutscene(this.level + 2)) return
+    const i = ++this.level
+    this.app.writeProgress(i)
+    const e = this.app.maps[i]
+    if (!e) {
+      this.end()
+      this.app.menu.open(this.app.main ? 'finished_main_game' : 'finished_cust_game')
       return
     }
-    this.end()
-    this.app.menu.open(this.tournament ? 'tournament_gameover' : 'finished_game')
+    // a map with no skin, or one /levelskin has not got, has the default skin
+    if (e.skin === '' || !node('levelskin/' + e.skin)) e.skin = textOf(node('game/default_skin'))
+    if (!(await this.loadSkin('levelskin/' + e.skin))) return
+    await this.loadMap(e.file)
+    this.drMeowSaid = false // +0x4a0
+    this.drMeowT = single(randUnit() * 3600) // +0x49c
   }
-  /** 0x409470: the skin, if it is another one */
+  /** 0x415290: the cutscene page numbered n, once: the game ends there and the page opens (its link goes on) */
+  private cutscene(n: number) {
+    if (n === this.cutsceneShown) return false
+    if (!node('ui_cutscenes/pages_cutscenes/' + n)) return false
+    this.cutsceneShown = n
+    this.end()
+    this.app.menu.open(String(n))
+    return true
+  }
+  /** 0x4142e0: the skin, if it is another one (with its Dr. Meow lines) */
   private async loadSkin(path: string) {
     if (path === this.skinPath) return true
     this.skinPath = path
     this.skin = null
     this.skin = await LevelSkin.load(path)
-    return !!this.skin
+    if (!this.skin) return false
+    const dm = child(node(path), 'drmeow')
+    this.drMeow = dm ? new SoundList(dm) : null
+    return true
   }
-  /** 0x409d20: a map file; its music, the HUD's name, the map, then the level starts */
+  /** 0x414c70: a map file; the HUD's name, the map with its flags, its music, then the level starts */
   async loadMap(file: string) {
     this.busy = true
     this.clearLists()
     file = file.toLowerCase()
-    this.bonus = file.includes('bonus')
-    if (this.bonus) {
-      this.endT = 1000
-      this.hearts = 0
-    }
-    this.tutorial = file.includes('tutorial')
-    voice.inTutorial = this.tutorial
-    this.mapName = file
-    if (!this.bonus) {
-      const tracks = child(this.node, 'music')!.kids
-      const t = tracks[ftol(randUnit() * tracks.length)]
-      music(textOf(t), true)
-    } else music(textOf(child(this.node, 'bonustrack')), true)
     this.disposeMap()
-    this.timer = 10000
-    this.exitOpen = false
     if (!this.skin) throw new Error('Must load a skin before loading a map')
     const path = 'assets/maps/' + file
-    if (!has(path)) throw new Error('Cannot find map file: ' + file)
+    if (!has(path)) throw new Error('Cannot find map file: ' + file + '.')
     const x = parseXml(text(path))
-    this.hud.mapName = this.app.levelName(this.level)
+    this.hud.mapName = `${this.level + 1} - ${this.app.levelName(this.level)}`
     const map = new GameMap(textOf(at(x, 'map/name')), this.skin)
-    if (!(await this.loadTiles(map, textOf(at(x, 'map/tiles')), file))) {
+    const flag = (k: string) => {
+      const n = at(x, 'map/' + k)
+      if (!n) return false
+      const v = textOf(n)
+      return (parseInt(v, 10) || 0) !== 0 && v.toLowerCase() !== 'false'
+    }
+    map.tutorial = flag('tutorial')
+    map.bonus = flag('bonus')
+    map.music = at(x, 'map/music') ? parseInt(textOf(at(x, 'map/music')), 10) || 0 : 0
+    if (!(await this.loadTiles(map, textOf(at(x, 'map/tiles'))))) {
       this.busy = false
       return
     }
     this.map = map
+    this.bonus = map.bonus
+    if (this.bonus) this.bonusT = 1380 // +0x4bc
+    this.tutorial = map.tutorial
+    voice.inTutorial = this.tutorial
+    this.mapName = file
+    if (!this.bonus) music(textOf(child(this.node, 'music')?.kids[map.music] ?? null), true)
+    else music(textOf(child(this.node, 'bonustrack')), true)
     spoken.clear()
-    await this.reset()
+    await this.reset(false)
     this.lights = 1
     this.loaded = true
     this.busy = false
     this.preview()
   }
-  /** 0x414b20: the tiles, a row at a time; each number n is an object of /tiles/n's class */
-  private async loadTiles(map: GameMap, tiles: string, file: string) {
+  /** 0x436570: the tiles, a row at a time; each number n is an object of /tiles/n's class (false: a bad map) */
+  private async loadTiles(map: GameMap, tiles: string) {
     const t = tiles.split(' ')
-    if (t.length < 280) throw new Error(`Could not load ${file}... incorrect number of tiles found: ${t.length} need: 280`)
-    let granny = false,
-      respawn = false,
-      agents = false,
-      i = 0
+    if (t.length < 280) return false
+    let i = 0
     for (let r = 0; r < 14; r++)
       for (let c = 0; c < 20; c++) {
         const n = parseInt(t[i++], 10) | 0
         if (n === 0) continue
         const nd = node('tiles/' + n)
         const o = nd && (await this.make(nd))
-        if (!o) throw new Error(`Error in ${file}... bad map object`)
-        const ty = o.typeId()
-        if (ty === 8) {
-          if (granny) throw new Error(`Error in ${file}... has multiple granny spawn points`)
-          granny = true
-        } else if (ty === 0xc) respawn = true
-        else if (ty === 0xb) agents = true
+        if (!o) return false
         map.grid[r + c * 14] = o
-      }
-    if (!granny) throw new Error(`Error in ${file}... has no granny spawn point!`)
-    if (agents && !respawn) throw new Error(`Error in ${file}... has agents but no agent respawn point`)
-    for (let r = 0; r < 14; r++)
-      for (let c = 0; c < 20; c++) {
-        const o = map.grid[r + c * 14]
-        if (o && o.typeId() === 7) map.lava.push(o)
       }
     map.loaded = true
     return true
   }
-  /** 0x428f80: an object of a node's _class, initialised from the node */
+  /** 0x457f50: an object of a node's _class, initialised from the node */
   private async make(n: XNode): Promise<MapObject | null> {
     const o = this.construct(n.attrs._class ?? '')
     if (!o) return null
@@ -276,7 +299,7 @@ export class Game implements ThrowGame {
       case 'AgentSpawn':
         return new O.AgentSpawn(this)
       case 'AgentRespawn':
-        return new O.AgentRespawn()
+        return new O.AgentRespawn(this)
       case 'Exit':
         return new O.Exit(this)
       case 'CatDoor':
@@ -309,24 +332,27 @@ export class Game implements ThrowGame {
     this.map = null as unknown as GameMap
     this.loaded = false
   }
-  /** 0x408850: the level (re)starts: the lists emptied, every cell started, the flags as they start, this level's tips;
-      Granny is moved to the end of the actors, to be drawn over them */
-  private async reset() {
+  /** 0x413150: the level (re)starts: the lists emptied, the voice lines spoken forgotten, the flags as they start, every
+      cell started (`restart`: what was done before stays done, see GameMap.start), this level's tips (Granny's Quest
+      only); Granny is moved to the end of the actors, to be drawn over them */
+  private async reset(restart: boolean) {
     this.busy = true
     this.clearLists()
-    await this.map.start()
+    spoken.clear()
     this.lights = 1
     this.cantMove = false
     this.cantDig = false
     this.timers = true
     this.frozen = false
-    this.tips.closeAll()
-    await this.tips.level()
+    this.exitOpen = false
+    await this.map.start(restart, this)
+    this.tips.closeAll(true)
+    if (this.app.main && !this.editing) await this.tips.level(this.level + 1)
     const i = this.actors.findIndex(a => a.kind() === 0)
     if (0 <= i) this.actors.push(...this.actors.splice(i, 1))
     this.busy = false
   }
-  /** 0x4089e0 */
+  /** 0x413310 */
   private clearLists() {
     for (const a of this.actors) a.dispose?.()
     this.actors = []
@@ -337,27 +363,52 @@ export class Game implements ThrowGame {
     this.granny = null
     this.digging = []
   }
-  /** 0x408bc0 */
+  /** 0x4135d0: up to 10 tries at a random cat spawn whose cat is still waiting to be found (state 0, +0xd9c): a "shine"
+      (/game/fx/shine) at the cat, among the sparkles; then 100 ticks to the next */
+  private shine() {
+    for (let i = 0; i < 10; i++) {
+      const sp = this.map.cats[rand() % this.map.cats.length] as unknown as {
+        cat?: { state: number; x: number; y: number; z: number } | null
+      }
+      const cat = sp?.cat
+      if (!cat || cat.state !== 0) continue
+      const p: V3 = [cat.x, cat.y, cat.z]
+      const n = node('game/fx/shine')!
+      void Animator.make(at(n, 'animator/art')!, at(n, 'animator/animations')!, child(n, 'sfx'), false).then(an => {
+        const e = new AnimEffect(an)
+        e.start('shine', p, [0, 0, 0], [0, 0, 0])
+        this.sparkles.push(e)
+      })
+      this.shineT = 100
+      return
+    }
+  }
+  /** 0x4135c0 */
   requestNext() {
     this.next = true
   }
-  /** 0x408b10: through the exit */
+  /** 0x413480: through the exit (or a bonus level's time up): the level's results kept; a bonus level scores what is
+      left of its clock (a third of a point a tick, times <time_bonus_multiplier>) */
   levelDone() {
-    if (!this.tournament || this.bonus) this.app.menu.open('levelsummary')
+    this.found = this.map.flowersGrown
+    this.total = this.map.flowers.length
+    this.hearts = this.map.hearts
+    this.wasBonus = this.map.bonus
+    if (!this.map.bonus) this.app.menu.open('levelsummary')
     else {
-      this.hud.addScore(ftol(this.timer))
-      this.app.menu.open('tournament_levelsummary')
+      this.hud.addScore(ftol(this.bonusT * single(0.333333)) * this.timeBonus)
+      this.app.menu.open('bonus_levelsummary')
     }
   }
-  /** 0x409670: the last cat is saved */
+  /** 0x4146a0: the last cat is saved */
   private openExit() {
     this.levelCleared.play()
     this.exitOpen = true
   }
-  /** 0x408560: the rank the score earns */
-  /** usertext timer_points (0x422470): ((ftol(Game+0x4bc) / 3) * Game+0x4b4) / 10 + Game+0x4ac * 10 (TODO: SG2's fields) */
+  /** 0x412ba0: the rank the score earns */
+  /** usertext timer_points (0x422470): ((ftol(bonus clock) / 3) * <time_bonus_multiplier>) / 10 + hearts * 10 */
   timePoints() {
-    return 0
+    return Math.trunc((Math.trunc(ftol(this.bonusT) / 3) * this.timeBonus) / 10) + this.hearts * 10
   }
   ranking() {
     let s = this.maxScore
@@ -367,10 +418,12 @@ export class Game implements ThrowGame {
     if (n <= i) i = n - 1
     return this.ranks[i] ?? ''
   }
-  /** the levelsummary page's flowers line (0x40f8f0 "flowers_found") */
+  /** the summary pages' flowers line (0x422470 "flowers_found"): the bonus hearts of a bonus level; otherwise the
+      flowers grown of those there are (the map's, while one is up; else the last level's) */
   flowersText() {
-    if (this.mapName.includes('bonus')) return 'Bonus hearts collected : ' + this.hearts
-    if (O.flowers.total !== 0) return 'Flowers Found : ' + Math.trunc((O.flowers.grown * 100) / O.flowers.total) + '%'
+    if (this.wasBonus) return 'Bonus Hearts Collected : ' + this.hearts
+    const [f, t] = this.map ? [this.map.flowersGrown, this.map.flowers.length] : [this.found, this.total]
+    if (t !== 0) return 'Flowers Found : ' + Math.trunc((f * 100) / t) + '%'
     return 'No bonus flowers in level'
   }
   bonusResult(_i: number) {
@@ -428,7 +481,7 @@ export class Game implements ThrowGame {
   addActor(a: Actor) {
     this.actors.push(a)
   }
-  /** 0x409790 + 0x407080: an animation effect from the pool, behind the actors or in front */
+  /** 0x4147a0 + 0x411060: an animation effect from the pool, behind the actors or in front */
   animEffect(back: boolean, name: string, p: V3, v: V3, a: V3) {
     const take = () => {
       const e = this.pool.shift()!
@@ -472,7 +525,9 @@ export class Game implements ThrowGame {
     this.actors.push(g)
   }
   async makeCat(n: XNode, spawn: MapObject) {
-    this.actors.push(await Cat.make(this, n, spawn))
+    const c = await Cat.make(this, n, spawn)
+    this.actors.push(c)
+    return c
   }
   async makeDog(n: XNode, spawn: MapObject) {
     this.actors.push(await Dog.make(this, n, spawn))
@@ -528,28 +583,18 @@ export class Game implements ThrowGame {
     void this.tips.itemTimedOut()
   }
 
-  /** 0x408bd0: a frame of the level */
+  /** 0x4135d0: a frame of the level */
   update(g: CanvasRenderingContext2D, dt: number) {
     this.texts = []
     if (!this.loaded || this.busy) return
-    // the lights off: only a square round Granny shows, through the darkness
-    const dark = this.skin?.darkness
-    let hole: [number, number] | null = null
-    if (dark && this.granny && this.lights === 0) {
-      g.fillStyle = '#000'
+    // the skin, once a game has started (before: white)
+    if (this.skin && this.skinShown) this.skin.draw(g, dt)
+    else {
+      g.fillStyle = '#fff'
       g.fillRect(0, 0, 640, 480)
-      hole = [ftol(this.granny.x) - (dark.w >> 1), ftol(this.granny.y) - (dark.h >> 1) - 16]
-      g.save()
-      g.beginPath()
-      g.rect(hole[0], hole[1], dark.w, dark.h)
-      g.clip()
     }
-    this.skin?.draw(g, dt)
     this.map.update(g, dt, this.clock)
-    for (let i = 0; i < this.digging.length; i++) {
-      const t = this.digging[i]
-      if (t.typeId() === 1 && !t.digDraw(g, dt)) this.digging.splice(i--, 1)
-    }
+    for (let i = 0; i < this.digging.length; i++) if (!this.digging[i].digDraw(g, dt)) this.digging.splice(i--, 1)
     const run = <T extends { update(g: CanvasRenderingContext2D, dt: number): boolean }>(l: T[], gone: (e: T) => void) => {
       for (let i = 0; i < l.length; i++) {
         const e = l[i]
@@ -565,21 +610,29 @@ export class Game implements ThrowGame {
     run(this.actors, a => a.dispose?.())
     run(this.front, e => this.pool.push(e))
     run(this.sparkles, () => {})
-    if (hole && dark) {
-      g.restore()
-      g.drawImage(dark.el, hole[0], hole[1])
+    // Dr. Meow says one of his lines, once a level, in Granny's Quest (not a tutorial)
+    this.drMeowT = single(this.drMeowT - dt)
+    if (this.drMeow && this.app.main && !this.map.tutorial && !this.drMeowSaid && this.drMeowT < 0) {
+      this.drMeow.play(-1)
+      this.drMeowSaid = true
     }
-    if (this.hud.draw(g, this.texts, !this.app.menu.busy())) this.app.menu.open('ingame')
-    if (this.tournament && !this.bonus) {
-      this.timer = single(this.timer - dt)
-      if (this.timer < 0) this.timer = 0
-      this.hud.timer(this.texts, String(ftol(this.timer * 0.1)))
+    // a shine on a random cat still out every 100 ticks (up to 10 tries for one that is not shining)
+    this.shineT = single(this.shineT - dt)
+    if (this.shineT < 0 && 0 < this.map.cats.length) this.shine()
+    if (this.hud.draw(g, this.texts, !this.app.menu.busy())) {
+      if (!this.editing) this.app.menu.open('ingame')
+      else this.restart = true
     }
-    if (this.bonus) {
-      this.endT = single(this.endT - dt)
-      if (this.endT < 0) this.app.menu.open('levelsummary')
-      if (this.endT < 0) this.endT = 0
-      this.hud.timer(this.texts, String(ftol(this.endT * 0.0333333)))
+    if (this.map.bonus) {
+      this.bonusT = single(this.bonusT - dt)
+      if (this.bonusT < 0) this.levelDone()
+      if (this.bonusT < 0) this.bonusT = 0
+      this.hud.timer(this.texts, String(ftol(this.bonusT * 0.0333333)))
+    }
+    if (this.ending) {
+      this.ending = false
+      this.end()
+      return
     }
     if (this.next) {
       this.next = false
@@ -587,7 +640,7 @@ export class Game implements ThrowGame {
     }
     if (this.restart) {
       this.restart = false
-      if (!this.tutorial) void this.reset()
+      if (!this.tutorial) void this.reset(0 <= this.lives)
       else {
         this.hud.setScore(0)
         this.hud.setFlowerPower(0)
@@ -595,11 +648,12 @@ export class Game implements ThrowGame {
       }
     }
   }
+
   /** the tips, after the level (the app's frame) */
   updateTips(g: CanvasRenderingContext2D, dt: number) {
     if (this.loaded && !this.busy) this.tips.update(g, dt)
   }
-  /** Granny's keys (her listener, 0x40a9c0) */
+  /** Granny's keys (her listener, 0x416640) */
   key(code: string, down: boolean) {
     this.granny?.key(code, down)
   }
