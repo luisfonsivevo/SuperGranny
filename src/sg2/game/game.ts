@@ -18,6 +18,7 @@ import { AnimEffect, type ThrowGame } from './effects.ts'
 import { rand, randUnit, ftol, single } from './float.ts'
 import { GameMap, type Effect, type MapObject } from './map.ts'
 import { LevelSkin, pic } from './skin.ts'
+import { UpsellScreen } from './upsell.ts'
 import {
   FakeGrass,
   FakeRock,
@@ -107,6 +108,8 @@ export class Game implements ThrowGame {
   /** the screen's words this frame */
   texts: Text[] = []
   private busy = false
+  /** the app's screen (DAT_004a1160+0xcc) while a skin loads */
+  private upsell: UpsellScreen | null = null
   private clock = { t: 0 } // DAT_0043fa74
   constructor(private app: App) {
     this.tips = new Tips(this)
@@ -215,12 +218,14 @@ export class Game implements ThrowGame {
     this.app.menu.open(String(n))
     return true
   }
-  /** 0x4142e0: the skin, if it is another one (with its Dr. Meow lines) */
+  /** 0x4142e0: the skin, if it is another one (with its Dr. Meow lines), the upsell loadscreen up while it loads */
   private async loadSkin(path: string) {
     if (path === this.skinPath) return true
+    this.upsell = await UpsellScreen.make()
     this.skinPath = path
     this.skin = null
     this.skin = await LevelSkin.load(path)
+    this.upsell = null
     if (!this.skin) return false
     const dm = child(node(path), 'drmeow')
     this.drMeow = dm ? new SoundList(dm) : null
@@ -651,6 +656,11 @@ export class Game implements ThrowGame {
   /** 0x4135d0: a frame of the level */
   update(g: CanvasRenderingContext2D, dt: number) {
     this.texts = []
+    // a skin loading: the app's screen instead (0x456ce0)
+    if (this.upsell) {
+      this.texts = this.upsell.draw(g)
+      return
+    }
     if (!this.loaded || this.busy) return
     // the skin, once a game has started (before: white)
     if (this.skin && this.skinShown) this.skin.draw(g, dt)
