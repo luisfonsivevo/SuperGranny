@@ -56,6 +56,21 @@ const EDITOR = new Set([
 ])
 const PLAYERS = 'sg2-players' // the five profile<n>.dat and lastprofile.dat
 const ADVENTURE = 'sg2-adventure-' // + the adventure's name: its adventure.dat
+const SCORES = 'sg2-scores' // scores.dat: [name, score], highest first, at most 100
+
+/** atoi */
+const atoi = (s: string) => {
+  const m = /^\s*[+-]?\d+/.exec(s)
+  return m ? parseInt(m[0], 10) : 0
+}
+/** a score as the high scores show it: "%d", with a comma between each three digits from the right (4 digits and up) */
+function grouped(n: number) {
+  const s = String(n)
+  if (s.length < 4) return s
+  const parts: string[] = []
+  for (let i = 0; i < s.length; i += 3) parts.unshift(s.slice(Math.max(s.length - (i + 3), 0), s.length - i))
+  return parts.join(',')
+}
 
 function load<T>(key: string): T | null {
   try {
@@ -173,6 +188,31 @@ export class App implements MenuApp {
     }
     store(PLAYERS, { players: this.players, last: this.cur })
   }
+  /* ---- the high scores (scores.dat; the online tables 1 to 4 are never fetched here) ---- */
+  /** +0x96c / +0x190c: the tables' names and scores (100 each) */
+  private hs: { name: string; score: number }[][] = [0, 1, 2, 3, 4].map(() => [])
+  private hsTable = 0 // +0x20dc
+  private hsPage = 0 // +0x20e0
+  /** 0x421920: the player's name and the score into scores.dat (only above 0, 0x421ac0): sorted by score, highest first
+      (qsort, b - a), 100 kept */
+  private addHighScore(score: number) {
+    if (!(0 < score)) return
+    const l = load<[string, number][]>(SCORES) ?? []
+    l.push([this.playerName(), score])
+    l.sort((a, b) => b[1] - a[1])
+    store(SCORES, l.slice(0, 100))
+  }
+  /** 0x425870: the local table from scores.dat, the rest of its 100 places empty ('', -1) */
+  private loadHighScores() {
+    const l = (load<[string, number][]>(SCORES) ?? []).slice(0, 100)
+    this.hs[0] = l.map(([name, score]) => ({ name, score }))
+    while (this.hs[0].length < 100) this.hs[0].push({ name: '', score: -1 })
+  }
+  /** the entry a highscore_xxxN names: the table's, at N of the page */
+  private hsEntry(name: string) {
+    return this.hs[this.hsTable][atoi(name.slice(13, 14)) + this.hsPage * 10] ?? { name: '', score: 0 }
+  }
+
   /** 0x427b90: the current player's name */
   private playerName() {
     return this.players[this.cur]?.name ?? 'New Player'
@@ -204,12 +244,13 @@ export class App implements MenuApp {
       case 'fullscreenavaliable':
         return fsAvailable()
       case 'next10':
-        return false // the high score pages (TODO)
+        return this.hsPage < 9
       case 'prev10':
-        return false
+        return 0 < this.hsPage
     }
     const u = /^user_exists([0-4])$/.exec(name)
     if (u) return this.players[+u[1]] !== null
+    if (name.startsWith('highscore_scr')) return 0 < this.hsEntry(name).score
     // online_demo, download_demo, highscores (no Contest Mode page), download_hasmoreinfo, sdk_installed (no Sandlot SDK)
     return false
   }
@@ -251,7 +292,15 @@ export class App implements MenuApp {
         return this.msg[2]
       case 'current_profile':
         return 'PLAYER: ' + this.playerName()
+      case 'server_msg1':
+      case 'server_msg2':
+        // +0xec / +0xf4: the online high scores' status ("Highscores acquired"), and the custom adventures' "Select an
+        // Adventure": neither here
+        return ''
     }
+    if (name.startsWith('highscore_num')) return String(atoi(name.slice(13, 14)) + 1 + this.hsPage * 10)
+    if (name.startsWith('highscore_nam')) return this.hsEntry(name).name
+    if (name.startsWith('highscore_scr')) return grouped(this.hsEntry(name).score)
     const p = /^profile([0-4])$/.exec(name)
     if (p) return this.players[+p[1]]?.name ?? 'New Player' // 0x427d10
     return 'Not Handled'
@@ -439,11 +488,23 @@ export class App implements MenuApp {
         open('mainmenu')
         return
       case 'gameover_post':
-        // Granny's Quest: the score into the high scores (TODO), then their page; an adventure: the main menu
-        open(this.main ? 'highscores' : 'mainmenu')
+        // Granny's Quest: the score into the high scores (0x421ac0), then their page; an adventure: the main menu
+        if (!this.main) return open('mainmenu')
+        this.addHighScore(g?.score ?? 0)
+        this.loadHighScores()
+        open('highscores')
         return
       case 'show_highscores':
+        this.loadHighScores()
         open('highscores')
+        return
+      case 'next10':
+        this.hsPage++
+        this.menu.refresh()
+        return
+      case 'prev10':
+        this.hsPage--
+        this.menu.refresh()
         return
     }
     let m = /^select_profile([0-4])$/.exec(t)
@@ -471,6 +532,12 @@ export class App implements MenuApp {
       this.cur = n
       this.loadPlayer()
       this.none = false
+      return
+    }
+    // the table shown (only the local one, 0: the online ones' links need the Sandlot SDK); its page is kept
+    if (t.startsWith('highscore_frm')) {
+      this.hsTable = atoi(t.slice(13, 14))
+      this.menu.refresh()
       return
     }
     m = /^delete_user([0-4])$/.exec(t)
