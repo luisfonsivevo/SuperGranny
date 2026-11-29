@@ -1,24 +1,44 @@
-/* Reads GrannyData00.data at run time, fetched as a static file beside the page (<game>/assets/GrannyData00.data).
-   Format (u32 little-endian): 0xDCAC, entry count, then per entry: name\0, offset, size. */
+/* Reads pack.boo at run time, fetched as a static file beside the page (sg4/assets/pack.boo). The game's reader
+   (0x40ac50, its entries 0x40ab40) reads, u32 little-endian: a version (1), the root's entry count, then per entry: the
+   name's length and the name, a directory flag (u8), the data's offset in the file, its unpacked size, a method (2 for
+   every entry here: a bzip2 stream, read through bzip2_stream's unbzip2 streambuf, 0x409800) and the entry count of a
+   directory, whose entries follow it. The packed size is not stored: a stream runs to its bzip2 end, here to the next
+   entry's data. Files are unpacked when first asked for (bzip2.ts), not all at load.
+   Names are matched without regard to case, as Windows' files are (the game also reads a loose "data" folder, 0x402c20,
+   which the port has no use for). */
+import { bunzip2 } from './bzip2.ts'
 
-let files = new Map<string, Uint8Array>()
+type Entry = { off: number; size: number; method: number; end: number; data?: Uint8Array }
+let raw = new Uint8Array()
+let files = new Map<string, Entry>()
 
 export function openArchive(buf: ArrayBuffer) {
-  const dv = new DataView(buf),
-    raw = new Uint8Array(buf)
-  const count = dv.getUint32(4, true)
-  const m = new Map<string, Uint8Array>()
+  const dv = new DataView(buf)
+  raw = new Uint8Array(buf)
+  const m = new Map<string, Entry>()
   let p = 8
-  for (let i = 0; i < count; i++) {
-    let e = p
-    while (raw[e] !== 0) e++
-    let name = ''
-    for (let k = p; k < e; k++) name += String.fromCharCode(raw[k])
-    const off = dv.getUint32(e + 1, true),
-      size = dv.getUint32(e + 5, true)
-    m.set(name.toLowerCase(), raw.subarray(off, off + size))
-    p = e + 9
+  const walk = (count: number, dir: string) => {
+    for (let i = 0; i < count; i++) {
+      const len = dv.getUint32(p, true)
+      let name = ''
+      for (let k = 0; k < len; k++) name += String.fromCharCode(raw[p + 4 + k])
+      p += 4 + len
+      const isDir = raw[p] !== 0
+      const off = dv.getUint32(p + 1, true),
+        size = dv.getUint32(p + 5, true),
+        method = dv.getUint32(p + 9, true),
+        kids = dv.getUint32(p + 13, true)
+      p += 17
+      const path = dir ? dir + '/' + name : name
+      if (isDir) walk(kids, path)
+      else m.set(path.toLowerCase(), { off, size, method, end: 0 })
+    }
   }
+  walk(dv.getUint32(4, true), '')
+  // each packed stream ends where the next entry's data starts (or at the end of the file)
+  const starts = [...new Set([...m.values()].map(e => e.off))].sort((a, b) => a - b)
+  const next = new Map(starts.map((o, i) => [o, starts[i + 1] ?? raw.length]))
+  for (const e of m.values()) e.end = next.get(e.off)!
   files = m
 }
 
@@ -26,28 +46,22 @@ export const has = (path: string) => files.has(path.toLowerCase())
 /** the archive's file names (lower case) */
 export const names = () => [...files.keys()]
 export function bytes(path: string): Uint8Array {
-  const b = files.get(path.toLowerCase())
-  if (!b) throw new Error('missing from GrannyData00.data: ' + path)
-  return b
+  const e = files.get(path.toLowerCase())
+  if (!e) throw new Error('missing from pack.boo: ' + path)
+  if (!e.data) {
+    const packed = raw.subarray(e.off, e.end)
+    e.data = e.method === 2 ? (e.size ? bunzip2(packed, e.size) : new Uint8Array()) : packed.subarray(0, e.size)
+  }
+  return e.data
 }
-/* The XML .txt files are stored scrambled: every byte has a repeating 16-byte key added to it (mod 256), counted from the
-   start of the file. The .map files are plain. A file is unscrambled when that turns its first byte into '<'. */
-const XKEY = [...'b83dop277ipork62'].map(c => c.charCodeAt(0))
-function unscramble(b: Uint8Array): Uint8Array {
-  if (b.length === 0 || ((b[0] - XKEY[0]) & 255) !== 0x3c) return b
-  const out = new Uint8Array(b.length)
-  for (let i = 0; i < b.length; i++) out[i] = (b[i] - XKEY[i & 15]) & 255
-  return out
-}
-/** a file's contents, unscrambled if it is one of the scrambled XML files */
-export const contents = (path: string) => unscramble(bytes(path))
+export const contents = bytes
 /** the game's text files are single-byte (windows-1252) */
-export const text = (path: string) => new TextDecoder('windows-1252').decode(contents(path))
+export const text = (path: string) => new TextDecoder('windows-1252').decode(bytes(path))
 
 /** fetches the archive; `progress` is awaited with the fraction received after each piece (the loading screen counts it) */
 export async function loadData(progress: (fraction: number) => Promise<void>) {
-  const res = await fetch('GrannyData00.data')
-  if (!res.ok || !res.body) throw new Error(`GrannyData00.data: ${res.status} ${res.statusText}`)
+  const res = await fetch('pack.boo')
+  if (!res.ok || !res.body) throw new Error(`pack.boo: ${res.status} ${res.statusText}`)
   const total = parseInt(res.headers.get('content-length') ?? '0', 10)
   const reader = res.body.getReader(),
     parts: Uint8Array[] = []
