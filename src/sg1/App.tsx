@@ -30,6 +30,7 @@ function TextAt({ t }: { t: Text }) {
         fontSize: t.font.h + 'px',
         lineHeight: t.font.h + 'px',
         transform: `translate(${t.x}px, ${t.y}px)`,
+        opacity: t.alpha === undefined ? undefined : t.alpha / 255,
       }}
     >
       <span>{t.text}</span>

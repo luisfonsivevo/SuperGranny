@@ -156,7 +156,9 @@ export class Granny extends Body {
     if (this.state === 1) {
       this.setAnim('item_disappear', 1)
       this.state = 0x11
-    } else if (this.state === 2) this.setAnim('walk', 1)
+    } else if (this.state === 2) this.setAnim('walk', 2)
+    // (its result: whether the powerup is taken; 0x40ab10 returns a byte of whatever it last held)
+    return this.state !== 0
   }
   /** 0x40ace0: drops her item; with `back`, its spawn makes it again */
   drop(back: boolean) {
@@ -164,7 +166,7 @@ export class Granny extends Body {
     this.item = 0
     if (back) this.itemSpawn?.respawn()
     if (this.state === 1) this.setAnim('idle', 1)
-    else if (this.state === 2) this.setAnim('walk', 1)
+    else if (this.state === 2) this.setAnim('walk', 2)
   }
   /** 0x40ad60: caught by `by` (an agent or dog): she turns to it and dies, the page to say `msgs` */
   caught(by: { x: number }, m1: string, m2: string, m3: string) {

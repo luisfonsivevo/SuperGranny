@@ -3,11 +3,14 @@
                  an animation of the fx set that moves; done when the animation ends (then kept for reuse, 0x409790)
      Sparkle     vtable 0x4353e4 (set 0x407380, update 0x407400): a 4 x 4 piece of an fx picture that moves and fades
      Thrown      vtable 0x435440 (set 0x407580, update 0x4077b0): Granny's key or watering can flying to its target
+     TextEffect  vtable 0x435b64 (set 0x407bf0, update 0x407c30): a word that fades
    Debris (the dug-up pieces) is in map.ts. */
 import type { Img } from '../archive.ts'
 import { Animator } from './anim.ts'
 import type { Effect } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
+import type { Font } from '../ui.ts'
+import type { Text } from '../menu.ts'
 
 type V3 = [number, number, number]
 
@@ -149,5 +152,28 @@ export class Thrown implements Effect {
     this.target.reached()
     if ((t === 0x13 || t === 0x14) && this.game.thirsty()) this.spawn?.respawn()
     return false
+  }
+}
+
+/** a word that stays put and fades out over the second half of its life (vtable 0x435b64, set 0x407bf0, update
+    0x407c30); it goes in the sparkles' list. Its text goes to `sink` (the screen's text layer) each frame. */
+export class TextEffect implements Effect {
+  private life: number // +0x10
+  private max: number // +0x14
+  constructor(
+    private text: string, // +0x18
+    private p: V3, // +4
+    private font: Font, // +0x20
+    life: number,
+    private sink: Text[],
+  ) {
+    this.life = this.max = life
+  }
+  update(_g: CanvasRenderingContext2D, dt: number) {
+    let a = single(this.life * 255) / single(this.max * 0.5)
+    if (255 < a) a = 255
+    this.sink.push({ font: this.font, text: this.text, x: ftol(this.p[0]), y: ftol(this.p[1]), alpha: ftol(a) })
+    this.life = single(this.life - dt)
+    return 0 < this.life
   }
 }

@@ -25,7 +25,7 @@ export const mouse = { x: -1, y: -1, held: false, pressed: false }
 /** app+0x16c: the cursor the frame draws, 1 = the hand (FUN_0040de40) */
 export const cursor = { hand: false }
 
-export type Text = { font: Font; text: string; x: number; y: number }
+export type Text = { font: Font; text: string; x: number; y: number; alpha?: number }
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc

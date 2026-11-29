@@ -6,6 +6,7 @@
      2 start(map, col, row)  6 a ladder                    10.. lava's three passes
      3 (always false)        7 touched by Granny                                                              */
 import type { Img } from '../archive.ts'
+import type { XNode } from '../xml.ts'
 import { ftol, randUnit, single } from './float.ts'
 import type { LevelSkin } from './skin.ts'
 
@@ -13,9 +14,14 @@ export const COLS = 20
 export const ROWS = 14
 
 export abstract class MapObject {
+  node: XNode | null = null // +8: its /tiles/<n> node
   type = 0 // +0xc
   col = 0 // +0x10
   row = 0 // +0x14
+  /** slot 0: made from its node (the factory has set +8) */
+  async init(_node: XNode): Promise<boolean> {
+    return true
+  }
   /** slot 2: the map starts (or restarts); spawns make their actors here */
   start(_map: GameMap, col: number, row: number) {
     this.col = col
