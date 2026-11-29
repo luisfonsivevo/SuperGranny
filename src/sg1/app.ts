@@ -321,20 +321,14 @@ export class App implements MenuApp {
     if (!this.menu.busy()) this.menu.open('paused')
     g.blur()
   }
-  /** the app's keys (0x40d3d0): O the in-game menu (open/close), Escape the window back from fullscreen (and out of it, here, the in-game menu as O), F pauses and
-      switches the screen mode, H the help, P pause/resume, Q the "end the game?" page; F2's screenshot is left out */
+  /** the app's keys (0x40d3d0): O the in-game menu (open/close), Escape the window back from fullscreen (here, as in SG3,
+      the in-game menu as O), F pauses and switches the screen mode, H the help, P pause/resume, Q the "end the game?" page;
+      F2's screenshot is left out */
   key(code: string) {
     const g = this.game
     const playing = !!g && g.active
     switch (code) {
-      case 'Escape':
-        // the original's Escape only left fullscreen; out of fullscreen it also works as O does (the browser usually takes
-        // Escape for itself in fullscreen)
-        if (isFullscreen()) {
-          void setFullscreen(false)
-          return
-        }
-      // falls through
+      case 'Escape': // as O, like SG3's Escape (in fullscreen the page holds Escape: holding it leaves fullscreen)
       case 'KeyO':
         if (!playing) return
         if (!this.menu.busy()) this.menu.open('ingame')

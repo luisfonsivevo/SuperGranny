@@ -3,8 +3,9 @@
    level reached (app+0x120, which the selector starts on: app+0x124). A missing or short file gives the defaults: sfx 0.75,
    voice 1.0, music 128, level 0. The file also holds the screen mode; that is not kept here (the page is never put in
    fullscreen on its own).
-   Fullscreen is the browser's: the page (document element) goes fullscreen, and Escape leaves it, as Escape does in the
-   original (0x40d3d0). */
+   Fullscreen is the browser's: the page (document element) goes fullscreen, and (as in SG3) the Keyboard Lock API holds
+   Escape so a short press reaches the game (the in-game menu) while holding it leaves fullscreen. In the original
+   (0x40d3d0) Escape leaves fullscreen. */
 import { volumes, setMusic, getMusic } from './audio.ts'
 
 const KEY = 'sg1-settings'
@@ -36,6 +37,9 @@ export function loadSettings() {
   progress.highest = ok ? s.highest! : 0
   // the dtor writes the file as the game closes
   addEventListener('pagehide', saveSettings)
+  document.addEventListener('fullscreenchange', () => {
+    if (!isFullscreen()) (navigator as Navigator & { keyboard?: { unlock(): void } }).keyboard?.unlock()
+  })
 }
 
 /* ---- screen mode (0x428850 is it fullscreen, 0x4287f0 set it) ---- */
@@ -43,8 +47,11 @@ export const fsAvailable = () => !!document.fullscreenEnabled
 export const isFullscreen = () => !!document.fullscreenElement
 export async function setFullscreen(on: boolean) {
   try {
-    if (on && !isFullscreen()) await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-    else if (!on && isFullscreen()) await document.exitFullscreen()
+    if (on && !isFullscreen()) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      // Escape stays with the page: a short press is a key press, holding it leaves fullscreen
+      await (navigator as Navigator & { keyboard?: { lock(keys?: string[]): Promise<void> } }).keyboard?.lock(['Escape'])
+    } else if (!on && isFullscreen()) await document.exitFullscreen()
   } catch {
     /* refused (no permission in this frame) */
   }
