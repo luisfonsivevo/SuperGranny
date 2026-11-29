@@ -20,6 +20,7 @@ Python 3.9+ with `pip install -r scripts/requirements.txt` (pefile, capstone). A
 | `decompile.sh GHIDRA_DIR EXE OUT.c`                        | Decompiles the whole exe with Ghidra (headless; a few minutes).                        |
 | `show_function.py [--clean] DECOMPILED.c ADDRESS...`       | Decompiled functions by address; `--clean` drops MSVC noise.                           |
 | `function_constants.py EXE DECOMPILED.c ADDRESS...`        | The values of the constants the decompiled functions use.                              |
+| `ftol_args.py EXE FTOL_ADDRESS ADDRESS...`                 | What each `_ftol` call in the functions truncates (Ghidra shows a bare `ftol()`).      |
 
 `decompile.sh` needs [Ghidra](https://ghidra-sre.org/) (tested with 12.2) and a JDK; `ghidra/` holds its scripts
 (`EnableDecompilerParameterId.java` before the analysis; after it, `CreateFunctionsFromPointers.java` makes a function
