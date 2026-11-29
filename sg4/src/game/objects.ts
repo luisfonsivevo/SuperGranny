@@ -1,0 +1,253 @@
+/* The level's object classes. Collisions are double-dispatched: an object's collide (+0xc) and collided-by (+0x10)
+   call the other object's visit for their kind, and a visit not handled goes on to a more general one, as the game's
+   defaults do (0x404620...0x404670):
+     v7 (+0x1c) -> v12, v8 (+0x20) -> v11, v9 (+0x24) -> v11, v10 (+0x28, by Grandma) -> v11,
+     v11 (+0x2c, by a character) -> v12, v12 (+0x30, by a movable) -> v13, v13 (+0x34, by anything): nothing;
+     v19 (+0x4c) -> v28, v23 (+0x5c), v24 (+0x60) -> v25 (+0x64): nothing; v27 (+0x6c, by land) -> v28,
+     v28 (+0x70, by a collidable): nothing; the others nothing.
+   Who calls which: BaseCollidable collide v13, collided-by v28; Land collided-by v27; Ladder collided-by v16;
+   CatExit collided-by v22; GrandmaExit collided-by v17; BaseMovable collide v12; BaseCharacter collide v11;
+   Grandma collide v10; Cat collide v8, collided-by v23. */
+import { GameObject } from '../engine/objects.ts'
+import type { Chunk } from '../engine/objects.ts'
+import { CollisionChunk, PositionChunk, type Vec } from '../engine/systems.ts'
+import { NewtonChunk } from './physics.ts'
+import { LandRenderChunk } from './land.ts'
+
+type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
+
+export class GameObj extends GameObject {
+  override readonly cls: string = 'Object'
+  /* the visits (vtable slots 7..29), each given the visitor, its position less ours, its chunk, ours */
+  v7: V = (o, v, t, m) => this.v12(o, v, t, m)
+  v8: V = (o, v, t, m) => this.v11(o, v, t, m)
+  v9: V = (o, v, t, m) => this.v11(o, v, t, m)
+  v10: V = (o, v, t, m) => this.v11(o, v, t, m)
+  v11: V = (o, v, t, m) => this.v12(o, v, t, m)
+  v12: V = (o, v, t, m) => this.v13(o, v, t, m)
+  v13: V = () => {}
+  v14: V = () => {}
+  v15: V = () => {}
+  v16: V = () => {}
+  v17: V = () => {}
+  v18: V = () => {}
+  v19: V = (o, v, t, m) => this.v28(o, v, t, m)
+  v20: V = () => {}
+  v21: V = () => {}
+  v22: V = () => {}
+  v23: V = (o, v, t, m) => this.v25(o, v, t, m)
+  v24: V = (o, v, t, m) => this.v25(o, v, t, m)
+  v25: V = () => {}
+  v26: V = () => {}
+  v27: V = (o, v, t, m) => this.v28(o, v, t, m)
+  v28: V = () => {}
+  v29: V = () => {}
+  pos() {
+    return this.chunk<PositionChunk>('POSI')
+  }
+  coli(id = '') {
+    return this.chunk<CollisionChunk>('COLI', id)
+  }
+  newt() {
+    return this.chunk<NewtonChunk>('NEWT')
+  }
+}
+/** the visit of the other object an object's collide or collided-by calls (other.vN(this, v, mine, theirs)) */
+const visit = (n: keyof GameObj) => (self: GameObj, other: GameObject, v: Vec, theirs: Chunk, mine: Chunk) =>
+  (other as GameObj)[n] instanceof Function
+    ? ((other as GameObj)[n] as V)(self, v, mine as CollisionChunk, theirs as CollisionChunk)
+    : undefined
+
+/** BaseCollidable (0x429820): tiles and things; its friction (+0x40) is what a character on it gets */
+export class BaseCollidable extends GameObj {
+  override readonly cls: string = 'BaseCollidable'
+  friction = 9 // +0x40
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v13')(this, o, v, t, m)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v28')(this, o, v, t, m)
+  }
+}
+
+/** Land (dirt), Rock, SuperRock */
+export class Land extends BaseCollidable {
+  override readonly cls: string = 'Land'
+  dig = 0 // +0x48: how far it is dug
+  timer = -1 // +0x4c: while dug, the time until it grows back
+  hold = false // +0x58
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v27')(this, o, v, t, m)
+  }
+  /** 0x43c690: a movable's push out of it, unless it is a hole */
+  override v12: V = (o, v, t, m) => {
+    if (0 <= this.timer && !this.hold) return
+    solid(this, o, v, t, m)
+  }
+  land() {
+    return this.chunk<LandRenderChunk>('LRND')
+  }
+}
+export class Rock extends Land {
+  override readonly cls: string = 'Rock'
+}
+export class SuperRock extends Land {
+  override readonly cls: string = 'SuperRock'
+}
+
+/** 0x43c380: `o` pushed out of the solid `self` along the axis it is less into (its box's half-sizes against the
+    distance, the x ratio less 0.1); standing on it, its Newton friction at least the tile's and its move the tile's */
+export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) {
+  const oc = o.coli()!,
+    op = o.pos()!
+  if (helperTop(m, oc)) {
+    op.y = m.pos.y + m.y0 - oc.y1
+    return
+  }
+  const f = Math.fround
+  const hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
+  const hx = v.x >= 0 ? f(Math.abs(m.x0) + Math.abs(oc.x1)) : -f(Math.abs(m.x1) + Math.abs(oc.x0))
+  let rx = v.x / hx
+  rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+  const on = o.newt(),
+    mine = self.newt()
+  let dx = 0,
+    dy = 0
+  if (Math.abs(rx) <= Math.abs(v.y / hy)) {
+    if (Math.abs(hy - v.y) <= 1e-5) return
+    dy = hy - v.y
+    if (on) on.vy = 0
+    if (v.y > 0) {
+      ;(o as { landed?: boolean }).landed = true
+      if (on) {
+        if (on.friction < self.friction) on.friction = self.friction
+        if (mine) {
+          on.moveX = mine.vx + mine.lastMoveX
+          on.moveY = mine.vy + mine.lastMoveY
+        }
+      }
+    }
+    if (v.y >= 0) oc.bottom = true
+    else oc.top = true
+  } else {
+    dx = hx - v.x
+    if (on && v.x * on.vx > 0) on.vx = 0
+    if (v.x >= 0) oc.right = true
+    else oc.left = true
+  }
+  void t
+  op.x = f(op.x - dx)
+  op.y = f(op.y - dy)
+}
+
+/** 0x431a50: `mine` is a helper box the other stands on the top of (TODO: the helper test) */
+function helperTop(mine: CollisionChunk, _o: CollisionChunk) {
+  return mine.helper && false
+}
+
+/** Ladder, HiddenLadder (0x429990) */
+export class Ladder extends BaseCollidable {
+  override readonly cls: string = 'Ladder'
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v16')(this, o, v, t, m)
+  }
+}
+export class HiddenLadder extends Ladder {
+  override readonly cls: string = 'HiddenLadder'
+}
+
+export class CatExit extends GameObj {
+  override readonly cls: string = 'CatExit'
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v13')(this, o, v, t, m)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v22')(this, o, v, t, m)
+  }
+}
+export class GrandmaExit extends GameObj {
+  override readonly cls: string = 'GrandmaExit'
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v13')(this, o, v, t, m)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v17')(this, o, v, t, m)
+  }
+}
+export class Collectible extends GameObj {
+  override readonly cls: string = 'Collectible'
+}
+export class Tutorial extends GameObj {
+  override readonly cls: string = 'Tutorial'
+}
+
+export class BaseMovable extends GameObj {
+  override readonly cls: string = 'BaseMovable'
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v12')(this, o, v, t, m)
+  }
+}
+
+/** BaseCharacter (0x431680) */
+export class BaseCharacter extends BaseMovable {
+  override readonly cls: string = 'BaseCharacter'
+  landed = false // +0x40
+  moveSpeed = 0 // +0x8c
+  pauseClimbOff = 0 // +0x70
+  touching = false // +100
+  override loadData(l: import('../sexp.ts').SList | null) {
+    if (!l) return
+    for (let i = 1; i < l.length; i++) {
+      const e = l[i]
+      if (!Array.isArray(e) || typeof e[0] !== 'string') continue
+      const n = parseFloat(String(e[1] ?? '0')) || 0
+      if (e[0] === 'moveSpeed') this.moveSpeed = Math.fround(n)
+      else if (e[0] === 'pauseClimbOff') this.pauseClimbOff = Math.fround(n)
+    }
+  }
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v11')(this, o, v, t, m)
+  }
+  /** 0x42a5b0 */
+  override v28: V = () => {
+    this.touching = true
+  }
+}
+
+export class Grandma extends BaseCharacter {
+  override readonly cls: string = 'Grandma'
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v10')(this, o, v, t, m)
+  }
+}
+export class Cat extends BaseCharacter {
+  override readonly cls: string = 'Cat'
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v8')(this, o, v, t, m)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v23')(this, o, v, t, m)
+  }
+}
+
+/** Background (its sprite the skin's BACK) */
+export class Background extends GameObj {
+  override readonly cls: string = 'Background'
+}
+
+export const GAME_CLASSES: Record<string, new () => GameObject> = {
+  BaseCollidable,
+  Land,
+  Rock,
+  SuperRock,
+  Ladder,
+  HiddenLadder,
+  CatExit,
+  GrandmaExit,
+  Collectible,
+  Tutorial,
+  BaseMovable,
+  BaseCharacter,
+  Grandma,
+  Cat,
+}

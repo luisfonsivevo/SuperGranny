@@ -4,7 +4,7 @@
    TEXT all texts) and +0xc after it (SPRT the postRender sprites: drawn after EndScene, so never seen). */
 import { Chunk, System, type GameObject } from './objects.ts'
 import { Cur, type SList } from '../sexp.ts'
-import { animSet, Player, type AnimSet } from './anim.ts'
+import { animSet, loadedSet, Player, type AnimSet } from './anim.ts'
 import { fonts, type Font } from './font.ts'
 import { quad } from './gfx.ts'
 import { down, keys, mouse, pressed } from './input.ts'
@@ -49,29 +49,72 @@ export class PositionSystem extends System {
   }
 }
 
-/* ---- COLI (CollisionChunk, init 0x431be0). The menus use its box: left, right, top, bottom about the position. ---- */
+/* ---- COLI (CollisionChunk: ctor 0x433b80, init 0x431be0; CollisionsSystem: build 0x432f10, update 0x4333c0) ----
+   A box about the object's position. A chunk that `collides` moves and is tested against those that `othersCollide`.
+   The world is a 25 x 17 grid of 32-pixel cells (x 0..24, y 0..16; a cell is x * 17 + y), one grid of the colliding
+   chunks and one of the others. Each update, before the tests: each chunk's touching flags move to their previous
+   ones and are cleared; the chunks enabled are put in the cells their boxes cover. Then for each colliding chunk (in
+   the order they were added): kept within the screen's width (a side past 0 or 800 is touching, the position set back,
+   a Newton velocity into it stopped), then for each cell its box covers (x then y) and each other chunk there,
+   overlapping boxes call the moving object's collide (+0xc) and the other's collided-by (+0x10) with the other's
+   position less its own. A box over several cells is met once per cell. */
+export const AI = { walkon: 1, climb: 2, monkey: 4, dangerous: 8, walkonsmart: 0x10, climbdownonly: 0x22 } as const
 export class CollisionChunk extends Chunk {
   pos!: PositionChunk // +0x24
   disabled = false // +0x20
+  ai = 0 // +0x28
   collides = false // +0x2c
   othersCollide = false // +0x2d
-  left = 0 // +0x44 (and +0x54)
-  right = 0 // +0x48
-  top = 0 // +0x4c
-  bottom = 0 // +0x50
-  flags: Record<string, boolean> = {}
+  solid = false // +0x2e
+  canDigUnder = true // +0x2f
+  helper = false // +0x30
+  canMonkeyWalk = true // +0x31
+  canClimb = true // +0x32
+  canFall = true // +0x34
+  canMonkeyWalkOn = false // +0x35
+  canClimbOn = false // +0x36
+  left = false // +0x37: touching on its left this update
+  leftWas = false // +0x38
+  right = false // +0x39
+  rightWas = false // +0x3a
+  top = false // +0x3b
+  topWas = false // +0x3c
+  bottom = false // +0x3d: standing
+  bottomWas = false // +0x3e
+  canDig1 = false // +0x3f
+  canDig2 = false // +0x40
+  x0 = 0 // +0x44 (and +0x54): the box
+  x1 = 0 // +0x48
+  y0 = 0 // +0x4c
+  y1 = 0 // +0x50
   override init(l: SList) {
     for (const [k, c] of entries(l)) {
-      if (k === 'collides') this.collides = Math.trunc(c.num()) !== 0
-      else if (k === 'othersCollide') this.othersCollide = Math.trunc(c.num()) !== 0
-      else if (k === 'left') this.left = c.num()
-      else if (k === 'right') this.right = c.num()
-      else if (k === 'top') this.top = c.num()
-      else if (k === 'bottom') this.bottom = c.num()
-      else if (
-        ['canFall', 'canClimb', 'canMonkeyWalk', 'canClimbOn', 'canMonkeyWalkOn', 'solid', 'canDigUnder', 'helper'].includes(k)
-      )
-        this.flags[k] = Math.trunc(c.num()) !== 0
+      const flag = () => Math.trunc(c.num()) !== 0
+      if (k === 'collides') this.collides = flag()
+      else if (k === 'othersCollide') this.othersCollide = flag()
+      else if (k === 'left') this.x0 = c.num()
+      else if (k === 'right') this.x1 = c.num()
+      else if (k === 'top') this.y0 = c.num()
+      else if (k === 'bottom') this.y1 = c.num()
+      else if (k === 'canFall') this.canFall = flag()
+      else if (k === 'canClimb') this.canClimb = flag()
+      else if (k === 'canMonkeyWalk') this.canMonkeyWalk = flag()
+      else if (k === 'canClimbOn') this.canClimbOn = flag()
+      else if (k === 'canMonkeyWalkOn') this.canMonkeyWalkOn = flag()
+      else if (k === 'solid') {
+        this.solid = flag()
+        this.canDigUnder = false
+      } else if (k === 'canDigUnder') this.canDigUnder = flag()
+      else if (k === 'canDig1') this.canDig1 = flag()
+      else if (k === 'canDig2') this.canDig2 = flag()
+      else if (k === 'helper') this.helper = flag()
+      else if (k === 'ai') {
+        this.ai = 0
+        while (c.nextIsWord()) {
+          const w = c.str() as keyof typeof AI
+          if (w in AI) this.ai |= AI[w]
+        }
+      }
     }
     this.disabled = false
   }
@@ -82,15 +125,125 @@ export class CollisionChunk extends Chunk {
   contains(x: number, y: number) {
     if (this.disabled) return false
     const p = this.pos
-    return this.left + p.x <= x && x <= this.right + p.x && this.top + p.y <= y && y <= this.bottom + p.y
+    return this.x0 + p.x <= x && x <= this.x1 + p.x && this.y0 + p.y <= y && y <= this.y1 + p.y
+  }
+  /** 0x4319b0: the two boxes overlap, one colliding with the other */
+  meets(o: CollisionChunk) {
+    if (this.disabled || o.disabled) return false
+    if (!((this.collides && o.othersCollide) || (o.collides && this.othersCollide))) return false
+    const a = this.pos,
+      b = o.pos
+    return (
+      this.y0 + a.y <= o.y1 + b.y && o.y0 + b.y <= this.y1 + a.y && this.x0 + a.x <= o.x1 + b.x && o.x0 + b.x <= this.x1 + a.x
+    )
+  }
+  /** 0x4321d0: the cells its box covers (x 0..25, y 0..17) */
+  cells(): [number, number, number, number] {
+    const p = this.pos
+    const cl = (v: number, hi: number) => (v < hi + 1 ? (v < 0 ? 0 : v) : hi)
+    return [
+      cl(Math.trunc(Math.floor((this.x0 + p.x) / CELL)), 25),
+      cl(Math.trunc(Math.floor((this.x1 + p.x) / CELL)), 25),
+      cl(Math.trunc(Math.floor((this.y0 + p.y) / CELL)), 17),
+      cl(Math.trunc(Math.floor((this.y1 + p.y) / CELL)), 17),
+    ]
   }
 }
+/** the grid's cell size (DAT_005245e0/e4) */
+export const CELL = 32
+/** a collision callback's other-less-own position */
+export type Vec = { x: number; y: number }
+
 export class CollisionsSystem extends System {
+  /** the two grids, 425 cells each: the others' (0..424), then the colliding ones' (425..849); a cell index past the
+      others' grid reads into the colliding grid, as the game's does */
+  grid: CollisionChunk[][] = Array.from({ length: 850 }, () => [])
+  moving: CollisionChunk[] = [] // +0x24
   constructor() {
     super('COLI', ['POSI'])
   }
   make() {
     return new CollisionChunk()
+  }
+  /** 0x431bc0: a cell of the others' grid */
+  cell(x: number, y: number) {
+    return this.grid[x * 17 + y] ?? []
+  }
+  /** 0x432f10 */
+  private build() {
+    for (const g of this.grid) g.length = 0
+    this.moving.length = 0
+    const clampTo = (v: number, hi: number) => Math.min(hi, Math.max(0, v))
+    for (const c of this.chunks as CollisionChunk[]) {
+      c.leftWas = c.left
+      c.rightWas = c.right
+      c.topWas = c.top
+      c.bottomWas = c.bottom
+      c.left = c.right = c.top = c.bottom = false
+      if (c.disabled) continue
+      const add = (base: number) => {
+        let [x0, x1, y0, y1] = c.cells()
+        x0 = clampTo(x0, 24)
+        x1 = clampTo(x1, 24)
+        y0 = clampTo(y0, 16)
+        y1 = clampTo(y1, 16)
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) this.grid[base + x * 17 + y].push(c)
+      }
+      if (c.collides) {
+        this.moving.push(c)
+        add(425)
+      }
+      if (c.othersCollide) add(0)
+    }
+  }
+  /** 0x4333c0 */
+  override update() {
+    this.build()
+    for (const m of this.moving) {
+      const p = m.pos
+      const n = m.obj.chunk<Chunk & { vx: number; lastMoveX: number; lastVx: number; moveX: number }>('NEWT')
+      if (p.x + m.x0 < 0) {
+        m.left = true
+        p.x = -m.x0
+        if (n && n.lastMoveX + n.lastVx < 0) {
+          if (n.vx < 0) n.vx = 0
+          n.moveX = 0
+        }
+      }
+      if (p.x + m.x1 > 800) {
+        m.right = true
+        p.x = 800 - m.x1
+        if (n && n.lastMoveX + n.lastVx > 0) {
+          if (n.vx > 0) n.vx = 0
+          n.moveX = 0
+        }
+      }
+      const [x0, x1, y0, y1] = m.cells()
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const list = this.grid[x * 17 + y] ?? []
+          for (let i = 0; i < list.length; i++) {
+            const s = list[i]
+            if (s === m || s.disabled || !m.meets(s)) continue
+            const v: Vec = { x: s.pos.x - m.pos.x, y: s.pos.y - m.pos.y }
+            m.obj.collide(s.obj, v, s, m)
+            s.obj.collidedBy(m.obj, v, m, s)
+          }
+        }
+    }
+  }
+  /** 0x432c40: the others' chunks (and with `moving` the colliding ones') whose boxes hold the point */
+  at(x: number, y: number, moving = false): CollisionChunk[] {
+    const cl = (v: number, hi: number) => (v < hi + 1 ? (v < 0 ? 0 : v) : hi)
+    const cx = cl(Math.trunc(Math.floor(x / CELL)), 25),
+      cy = cl(Math.trunc(Math.floor(y / CELL)), 17)
+    const out: CollisionChunk[] = []
+    const scan = (list: CollisionChunk[] | undefined) => {
+      for (const c of list ?? []) if (!c.disabled && c.contains(x, y)) out.push(c)
+    }
+    scan(this.grid[cx * 17 + cy])
+    if (moving) scan(this.grid[cx * 17 + cy + 425])
+    return out
   }
 }
 
@@ -251,6 +404,15 @@ export class SpriteRenderChunk extends RenderChunk {
     this.anim.update(dt)
   }
   draw() {
+    if (this.visualName) {
+      // 0x470590: the visual's file in the skin (0x4703c0); 0x47b880 reads a file only when one is named and it is
+      // not the one there is
+      const f = (this.sys as SpriteRenderSystem).skin?.sprites.get(this.visualName) ?? ''
+      if (f && f.toLowerCase() !== this.anim.set?.file.toLowerCase()) {
+        const set = loadedSet(f)
+        if (set) this.anim.set = set
+      }
+    }
     let x = this.pos.x + this.shiftX,
       y = this.pos.y + this.shiftY
     if (this.scale === 1) {
@@ -302,7 +464,10 @@ export function drawFrame(
   )
 }
 
+/** a skin's sprite files, by visual code (a level's skin, for the level's and the level background's sprites) */
+export type SpriteSkin = { sprites: Map<string, string> }
 export class SpriteRenderSystem extends System {
+  skin: SpriteSkin | null = null // +0x24
   constructor() {
     super('SPRT', ['POSI'])
   }

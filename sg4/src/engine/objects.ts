@@ -32,12 +32,13 @@ export abstract class System {
   readonly code: string
   readonly deps: string[]
   chunks: Chunk[] = []
+  man!: ObjectsManager
   constructor(code: string, deps: string[] = []) {
     this.code = code
     this.deps = deps
   }
-  /** vtable +0x14: a new chunk of this system */
-  abstract make(): Chunk
+  /** vtable +0x14: a new chunk of this system (`id`: the id word it is named with) */
+  abstract make(id: string): Chunk
   add(c: Chunk) {
     this.chunks.push(c)
   }
@@ -73,6 +74,10 @@ export class GameObject {
   }
   /** a message (MessageReceiver, vtable 0) */
   message(_code: string, _param: unknown, _from?: unknown): void | Promise<void> {}
+  /** vtable +0xc: its collision chunk `mine` met `other`'s chunk `theirs` (v: their position less its own) */
+  collide(_other: GameObject, _v: { x: number; y: number }, _theirs: Chunk, _mine: Chunk) {}
+  /** vtable +0x10: another's colliding chunk met its chunk */
+  collidedBy(_other: GameObject, _v: { x: number; y: number }, _theirs: Chunk, _mine: Chunk) {}
   /** vtable +0x84: false when it is done (then removed) */
   update(_dt: number): boolean {
     return true
@@ -96,6 +101,7 @@ export class ObjectsManager {
     this.classes.set(name, c)
   }
   addSystem(s: System) {
+    s.man = this
     this.systems.set(s.code, s)
   }
 
@@ -158,7 +164,7 @@ export class ObjectsManager {
         if (!c) {
           const s = this.systems.get(sys)
           if (!s) throw new Error('Unknown system: ' + name)
-          c = s.make()
+          c = s.make(id)
           c.id = id
           c.sys = s
           c.obj = o
@@ -190,7 +196,7 @@ export class ObjectsManager {
     this.objects.push(o)
   }
   /** vtable +0x14: a (Meta (key value)...) entry of an objects file */
-  meta(_k: string, _v: string) {}
+  async meta(_k: string, _v: string) {}
   /** vtable 0: an objects file has been read */
   loaded() {}
 
@@ -206,7 +212,7 @@ export class ObjectsManager {
       if (sec[0] === 'Meta') {
         for (let k = 1; k < sec.length; k++) {
           const m = sec[k]
-          if (Array.isArray(m) && typeof m[0] === 'string') this.meta(m[0], typeof m[1] === 'string' ? m[1] : '')
+          if (Array.isArray(m) && typeof m[0] === 'string') await this.meta(m[0], typeof m[1] === 'string' ? m[1] : '')
         }
       } else if (sec[0] === 'Objects')
         for (let k = 1; k < sec.length; k++) {
@@ -215,8 +221,8 @@ export class ObjectsManager {
           let o: GameObject
           try {
             o = this.create(l[0])
-          } catch {
-            throw new Error('Unknown object: ' + l[0])
+          } catch (e) {
+            throw new Error('Unknown object: ' + l[0], { cause: e })
           }
           this.apply(o, l, true)
           o.name = l[0]

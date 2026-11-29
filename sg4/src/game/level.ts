@@ -1,0 +1,208 @@
+/* The level (Level 0x44e8e0, set up by 0x44ccc0; DAT_00531cbc) and the game process (GameProc 0x458550).
+   The level's systems, in update order: KEYB (the level its first receiver), AISY, POSI, NEWT, COLI, LRND (drawn every
+   frame), SPRT, PART, TEXT, LEVS, MSGS; its templates scripts/objects.txt; its six skins scripts/skin1..6.txt (0x44f7f0:
+   (Tiles (code image)...), (Sprites (code file)...), (Music file) each, (BonusMusic file)).
+   - A level file's (Meta (Theme n)) chooses skin n (0x44b980): the level's sprites and land and the background
+     manager's sprites use it, and its BAFL file (menus/backN.txt) is loaded as the background (DAT_0053a5a0).
+     (Name text) is the level's name (+0x108), (BonusTime t) the level system's.
+   - Loaded (0x44bd80): the skin's music for the level's number (DAT_005304dc - 1: 0x44bcb0), or its bonus music in a
+     bonus level.
+   The game process holds four managers, updated and drawn in this order: the background (DAT_0053a5a0), the level,
+   the HUD (DAT_0053a5a4, menus/game.txt) and the one over it (DAT_0053a5ac); P pauses (DAT_0053a108). It ends with the
+   level's result (+0x100). */
+import { ObjectsManager, type GameObject } from '../engine/objects.ts'
+import {
+  CollisionsSystem,
+  KeyboardSystem,
+  MessageSystem,
+  PositionSystem,
+  SpriteRenderSystem,
+  TextRenderSystem,
+  type SpriteSkin,
+} from '../engine/systems.ts'
+import { parse, Cur } from '../sexp.ts'
+import { animSet } from '../engine/anim.ts'
+import { texture } from '../engine/gfx.ts'
+import { music } from '../engine/sound.ts'
+import { has } from '../archive.ts'
+import { AISystem, NewtonSystem } from './physics.ts'
+import { LandRenderSystem, type TileSet } from './land.ts'
+import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
+import { GAME_CLASSES } from './objects.ts'
+import { Process, current, run } from '../process.ts'
+import { UserInterface } from '../menu.ts'
+import { drawCursor, cursor } from '../ui.ts'
+import { pressed, down } from '../engine/input.ts'
+import { H, W, ctx } from '../engine/gfx.ts'
+
+export type Skin = SpriteSkin & TileSet & { tileFiles: Map<string, string>; music: string[]; bonusMusic: string; loaded: boolean }
+
+function readSkin(file: string): Skin {
+  const s: Skin = { tiles: new Map(), tileFiles: new Map(), sprites: new Map(), music: [], bonusMusic: '', loaded: false }
+  for (const l of parse(file)) {
+    if (!Array.isArray(l) || typeof l[0] !== 'string') continue
+    if (l[0] === 'Tiles' || l[0] === 'Sprites')
+      for (let i = 1; i < l.length; i++) {
+        const e = l[i]
+        if (!Array.isArray(e) || typeof e[0] !== 'string') continue
+        const f = new Cur(e).str()
+        ;(l[0] === 'Tiles' ? s.tileFiles : s.sprites).set(e[0].slice(0, 4), f)
+      }
+    else if (l[0] === 'Music') s.music.push(new Cur(l).str())
+    else if (l[0] === 'BonusMusic') s.bonusMusic = new Cur(l).str()
+  }
+  return s
+}
+
+/** a skin's images, read when it is first used (the game reads them with the skin) */
+async function loadSkin(s: Skin) {
+  if (s.loaded) return
+  await Promise.all([
+    ...[...s.tileFiles].map(async ([k, f]) => s.tiles.set(k, await texture(f))),
+    ...[...s.sprites].filter(([, f]) => /\.ani$/i.test(f)).map(([, f]) => animSet(f)),
+  ])
+  s.loaded = true
+}
+
+export class Level extends ObjectsManager {
+  result = 0 // +0x100
+  name = '' // +0x108
+  skins: Skin[] = [] // +0x130 + n * 0x44
+  skin!: Skin // +0x128
+  theme = 0 // +0x12c
+  number = 1 // DAT_005304dc: the level's number
+  back: UserInterface // DAT_0053a5a0
+  constructor(back: UserInterface) {
+    super()
+    this.back = back
+    for (const [n, c] of Object.entries(GAME_CLASSES)) this.register(n, c)
+    this.loadDefs('scripts/objects.txt')
+    const k = new KeyboardSystem()
+    k.receivers.push(this)
+    this.addSystem(k)
+    this.addSystem(new AISystem())
+    this.addSystem(new PositionSystem())
+    this.addSystem(new NewtonSystem())
+    this.addSystem(new CollisionsSystem())
+    const land = new LandRenderSystem()
+    land.everyFrame = true
+    this.addSystem(land)
+    this.addSystem(new SpriteRenderSystem())
+    this.addSystem(new ParticleRenderSystem())
+    this.addSystem(new TextRenderSystem())
+    this.addSystem(new LevelSystem())
+    this.addSystem(new MessageSystem())
+    for (let i = 1; i <= 6; i++) this.skins.push(readSkin(`scripts/skin${i}.txt`))
+  }
+  levs() {
+    return this.system<LevelSystem>('LEVS')!
+  }
+  /** 0x44b980 */
+  async selectSkin(n: number) {
+    this.theme = n
+    this.skin = this.skins[n]
+    await loadSkin(this.skin)
+    this.system<SpriteRenderSystem>('SPRT')!.skin = this.skin
+    const land = this.system<LandRenderSystem>('LRND')!
+    land.skin = this.skin
+    land.dirty = true
+    this.back.system<SpriteRenderSystem>('SPRT')!.skin = this.skin
+    await this.back.load(this.skin.sprites.get('BAFL') ?? '', true)
+  }
+  /** 0x44d730 */
+  override async meta(k: string, v: string) {
+    if (k === 'Theme') await this.selectSkin(Math.trunc(parseFloat(v)) || 0)
+    else if (k === 'BonusTime') this.levs().bonusTime = Math.fround(parseFloat(v) || 0)
+    else if (k === 'Name') this.name = v
+  }
+  /** 0x44bd80 */
+  override loaded() {
+    const levs = this.levs()
+    const m = levs.bonus ? this.skin.bonusMusic : this.skin.music[(this.number - 1) % this.skin.music.length]
+    if (m) music(m)
+    levs.started = true
+  }
+  /** 0x44e670: the level's events */
+  async message(_code: string, _param: unknown) {}
+  /** 0x44ba70 */
+  value(_code: string) {
+    return ''
+  }
+}
+
+let level: Level | null = null // DAT_00531cbc
+let back: UserInterface | null = null // DAT_0053a5a0
+let hud: UserInterface | null = null // DAT_0053a5a4
+let top: UserInterface | null = null // DAT_0053a5ac
+export const theLevel = () => level
+
+/** GameProc (0x458550) */
+export class GameProc extends Process {
+  paused = false // DAT_0053a108
+  edit: boolean
+  constructor(edit = false) {
+    super()
+    this.edit = edit
+    back ??= new UserInterface()
+    level ??= new Level(back)
+    level.result = 0
+    hud ??= new UserInterface()
+    top ??= new UserInterface()
+  }
+  override async init() {
+    await hud!.load('menus/game.txt', true)
+    level!.levs().editing = this.edit
+  }
+  /** 0x458820 */
+  async update(dt: number) {
+    if (pressed(0x50) && !down(0x10)) this.paused = !this.paused
+    if (this.paused) return
+    cursor.play('arrow', true, false)
+    await back!.update(dt)
+    await level!.update(dt)
+    const done = level!.result
+    await hud!.update(dt)
+    await top!.update(dt)
+    if (done !== 0) {
+      this.result = done
+      this.running = false
+    }
+  }
+  override afterUpdate() {
+    level!.sweep()
+    back!.sweep()
+    top!.sweep()
+  }
+  override preDraw() {
+    back!.preDraw()
+    level!.preDraw()
+    hud!.preDraw()
+    top!.preDraw()
+  }
+  /** 0x457dd0 */
+  override draw() {
+    back!.draw()
+    level!.draw()
+    hud!.draw()
+    top!.draw()
+    if (this.paused) {
+      const g = ctx()
+      g.fillStyle = 'rgba(0,0,0,0.5)'
+      g.fillRect(0, 0, W, H)
+    }
+    if (current === this) drawCursor()
+  }
+  override postDraw() {
+    level!.postDraw()
+  }
+}
+
+/** a level file played (the level select's 0x45e190 STLV, without its menus): loaded, then the game run */
+export async function playLevel(file: string, n = 1) {
+  const p = new GameProc()
+  level!.number = n
+  if (!has(file)) throw new Error('no level ' + file)
+  await level!.load(file, true)
+  return run(p)
+}
+export type { GameObject }

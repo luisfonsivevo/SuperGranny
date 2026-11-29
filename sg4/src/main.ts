@@ -32,3 +32,9 @@ async function boot() {
 }
 
 boot()
+
+/* the developer's way into a level until the level select is in: sg4PlayLevel('levels/warsaw/1.txt') */
+;(window as unknown as { sg4PlayLevel: (f: string, n?: number) => Promise<number> }).sg4PlayLevel = async (f, n = 1) => {
+  const { playLevel } = await import('./game/level.ts')
+  return playLevel(f, n)
+}

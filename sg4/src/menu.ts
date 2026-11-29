@@ -20,6 +20,7 @@ import { has } from './archive.ts'
 import { parse, Cur } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
+import { Background } from './game/objects.ts'
 
 /** the messages' texts (DAT_00525aa0, DAT_00525abc, DAT_00525ad8): MSGT, MSG2, MSG3 */
 export const msg = { t: '', t2: '', t3: '' }
@@ -54,6 +55,7 @@ const fullscreen = () => !!document.fullscreenElement
 /** 0x45ce40 / 0x489a30: a manager's templates and systems; it is the first of its keyboard system's receivers */
 function setup(m: ObjectsManager & UIReceiver) {
   for (const [n, c] of Object.entries(UI_CLASSES)) m.register(n, c)
+  m.register('Background', Background)
   m.loadDefs('scripts/ui_objects.txt')
   const k = new KeyboardSystem()
   k.receivers.push(m)

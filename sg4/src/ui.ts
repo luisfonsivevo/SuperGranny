@@ -222,10 +222,10 @@ export class UITextButton extends UIButton {
     if (t.align === 1) left = -Math.floor(w * 0.5)
     else if (t.align === 2) left = -w
     const c = this.coli()!
-    c.left = left
-    c.top = 0
-    c.right = left + w
-    c.bottom = h
+    c.x0 = left
+    c.y0 = 0
+    c.x1 = left + w
+    c.y1 = h
   }
   override update(_dt: number) {
     const t = this.text()!
@@ -284,10 +284,10 @@ export class UIBitmapButton extends UIButton {
         // 0x476430: the frame's rectangle about its pivot
         const co = this.coli()!
         if (f) {
-          co.left = -f.px
-          co.top = -f.py
-          co.right = f.w - f.px
-          co.bottom = f.h - f.py
+          co.x0 = -f.px
+          co.y0 = -f.py
+          co.x1 = f.w - f.px
+          co.y1 = f.h - f.py
         }
       } else if (k === 'fadeInStart') this.fadeInStart = c.num()
       else if (k === 'fadeInTime') this.fadeInTime = c.num()
@@ -488,10 +488,10 @@ export class UISlider extends UIObject {
         const f = a?.frames[0]
         const co = this.coli()!
         if (f) {
-          co.left = -f.px
-          co.top = -f.py
-          co.right = f.w - f.px
-          co.bottom = f.h - f.py
+          co.x0 = -f.px
+          co.y0 = -f.py
+          co.x1 = f.w - f.px
+          co.y1 = f.h - f.py
         }
       } else if (k === 'dataSource') this.source = code4(c.str())
       else if (k === 'playSound') this.playSound = int(c) !== 0
@@ -503,8 +503,8 @@ export class UISlider extends UIObject {
       const co = this.coli()!
       const p = co.pos
       this.sprite('   1')!.cropStart = this.v * 0.75 + 0.125
-      const left = co.left + p.x
-      this.sprite('   2')!.shiftX = (co.right + p.x - left) * this.v - 192
+      const left = co.x0 + p.x
+      this.sprite('   2')!.shiftX = (co.x1 + p.x - left) * this.v - 192
       this.sprite('   3')!.cropScale = this.v * 0.75 + 0.125
     }
     return true
@@ -513,8 +513,8 @@ export class UISlider extends UIObject {
     const co = this.coli()!
     if (code === 'LMBD') {
       if (co.contains(mouse.x, mouse.y)) {
-        const left = co.left + co.pos.x
-        this.v = (mouse.x - left) / (co.right + co.pos.x - left)
+        const left = co.x0 + co.pos.x
+        this.v = (mouse.x - left) / (co.x1 + co.pos.x - left)
         this.receiver?.setValue?.(this.source, this.v)
       }
     } else if (code === 'LMBU') {
@@ -644,6 +644,48 @@ export class UIInput extends UIObject {
   }
 }
 
+/** UICloudsFX (LoadData 0x4862a0, update 0x47fca0): its objects (by their names) move right by moveSpeed a second;
+    past 800 one starts again its sprite's right edge (its first frame's width less its pivot) left of 0 */
+export class UICloudsFX extends UIObject {
+  override readonly cls: string = 'UICloudsFX'
+  t = 0 // +0x48
+  moveSpeed = 0 // +0x4c
+  objs: GameObject[] = [] // +0x50
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'object') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) this.objs.push(o)
+      } else if (k === 'moveSpeed') this.moveSpeed = c.num()
+    }
+  }
+  override update(dt: number) {
+    for (const o of this.objs) {
+      const p = o.chunk<PositionChunk>('POSI')!
+      const s = o.chunk<SpriteRenderChunk>('SPRT')!
+      const f = s.anim.anim()?.frames[0]
+      const right = f ? f.w - f.px : 0
+      p.x = this.moveSpeed * dt + p.x
+      if (!(p.x < 800)) p.x = -right
+      else if (!(-right < p.x)) p.x = 800
+    }
+    this.t += dt
+    return true
+  }
+}
+
+/* the backgrounds' other effects (UIShadowsFX 0x4855e0, UIEyesFX 0x485530, UILightsFX 0x485c30, UIFogFX 0x486560,
+   UITablesFX 0x4857c0, UICardsFX 0x485a60: their named objects' alphas over time) are not ported yet */
+class UIBackFX extends UIObject {
+  override loadData() {}
+}
+export class UIShadowsFX extends UIBackFX {}
+export class UIEyesFX extends UIBackFX {}
+export class UILightsFX extends UIBackFX {}
+export class UIFogFX extends UIBackFX {}
+export class UITablesFX extends UIBackFX {}
+export class UICardsFX extends UIBackFX {}
+
 /** the classes the menus make (their OCreators) */
 export const UI_CLASSES: Record<string, new () => GameObject> = {
   UIStatic,
@@ -657,4 +699,11 @@ export const UI_CLASSES: Record<string, new () => GameObject> = {
   UISound,
   UISlider,
   UIInput,
+  UICloudsFX,
+  UIShadowsFX,
+  UIEyesFX,
+  UILightsFX,
+  UIFogFX,
+  UITablesFX,
+  UICardsFX,
 }

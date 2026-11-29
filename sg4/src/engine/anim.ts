@@ -16,17 +16,20 @@ export type Anim = { name: string; fps: number; frames: Frame[] }
 export type AnimSet = { file: string; anims: Map<string, Anim>; list: Anim[] }
 
 const sets = new Map<string, Promise<AnimSet>>()
+const ready = new Map<string, AnimSet>()
 
 /** an .ani file, its textures loaded */
 export function animSet(file: string): Promise<AnimSet> {
   const key = file.replace(/\\/g, '/').toLowerCase()
   let p = sets.get(key)
   if (!p) {
-    p = load(file)
+    p = load(file).then(s => (ready.set(key, s), s))
     sets.set(key, p)
   }
   return p
 }
+/** an .ani file already loaded (animSet awaited before) */
+export const loadedSet = (file: string) => ready.get(file.replace(/\\/g, '/').toLowerCase()) ?? null
 
 async function load(file: string): Promise<AnimSet> {
   const root = parse(file)
