@@ -53,14 +53,16 @@ export class Game implements ThrowGame {
   cantDig = false // +0x35
   tournament = false // +0x36
   timers = true // +0x37
-  frozen = false // +0x38
+  frozen = false // +0x498
   timer = 0 // +0x3c: the tournament's clock
   bonus = false // +0x40
   tutorial = false // +0x41
   private endT = 0 // +0x44: a bonus level's clock
   lights = 1 // +0x48
   hearts = 0 // +0x4c
-  level = 0 // +0x50: the level's place in the app's list
+  level = 0 // +0x4c8: the level's place in the app's list
+  /** +0x1c: the agent first in each cell this frame (cleared before the map's draw) */
+  cells: (Agent | null)[] = new Array<Agent | null>(280).fill(null)
   private digging: LandTile[] = [] // +0x4d0
   private actors: Actor[] = [] // +0x60
   private sparkles: Effect[] = [] // +0x6c
@@ -597,9 +599,9 @@ export class Game implements ThrowGame {
       this.addActor(b)
     })
   }
-  /** 0x442c70: TODO (the agents' port): the super agent's own slots (vtable 0x488c08) */
+  /** 0x442c70 */
   async makeSuperAgent(n: XNode, spawn: MapObject) {
-    this.actors.push(await Agent.make(this, n, spawn))
+    this.actors.push(await Agent.make(this, n, spawn, true))
   }
   catFound() {
     this.tips.catFound(cats.lost)
@@ -656,6 +658,7 @@ export class Game implements ThrowGame {
       g.fillStyle = '#fff'
       g.fillRect(0, 0, 640, 480)
     }
+    this.cells.fill(null)
     this.map.update(g, dt, this.clock)
     for (let i = 0; i < this.digging.length; i++) if (!this.digging[i].digDraw(g, dt)) this.digging.splice(i--, 1)
     const run = <T extends { update(g: CanvasRenderingContext2D, dt: number): boolean }>(l: T[], gone: (e: T) => void) => {

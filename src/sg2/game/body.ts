@@ -127,31 +127,4 @@ export abstract class Body {
     if (b && !b.platform() && (b.solid(pb, true) || (ladders && b.ladder()))) return true
     return false
   }
-  /* (the SG1 forms the animals still use) */
-  protected accelerate(dt: number) {
-    this.vx = single(dt * this.ax + this.vx)
-    this.vy = single(dt * this.ay + this.vy)
-    this.vz = single(dt * this.az + this.vz)
-  }
-  protected damp(dt: number, k = -0.3) {
-    let f = single(dt * single(k))
-    if (f < -1) f = -1
-    this.vx = single(f * this.vx + this.vx)
-    this.vy = single(f * this.vy + this.vy)
-    this.vz = single(f * this.vz + this.vz)
-  }
-  protected zeroA() {
-    this.ax = this.ay = this.az = 0
-  }
-  protected zeroV() {
-    this.vx = this.vy = this.vz = 0
-  }
-  protected get speed() {
-    return Math.sqrt(this.vz * this.vz + this.vy * this.vy + this.vx * this.vx)
-  }
-  protected move(dt: number) {
-    this.x = single(dt * this.vx + this.x)
-    this.y = single(dt * this.vy + this.y)
-    this.z = single(dt * this.vz + this.z)
-  }
 }

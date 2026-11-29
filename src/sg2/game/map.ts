@@ -13,7 +13,7 @@
    and the land tiles' and some others' own from 25 on. */
 import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
-import { ftol, randUnit, single } from './float.ts'
+import { ftol, single } from './float.ts'
 import type { LevelSkin } from './skin.ts'
 
 export const COLS = 20
@@ -225,10 +225,6 @@ export class GameMap {
       this.flowersGrown = 0
       this.catsSaved = 0
     }
-  }
-  /** a random agent respawn point (TODO: SG2's) */
-  randomRespawn() {
-    return this.respawns[ftol(randUnit() * this.respawns.length)] ?? null
   }
   /** 0x436d20: into the lava's list (its start) */
   addLava(o: MapObject) {
