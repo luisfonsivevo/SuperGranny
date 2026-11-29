@@ -19,7 +19,7 @@ const num = (n: XNode | null, k: string) => parseInt(n?.attrs[k] ?? '0', 10) | 0
 
 /** what the tips set and read in the game */
 export type TipGame = {
-  /** Game+0x34, +0x35, +0x37, +0x38 */
+  /** Game+0x494, +0x495, +0x497, +0x498 */
   cantMove: boolean
   cantDig: boolean
   timers: boolean

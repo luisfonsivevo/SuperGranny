@@ -1,4 +1,4 @@
-/* The in-game HUD (IngameHud, Game+0x98; init 0x4293e0, draw 0x429b90): a strip at the bottom with the level's name, the
+/* The in-game HUD (IngameHud, Game+0x514; init 0x4293e0, draw 0x429b90): a strip at the bottom with the level's name, the
    lives, the flower power and the score, and a menu button. It keeps the lives (+0x54), flower power (+0x58) and score
    (+0x5c), each with a scrambled copy (+0x68, +0x64, +0x60) against a random salt (+0x6c) that every read checks; the
    copies always agree here, so they are left out. The score is kept in tenths: the HUD and the pages show it / 10. */

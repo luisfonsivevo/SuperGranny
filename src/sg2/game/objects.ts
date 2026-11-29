@@ -42,13 +42,11 @@ export type ObjGame = ThrowGame & {
   map: GameMap
   granny: Granny | null
   fx: { white: Img; blue: Img; yellow: Img }
-  /** Game+0x36 */
+  /** Game+0x496 */
   tournament: boolean
-  /** Game+0xc4 (0x414710) */
+  /** Game+0x550 (0x414710) */
   exitOpen: boolean
-  /** Game+0x4c: hearts picked up */
-  hearts: number
-  /** Game+0x48: the lights are on */
+  /** Game+0x4c4: the lights are on */
   lights: number
   /** the screen's text layer this frame */
   texts: Text[]
@@ -57,7 +55,7 @@ export type ObjGame = ThrowGame & {
   addEffect(e: Effect): void
   /** 0x415190: the dogs and agents within r of p are caught in a blast (their +0x32) */
   blast(p: V3, r: number): void
-  /** the HUD (Game+0x98): 0x42a090, 0x429f60 */
+  /** the HUD (Game+0x514): 0x42a090, 0x429f60 */
   addScore(n: number): void
   addFlowerPower(n: number): void
   /** 0x413420: into the actors */
