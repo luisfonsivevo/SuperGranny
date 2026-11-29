@@ -163,8 +163,7 @@ export class Granny extends Body {
       this.setAnim('item_disappear', 1)
       this.state = 0x11
     } else if (this.state === 2) this.setAnim('walk', 2)
-    // (its result: whether the powerup is taken; 0x40ab10 returns a byte of whatever it last held)
-    return this.state !== 0
+    return true // (0x40ab10 always returns 1: the powerup is taken)
   }
   /** 0x40ace0: drops her item; with `back`, its spawn makes it again */
   drop(back: boolean) {
