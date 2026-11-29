@@ -17,10 +17,39 @@ import { Process, current, resetTimer, run } from './process.ts'
 import { UI_CLASSES, UIButton, UILabel, UITimeTrigger, cursor, drawCursor, hover, input, type UIReceiver } from './ui.ts'
 import { tr } from './engine/strings.ts'
 import { has } from './archive.ts'
+import { parse, Cur } from './sexp.ts'
+import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
 
 /** the messages' texts (DAT_00525aa0, DAT_00525abc, DAT_00525ad8): MSGT, MSG2, MSG3 */
 export const msg = { t: '', t2: '', t3: '' }
+
+/** an ostream's float (the default 6 significant digits) */
+export const fmtFloat = (v: number) => String(Number(Math.fround(v).toPrecision(6)))
+
+/** version.txt (read by 0x403070): (version_info pre post) and (main_number n); the build string (BULD) is pre, the
+    number ("53" when it has none), post */
+let build: string | null = null
+function buildString() {
+  if (build === null) {
+    let pre = '',
+      post = '',
+      num = ''
+    for (const l of parse('version.txt'))
+      if (Array.isArray(l) && typeof l[0] === 'string') {
+        const c = new Cur(l)
+        if (l[0].toLowerCase() === 'version_info') {
+          pre = c.str()
+          post = c.str()
+        } else if (l[0].toLowerCase() === 'main_number') num = c.str()
+      }
+    build = pre + (num || '53') + post
+  }
+  return build
+}
+
+/** the window's mode (DAT_00522019): the page in full screen */
+const fullscreen = () => !!document.fullscreenElement
 
 /** 0x45ce40 / 0x489a30: a manager's templates and systems; it is the first of its keyboard system's receivers */
 function setup(m: ObjectsManager & UIReceiver) {
@@ -180,7 +209,21 @@ export class Menu extends ObjectsManager implements UIReceiver {
     if (pl) return prof.profiles[+pl[1] - 1].name
     const nd = /^NDP([1-5])$/.exec(code)
     if (nd) return tr(prof.profiles[+nd[1] - 1].name ? 'Delete player' : 'New player')
+    if (code === 'BULD') return buildString()
+    if (code === 'SVOL') return fmtFloat(prof.player?.sfx ?? 0)
+    if (code === 'MVOL') return fmtFloat(prof.player?.music ?? 0)
+    if (code === 'FULL') return tr(fullscreen() ? 'Switch to Windowed' : 'Switch to Fullscreen')
     return ''
+  }
+
+  /** 0x45afa0: the volumes, as BASS takes them (whole percents) */
+  setValue(code: string, v: number) {
+    const p = prof.player
+    if (!p) return
+    if (code === 'SVOL') p.sfx = Math.fround(v)
+    else if (code === 'MVOL') p.music = Math.fround(v)
+    else return
+    setVolumes(Math.trunc(p.sfx * 100) / 100, Math.trunc(p.music * 100) / 100)
   }
 
   /** 0x45e190: the menu's events */
@@ -197,6 +240,20 @@ export class Menu extends ObjectsManager implements UIReceiver {
         return
       case 'OPTS':
         await this.load('menus/options.txt', false)
+        return
+      case 'OPBA':
+        if (prof.player) prof.save(prof.player)
+        await this.message('BACK', param)
+        return
+      case 'CRED':
+        await this.load('menus/credits.txt', true)
+        return
+      case 'FULL':
+        // the profile's mode toggled; a different one than the window's switches it (DAT_0052201a)
+        if (prof.player) {
+          prof.player.fullscreen = !prof.player.fullscreen
+          if (prof.player.fullscreen !== fullscreen()) toggleFullscreen()
+        }
         return
       case 'PROF':
         prof.loadAll()
@@ -273,6 +330,11 @@ export class Menu extends ObjectsManager implements UIReceiver {
       }
     }
   }
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else document.documentElement.requestFullscreen().catch(() => {})
 }
 
 /** MenuProc (0x45ad70) */

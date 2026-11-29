@@ -263,7 +263,10 @@ export class SpriteRenderChunk extends RenderChunk {
   }
 }
 
-/** 0x475510: an animation's current frame at (x, y), cropped: its left `start` of the width cut, then `scale` of it */
+/** 0x475510: an animation's current frame at (x, y). The crop: the frame's texture coordinates from its left plus
+    `start` of its width to its right edge times `scale`, drawn `scale` (1 - `start`) of its width wide from `start` of
+    its width right of where it would be (with the frames of the game's files, which start at their texture's left,
+    that is its part from `start` to `scale` of its width) */
 export function drawFrame(
   a: Player,
   x: number,
@@ -278,11 +281,13 @@ export function drawFrame(
 ) {
   const f = a.current()
   if (!f || !f.tex) return
+  const sx0 = f.sx + cropStart * f.w,
+    sx1 = (f.sx + f.w) * cropScale
   quad(
     f.tex,
-    f.sx + cropStart * f.w,
+    sx0,
     f.sy,
-    cropScale * f.w,
+    sx1 - sx0,
     f.h,
     x + cropStart * f.w,
     y,
@@ -293,6 +298,7 @@ export function drawFrame(
     alpha,
     color & 0xffffff,
     o.blend,
+    cropScale * f.w * (1 - cropStart),
   )
 }
 

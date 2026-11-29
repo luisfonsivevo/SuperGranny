@@ -15,6 +15,8 @@ export type UIReceiver = {
   message(code: string, param: unknown, from?: unknown): void | Promise<void>
   /** vtable +4 (Menu 0x45d4b0, UserInterface 0x48a2e0): a value by its code, as text */
   value(code: string): string
+  /** vtable +8 (Menu 0x45afa0): a slider's value set */
+  setValue?(code: string, v: number): void
 }
 
 /** the mouse cursor (DAT_0053a120): gfx/interface/mouse.ani; a menu sets it to its arrow each update (0x45baf0), a
@@ -468,6 +470,59 @@ export class UIMusic extends UIObject {
   }
 }
 
+/** UISlider (LoadData 0x4818f0, update 0x487300, message 0x47d220): a value 0..1 from its source, shown by its
+    three sprites: "   1" the bar right of the value (cut from 0.125 + 0.75 v), "   2" the knob (shifted (width) v - 192
+    from the centre) and "   3" the filled bar left of it (cut to 0.125 + 0.75 v). While the left button is down in
+    its box, the value is where the mouse is across the box, set at its receiver; let go there, with playSound it plays
+    "slider_event". */
+export class UISlider extends UIObject {
+  override readonly cls: string = 'UISlider'
+  receiver: UIReceiver | null = null // +0x4c
+  v = 0 // +0x48
+  source = '' // +0x50
+  playSound = false // +0x54
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'regionFromSprite') {
+        const a = this.sprite()?.anim.set?.anims.get(c.str())
+        const f = a?.frames[0]
+        const co = this.coli()!
+        if (f) {
+          co.left = -f.px
+          co.top = -f.py
+          co.right = f.w - f.px
+          co.bottom = f.h - f.py
+        }
+      } else if (k === 'dataSource') this.source = code4(c.str())
+      else if (k === 'playSound') this.playSound = int(c) !== 0
+    }
+  }
+  override update() {
+    if (this.source) {
+      this.v = Math.fround(parseFloat(this.receiver?.value(this.source) ?? '') || 0)
+      const co = this.coli()!
+      const p = co.pos
+      this.sprite('   1')!.cropStart = this.v * 0.75 + 0.125
+      const left = co.left + p.x
+      this.sprite('   2')!.shiftX = (co.right + p.x - left) * this.v - 192
+      this.sprite('   3')!.cropScale = this.v * 0.75 + 0.125
+    }
+    return true
+  }
+  override message(code: string) {
+    const co = this.coli()!
+    if (code === 'LMBD') {
+      if (co.contains(mouse.x, mouse.y)) {
+        const left = co.left + co.pos.x
+        this.v = (mouse.x - left) / (co.right + co.pos.x - left)
+        this.receiver?.setValue?.(this.source, this.v)
+      }
+    } else if (code === 'LMBU') {
+      if (co.contains(mouse.x, mouse.y) && this.playSound) play('slider_event')
+    }
+  }
+}
+
 /** UISound (LoadData 0x482110, update 0x47d3e0): its own sound, played once its start time has passed */
 export class UISound extends UIObject {
   override readonly cls: string = 'UISound'
@@ -600,5 +655,6 @@ export const UI_CLASSES: Record<string, new () => GameObject> = {
   UIMusic,
   UITimeTrigger,
   UISound,
+  UISlider,
   UIInput,
 }

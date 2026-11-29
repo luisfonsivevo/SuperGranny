@@ -92,8 +92,24 @@ function tinted(img: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: 
 
 export type Blend = 'normal' | 'add' | 'opaque'
 
-/** a texture region as a sprite quad: its pivot (px, py) at (x, y), scaled, rotated by `rot` degrees, the colour
-    (0xRRGGBB) times the texture, with the alpha */
+/** a texture with its alpha ignored: drawn with alpha blending off (0x412320(0)), its pixels replace what is there */
+const opaques = new Map<HTMLCanvasElement, HTMLCanvasElement>()
+function opaque(img: HTMLCanvasElement) {
+  let c = opaques.get(img)
+  if (!c) {
+    c = canvas(img.width, img.height)
+    const t = c.getContext('2d', { willReadFrequently: true })!
+    t.drawImage(img, 0, 0)
+    const px = t.getImageData(0, 0, c.width, c.height)
+    for (let i = 3; i < px.data.length; i += 4) px.data[i] = 255
+    t.putImageData(px, 0, 0)
+    opaques.set(img, c)
+  }
+  return c
+}
+
+/** a texture region as a sprite quad (`dw` wide): its pivot (px, py) at (x, y), scaled, rotated by `rot` degrees,
+    the colour (0xRRGGBB) times the texture, with the alpha */
 export function quad(
   t: Tex,
   sx: number,
@@ -109,16 +125,18 @@ export function quad(
   alpha: number,
   rgb = 0xffffff,
   blend: Blend = 'normal',
+  dw = sw,
 ) {
-  if (sw === 0 || sh === 0 || scale === 0 || alpha <= 0) return
+  if (sw <= 0 || sh === 0 || dw <= 0 || scale === 0 || (alpha <= 0 && blend !== 'opaque')) return
   g.save()
-  g.globalAlpha = Math.min(1, alpha)
+  g.globalAlpha = blend === 'opaque' ? 1 : Math.min(1, alpha)
   if (blend === 'add') g.globalCompositeOperation = 'lighter'
   g.translate(x, y)
   if (rot) g.rotate((rot * Math.PI) / 180)
   if (scale !== 1) g.scale(scale, scale)
-  const src = rgb === 0xffffff ? t.img : tinted(t.img, sx, sy, sw, sh, rgb)
-  if (src === t.img) g.drawImage(src, sx, sy, sw, sh, -px, -py, sw, sh)
-  else g.drawImage(src, 0, 0, sw, sh, -px, -py, sw, sh)
+  const base = blend === 'opaque' ? opaque(t.img) : t.img
+  const src = rgb === 0xffffff ? base : tinted(base, sx, sy, sw, sh, rgb)
+  if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
+  else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)
   g.restore()
 }
