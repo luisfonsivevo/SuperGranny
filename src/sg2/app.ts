@@ -12,7 +12,7 @@
    out, as the SG3 port leaves out SG3's: their links are there but do nothing. */
 import { node } from './db.ts'
 import { text, has } from './archive.ts'
-import { parseXml, at, child, textOf } from './xml.ts'
+import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 import { MenuDialog, mouse, cursor, type MenuApp, type Text } from './menu.ts'
 import { buildPages, artOf, type Widget } from './ui.ts'
 import { ART } from './assetmap.ts'
@@ -93,6 +93,39 @@ const guid = () =>
     ? crypto.randomUUID()
     : Array.from({ length: 16 }, () => ((Math.random() * 256) | 0).toString(16).padStart(2, '0')).join('')
 
+/* (not in the original: SG1 and SG2's pages take no Escape) Escape on a page follows its way back, the link SG3's ui.txt
+   marks with key="27" on the same pages: Back, No, Cancel. The main menu (SG3's goes to a "quit?" page this game does not
+   have), the pages that only go on (results, game over) and a page with a text box (as SG3) keep none; in a level,
+   Escape opens and closes the in-game menu itself (the app's keys). */
+const ESCAPE: Record<string, string> = {
+  tournament: '/mainmenu',
+  newgame_menu: '/mainmenu',
+  play_game: '/mainmenu',
+  play_custom_menu: '/mainmenu',
+  highscores: '/mainmenu',
+  delete_user0_menu: '/profile_select',
+  delete_user1_menu: '/profile_select',
+  delete_user2_menu: '/profile_select',
+  delete_user3_menu: '/profile_select',
+  delete_user4_menu: '/profile_select',
+  newmini: '/mainmenu',
+  credits: '/mainmenu',
+  options: '/mainmenu',
+  ingame_options: '/ingame',
+  end_confirm: '/ingame',
+  end_confirm_q: '/none',
+  restart_confirm: '/ingame',
+  tutorial_restart_confirm: '/ingame',
+  nobonusskip_confirm: '/ingame',
+  nomorelives_confirm: '/ingame',
+}
+function escapeKeys(pages: XNode | null) {
+  for (const [p, t] of Object.entries(ESCAPE)) {
+    const l = child(pages, p)?.kids.find(k => k.attrs.target === t)
+    if (l) l.attrs.key = '27'
+  }
+}
+
 export class App implements MenuApp {
   maps: MapEntry[] = [] // +0x144
   selected = 0 // +0x190: the level selector's level (a float)
@@ -128,6 +161,7 @@ export class App implements MenuApp {
     this.game = game
     this.readPlayers()
     this.menu = new MenuDialog(this)
+    escapeKeys(node('ui/pages'))
     if (!buildPages(node('ui_cutscenes/pages_cutscenes'), name => this.toggle(name))) throw new Error('the menus did not build')
     const m = node('application/mouse')
     const cell = (k: string) => {
