@@ -82,25 +82,59 @@ export function parse(path: string): SList {
   return list(['__root__'])
 }
 
-/** a list's head word (its name), lower case: the game compares names with _stricmp */
-export const head = (l: SNode) => (Array.isArray(l) && typeof l[0] === 'string' ? l[0].toLowerCase() : '')
-/** the sub-lists of `l` named `name` */
-export const all = (l: SList | undefined, name: string) =>
-  (l ?? []).filter((x): x is SList => Array.isArray(x) && head(x) === name.toLowerCase())
-/** the first sub-list of `l` named `name` */
-export const get = (l: SList | undefined, name: string) => all(l, name)[0] as SList | undefined
-/** the words after a list's head */
-export const args = (l: SList | undefined) => (l ?? []).slice(1)
-/** the word at `i` after the head of `l`'s sub-list `name`, as text */
-export const str = (l: SList | undefined, name: string, i = 0) => {
-  const v = get(l, name)?.[i + 1]
-  return typeof v === 'string' ? v : undefined
+/** a list's head word (its name) */
+export const head = (l: SNode) => (Array.isArray(l) && typeof l[0] === 'string' ? l[0] : '')
+/** the sub-lists of `l` after index `from`, as the game walks them (its entries that are lists) */
+export function* lists(l: SList | undefined, from = 0): Generator<[SList, number]> {
+  if (!l) return
+  for (let i = from + 1; i < l.length; i++) {
+    const x = l[i]
+    if (Array.isArray(x)) yield [x, i]
+  }
 }
-/** the same as a number (atof: a word that does not start with one reads as 0) */
-export const num = (l: SList | undefined, name: string, i = 0) => {
-  const v = str(l, name, i)
-  return v === undefined ? undefined : atof(v)
+/** the first sub-list of `l` named `name` (exactly, as strcmp) */
+export const get = (l: SList | undefined, name: string) => {
+  for (const [x] of lists(l)) if (x[0] === name) return x
+  return undefined
 }
+
+/** A read position in a list, as the game's (list, index) cursor: each read moves to the next entry
+    (0x469a60 a word, 0x469b40 a number); past the end, a required read is an error ("Parcon Error: More data
+    expected") and an optional one gives its default. */
+export class Cur {
+  l: SList
+  i: number
+  constructor(l: SList, i = 0) {
+    this.l = l
+    this.i = i
+  }
+  /** more entries after the current one */
+  more() {
+    return this.i + 1 < this.l.length
+  }
+  /** the next entry is a word (0x469a00) */
+  nextIsWord() {
+    return this.more() && !Array.isArray(this.l[this.i + 1])
+  }
+  private next(required: boolean) {
+    if (this.i + 1 < this.l.length) return { v: this.l[++this.i] }
+    if (required) throw new Error(`Parcon Error: More data expected (${String(this.l[0])})`)
+    return undefined
+  }
+  /** the next word (0x469a60, 0x401440): `def` when it is a list */
+  str(required = true, def = ''): string {
+    const n = this.next(required)
+    if (!n) return def
+    return typeof n.v === 'string' ? n.v : def
+  }
+  /** the next word as a number (0x469b40, 0x469980): (float)atof(word); `def` when it is a list */
+  num(required = true, def = 0): number {
+    const n = this.next(required)
+    if (!n) return def
+    return typeof n.v === 'string' ? Math.fround(atof(n.v)) : def
+  }
+}
+
 /** C's atof: the longest number at the start of `s`, 0 if none */
 export function atof(s: string) {
   const m = /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(s)
