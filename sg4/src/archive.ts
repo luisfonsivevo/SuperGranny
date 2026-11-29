@@ -4,8 +4,8 @@
    every entry here: a bzip2 stream, read through bzip2_stream's unbzip2 streambuf, 0x409800) and the entry count of a
    directory, whose entries follow it. The packed size is not stored: a stream runs to its bzip2 end, here to the next
    entry's data. Files are unpacked when first asked for (bzip2.ts), not all at load.
-   Names are matched without regard to case, as Windows' files are (the game also reads a loose "data" folder, 0x402c20,
-   which the port has no use for). */
+   Names are matched without regard to case, as Windows' files are, and with either slash (the game also reads a loose
+   "data" folder, 0x402c20, which the port has no use for). */
 import { bunzip2 } from './bzip2.ts'
 
 type Entry = { off: number; size: number; method: number; end: number; data?: Uint8Array }
@@ -42,11 +42,14 @@ export function openArchive(buf: ArrayBuffer) {
   files = m
 }
 
-export const has = (path: string) => files.has(path.toLowerCase())
+/** a name as the archive keys it: lower case, and "\\" as "/" (the game names some files with either, as
+    gfx\\fonts\\menu_big.jpg at 0x458b50) */
+const nameKey = (path: string) => path.replace(/\\/g, '/').toLowerCase()
+export const has = (path: string) => files.has(nameKey(path))
 /** the archive's file names (lower case) */
 export const names = () => [...files.keys()]
 export function bytes(path: string): Uint8Array {
-  const e = files.get(path.toLowerCase())
+  const e = files.get(nameKey(path))
   if (!e) throw new Error('missing from pack.boo: ' + path)
   if (!e.data) {
     const packed = raw.subarray(e.off, e.end)
