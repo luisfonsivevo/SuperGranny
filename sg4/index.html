@@ -3,12 +3,36 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Super Granny 3</title>
-    <!-- the game's icon (prog.exe's RT_GROUP_ICON, all six sizes) -->
+    <title>Super Granny 4</title>
+    <!-- the game's icon (prog.exe's RT_GROUP_ICON) -->
     <link rel="icon" href="favicon.ico" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      /* the 800x600 window, scaled uniformly to fit; the game draws its own cursor */
+      canvas {
+        display: block;
+        width: min(100vw, calc(100vh * 4 / 3));
+        aspect-ratio: 4/3;
+        cursor: none;
+        image-rendering: auto;
+      }
+    </style>
   </head>
   <body>
     <div id="root" style="display: contents"></div>
-    <script type="module" src="./src/main.tsx"></script>
+    <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -1,0 +1,85 @@
+/* Input, as the game polls it once per update step (0x402300 calls 0x4103a0 and 0x4102d0 before each step).
+   - Keys (0x4102d0, the array at 0x52cea8): for each virtual key 0..255, GetAsyncKeyState; held, its state goes 1 (the
+     step it went down) then 2; let go, it is 3 for the step it came up (from 1 or 2), then 0. Pressed (0x410320) is
+     state 1; down (0x410350) is 1 or 2; both are false for the mouse buttons' codes 1-4.
+   - The mouse (0x4103a0, the struct at 0x522814): the left and right buttons' down (+0x14/+0x15), just pressed
+     (+0x18/+0x19) and just released (+0x16/+0x17) flags. Its position (0x522818) is the client-area position of the last
+     WM_MOUSEMOVE (0x4104a0).
+   The browser's keyCode is Windows' virtual-key code for the keys the game reads (letters, digits, Enter, Escape,
+   Backspace, Shift, Space, the arrows, F-keys, ",", "-", "."). */
+import { H, W } from './gfx.ts'
+
+const held = new Set<number>()
+let lHeld = false,
+  rHeld = false
+
+export const keys = new Uint8Array(256)
+export const mouse = {
+  x: 0,
+  y: 0,
+  lDown: false, // +0x14
+  rDown: false, // +0x15
+  lUp: false, // +0x16
+  rUp: false, // +0x17
+  lPressed: false, // +0x18
+  rPressed: false, // +0x19
+}
+let lWas = false,
+  rWas = false
+
+/** 0x410320 */
+export const pressed = (k: number) => (k < 1 || k > 4 ? keys[k] === 1 : false)
+/** 0x410350 */
+export const down = (k: number) => (k < 1 || k > 4 ? keys[k] === 1 || keys[k] === 2 : false)
+
+/** one update step's poll (0x4103a0, 0x4102d0) */
+export function poll() {
+  mouse.lPressed = lHeld && !lWas
+  mouse.rPressed = rHeld && !rWas
+  mouse.lUp = mouse.lDown && !lHeld
+  mouse.rUp = mouse.rDown && !rHeld
+  mouse.lDown = lHeld
+  mouse.rDown = rHeld
+  lWas = lHeld
+  rWas = rHeld
+  for (let k = 0; k < 256; k++) {
+    const isDown = k === 1 ? lHeld : k === 2 ? rHeld : held.has(k)
+    if (isDown) keys[k] = Math.min(2, keys[k] + 1)
+    else keys[k] = keys[k] === 1 || keys[k] === 2 ? 3 : 0
+  }
+}
+
+/** the input listeners; the canvas maps the page's coordinates to the 800x600 client area */
+export function listen(canvas: HTMLCanvasElement, onGesture: () => void) {
+  const pos = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect()
+    // a WM_MOUSEMOVE's coordinates are whole pixels
+    mouse.x = Math.floor(((e.clientX - r.left) / r.width) * W)
+    mouse.y = Math.floor(((e.clientY - r.top) / r.height) * H)
+  }
+  window.addEventListener('mousemove', pos)
+  canvas.addEventListener('mousedown', e => {
+    pos(e)
+    onGesture()
+    if (e.button === 0) lHeld = true
+    if (e.button === 2) rHeld = true
+    e.preventDefault()
+  })
+  window.addEventListener('mouseup', e => {
+    if (e.button === 0) lHeld = false
+    if (e.button === 2) rHeld = false
+  })
+  canvas.addEventListener('contextmenu', e => e.preventDefault())
+  window.addEventListener('keydown', e => {
+    onGesture()
+    if (e.keyCode < 256) held.add(e.keyCode)
+    // the page's own uses of the keys (scrolling, the quick find) are not the game's; reload, full screen and the
+    // developer tools (F5, F11, F12) and the browser's shortcuts stay the browser's
+    if (!e.ctrlKey && !e.metaKey && ![116, 122, 123].includes(e.keyCode)) e.preventDefault()
+  })
+  window.addEventListener('keyup', e => held.delete(e.keyCode))
+  window.addEventListener('blur', () => {
+    held.clear()
+    lHeld = rHeld = false
+  })
+}

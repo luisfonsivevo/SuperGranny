@@ -45,16 +45,24 @@ export abstract class System {
     const i = this.chunks.indexOf(c)
     if (i >= 0) this.chunks.splice(i, 1)
   }
-  update(_dt: number) {}
+  update(_dt: number): void | Promise<void> {}
+  /** +8: before the frame */
+  preDraw() {}
+  /** +0x10: the frame */
   draw() {}
+  /** +0xc: after the frame */
+  postDraw() {}
 }
 
 export class GameObject {
+  /** its C++ class's name (0x462c10, set by its constructor through 0x462220) */
+  readonly cls: string = 'Object'
   name = '' // +0x18: its template's name
   id = '' // +0x34: (Name X)
   man!: ObjectsManager
   chunks = new Map<string, Chunk[]>()
-  dead = false
+  dead = false // +4: removed at the end of the update (0x4657a0)
+  drawFirst = false // +0x3d: drawn before the systems draw
   /** vtable +0x7c: its (Data ...) list, or null when it has none */
   loadData(_l: SList | null) {}
   /** 0x4628e0: its chunk of system `sys` with id `id` ('' the first) */
@@ -63,9 +71,16 @@ export class GameObject {
     if (!l?.length) return undefined
     return (id === '' ? l[0] : l.find(c => c.id === id)) as T | undefined
   }
-  /** a message (MessageReceiver) */
-  message(_msg: string, _from?: GameObject) {}
-  update(_dt: number) {}
+  /** a message (MessageReceiver, vtable 0) */
+  message(_code: string, _param: unknown, _from?: unknown): void | Promise<void> {}
+  /** vtable +0x84: false when it is done (then removed) */
+  update(_dt: number): boolean {
+    return true
+  }
+  /** vtable +0x88: before the frame, after the systems */
+  preDraw() {}
+  /** vtable +0x8c: the frame (before the systems when drawFirst, else after them) */
+  draw() {}
 }
 
 type Def = { node: SList; parent: string; final: boolean }
@@ -169,35 +184,108 @@ export class ObjectsManager {
     for (const list of o.chunks.values()) for (const c of list) c.sys.add(c)
   }
 
-  /** an object made by name, its own entries applied, added to the world */
-  spawn(l: SList): GameObject {
-    const o = this.create(String(l[0]))
-    this.apply(o, l, true)
-    this.resolve(o)
+  /* ---- the world (0x465640 update, 0x4657a0 removal, 0x465410/0x4654f0/0x4654a0 drawing) ---- */
+  /** vtable +8 (0x4675d0 and the managers' own): an object joins the world */
+  add(o: GameObject) {
     this.objects.push(o)
-    return o
   }
+  /** vtable +0x14: a (Meta (key value)...) entry of an objects file */
+  meta(_k: string, _v: string) {}
+  /** vtable 0: an objects file has been read */
+  loaded() {}
 
-  /** 0x468830: an objects file's (Objects ...) */
-  load(file: string): GameObject[] {
+  /** 0x468830: an objects file's objects, each made by name, its own entries applied, added and updated once (with
+      no time); `clear` first removes all there are (vtable +0x18) */
+  async load(file: string, clear: boolean): Promise<GameObject[]> {
+    if (clear) this.clear()
     const root = parse(file)
     const out: GameObject[] = []
     for (let i = 1; i < root.length; i++) {
       const sec = root[i]
-      if (!Array.isArray(sec) || sec[0] !== 'Objects') continue
-      for (let k = 1; k < sec.length; k++) {
-        const o = sec[k]
-        if (Array.isArray(o) && typeof o[0] === 'string') out.push(this.spawn(o))
-      }
+      if (!Array.isArray(sec)) continue
+      if (sec[0] === 'Meta') {
+        for (let k = 1; k < sec.length; k++) {
+          const m = sec[k]
+          if (Array.isArray(m) && typeof m[0] === 'string') this.meta(m[0], typeof m[1] === 'string' ? m[1] : '')
+        }
+      } else if (sec[0] === 'Objects')
+        for (let k = 1; k < sec.length; k++) {
+          const l = sec[k]
+          if (!Array.isArray(l) || typeof l[0] !== 'string') continue
+          let o: GameObject
+          try {
+            o = this.create(l[0])
+          } catch {
+            throw new Error('Unknown object: ' + l[0])
+          }
+          this.apply(o, l, true)
+          o.name = l[0]
+          this.resolve(o)
+          this.add(o)
+          await this.ready(o)
+          o.update(0)
+          out.push(o)
+        }
     }
+    this.file = file
+    this.loaded()
     return out
   }
+  file = '' // +0xd8
+  /** the object's files (animations and their images) loaded: the game reads them as it makes the object */
+  async ready(o: GameObject) {
+    const own = (o as { pending?: Promise<unknown>[] }).pending
+    if (own?.length) await Promise.all(own.splice(0))
+    for (const list of o.chunks.values())
+      for (const c of list) {
+        const p = (c as { pending?: Promise<unknown>[] }).pending
+        if (p?.length) await Promise.all(p.splice(0))
+      }
+  }
 
-  /** removes an object and its chunks */
-  kill(o: GameObject) {
-    o.dead = true
+  /** 0x465640 */
+  async update(dt: number) {
+    for (const s of this.systems.values()) await s.update(dt)
+    for (let i = 0; i < this.objects.length; i++) {
+      const o = this.objects[i]
+      if (!o.update(dt)) o.dead = true
+    }
+  }
+  /** 0x4657a0: the objects marked dead removed */
+  sweep() {
+    for (const o of [...this.objects]) if (o.dead) this.remove(o)
+  }
+  /** vtable +0xc: removes an object and its chunks */
+  remove(o: GameObject) {
     for (const list of o.chunks.values()) for (const c of list) c.sys.remove(c)
     const i = this.objects.indexOf(o)
     if (i >= 0) this.objects.splice(i, 1)
+  }
+  /** 0x465940: every object removed */
+  clear() {
+    for (const o of [...this.objects]) this.remove(o)
+  }
+  /** 0x465410 */
+  preDraw() {
+    for (const s of this.systems.values()) s.preDraw()
+    for (const o of this.objects) o.preDraw()
+  }
+  /** 0x4654f0 */
+  draw() {
+    for (const o of this.objects) if (o.drawFirst) o.draw()
+    for (const s of this.systems.values()) s.draw()
+    for (const o of this.objects) if (!o.drawFirst) o.draw()
+  }
+  /** 0x4654a0 */
+  postDraw() {
+    for (const s of this.systems.values()) s.postDraw()
+  }
+  /** an object by its (Name X) id */
+  byId(id: string) {
+    return this.objects.find(o => o.id === id)
+  }
+  /** a system by its code */
+  system<T extends System>(code: string) {
+    return this.systems.get(code) as T | undefined
   }
 }
