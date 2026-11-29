@@ -1,26 +1,27 @@
-/* The map's objects beyond the land tiles (tiles.txt 8..29). Each draws at its cell's middle, on its bottom row.
-     GrannySpawn       vtable 0x435730  type 8: makes Granny (start 0x442850)
-     CatSpawn          vtable 0x435754  type 9: makes a random cat of <cats> until it is saved (start 0x442940)
-     DogSpawn          vtable 0x435778  type 10 (start 0x442a50)
-     AgentSpawn        vtable 0x43579c  type 11 (start 0x41ca20)
-     AgentRespawn      vtable 0x4357c0  type 12: where dead agents come back (start 0x442de0)
-     Exit              vtable 0x4357e4  type 15 (init 0x442eb0, draw 0x443060, touched 0x443010)
-     CatDoor           vtable 0x43580c  type 16 (init 0x4433f0, start 0x443300, draw 0x443530, a cat in 0x443320)
-     LockedDoor        vtable 0x435838  type 17 (init 0x4436f0, start 0x4436b0, draw 0x443840, solid 0x4438b0,
-                                                  the key 0x443800)
-     BonusFlower       vtable 0x43585c  type 18 (init 0x4439e0, dtor 0x443900, draw 0x443e70, touched 0x443bf0,
-                                                  trampled 0x444250)
-     VineBase          vtable 0x435884  type 19 (init 0x444310, start 0x4442f0, draw 0x4445b0, a ladder 0x434b30,
-                                                  touched 0x444900, watered 0x4447f0)
-     AgentTrap         vtable 0x4358d0  type 20 (init 0x444cf0, start 0x444ca0, draw 0x41e6b0, touched 0x4450d0,
-                                                  watered 0x444fb0, eats 0x41e7b0)
-     SuperBonusFlower  vtable 0x4358f4  type 21 (init 0x4453f0, draw 0x4455d0, touched 0x445590, woken 0x445370)
-     PowerupSpawn      vtable 0x43591c  type 0 (tiles 22..26) (init 0x41f200, start 0x445b20, makes its Powerup 0x445c00)
-     Vine              vtable 0x4358ac  type 27 (init 0x444a10, start 0x4449f0, draw 0x444bd0, a ladder 0x434c30,
-                                                  grows 0x444b20)
-     Pirate            vtable 0x435944  type 0 (tile 28): the bonus heart (init 0x445c70, draw 0x445fa0, touched 0x445e90)
-     LightSwitch       vtable 0x435b6c  type 0 (ctor 0x446030, start 0x446220, draw 0x4462f0)
-   and the Powerup actor (vtable 0x435b04, init 0x447830, update 0x41fcf0; actor type 4) a PowerupSpawn makes. */
+/* The map's objects beyond the land tiles (tiles.txt 8..28, 57, 58). Each draws at its cell's middle, on its bottom row;
+   its type (slot 24, 0x4344d0) is its tile number, but for the PowerupSpawn's 0 (0x434eb0).
+     GrannySpawn             vtable 0x487c7c  tile 8: makes Granny (start 0x442850)
+     CatSpawn                vtable 0x487ce0  tile 9: makes a random cat of <cats> until it is saved (start 0x442940)
+     DogSpawn                vtable 0x487d44  tile 10 (start 0x442a50)
+     AgentSpawn              vtable 0x487da8  tile 11 (start 0x442b20)
+     AgentRespawn            vtable 0x487e70  tile 12: where dead agents come back (start 0x442de0)
+     SuperAgentSpawn         vtable 0x487e0c  tile 13 (start 0x442c70)
+     SuperAgentRespawn       vtable 0x487ed4  tile 14 (start 0x442e10)
+     HorizontalAgentRespawn  vtable 0x487f38  tile 58: where dogs come back (start 0x442e40)
+     Exit                    vtable 0x487f9c  tile 15 (init 0x442eb0, start 0x442e70, draw 0x443060, touched 0x443010)
+     CatDoor                 vtable 0x48800c  tile 16 (init 0x4433f0, start 0x443300, draw 0x443530)
+     LockedDoor              vtable 0x488078  tile 17 (init 0x4436f0, start 0x4436b0, draw 0x443840, solid 0x4438b0)
+     BonusFlower             vtable 0x488c28  tile 18 (init 0x4439e0, start 0x443970, draw 0x443e70, touched 0x443bf0)
+     VineBase                vtable 0x4880dc  tile 19 (init 0x444310, start 0x4442f0, draw 0x4445b0, a ladder 0x434b30,
+                                                        touched 0x444900)
+     AgentTrap               vtable 0x4881a8  tile 20 (init 0x444cf0, start 0x444ca0, draw 0x444e80, touched 0x4450d0)
+     SuperBonusFlower        vtable 0x48820c  tile 21 (init 0x4453f0, start 0x445320, draw 0x4455d0, touched 0x445590)
+     PowerupSpawn            vtable 0x48827c  tiles 22..26, 57 (init 0x445b40, start 0x445b20, draw 0x445bf0)
+     Vine                    vtable 0x488144  tile 27 (init 0x444a10, start 0x4449f0, draw 0x444bd0, a ladder 0x434c30)
+     Pirate                  vtable 0x4882e4  tile 28: the bonus heart (init 0x445c70, start 0x445dd0, draw 0x445fa0,
+                                                        touched 0x445e90)
+     LightSwitch             vtable 0x488c98  no tile (init 0x446110, start 0x446220, draw 0x4462f0)
+   and the Powerup actor (vtable 0x487704, init 0x447830, update 0x447aa0; actor kind 5) a PowerupSpawn makes. */
 import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { child } from '../xml.ts'
