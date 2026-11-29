@@ -1,14 +1,12 @@
 /* The loading screen (vtable 0x435550, ctor 0x412540, draw 0x4127c0), shown while the game's data loads. Each draw is one
-   load step and counts it (+0x10):
-   - up to <wtloadcount> steps, WildTangent's logo on black: wtlogo.png is two pictures stacked, the plain logo over a
-     glowing one; the top half is centred, and the bottom half is drawn over it from the left, its width
-     w * steps / (wtloadcount - wtpausecount), up to the full width (so it stays lit for the last wtpausecount steps);
-   - then the WildTangent art is freed and the background, title and Sandlot logo are loaded: the background tiled,
-     moving 2 px left per draw, the title centred at y 50, the bar (loadcount - wtloadcount long, centred at y 250: a
-     50% black box, red, then yellow inside it, as long as the steps past wtloadcount), and the Sandlot logo centred at
-     y 250 over it.
-   (<batarang> is loaded by the ctor but never drawn.) The data is not there yet, so these files are static ones
-   extracted from it (assets/sg1/loadscreen: app.txt's <loadscreen> as app.xml, and the images it names). */
+   load step and counts it (+0x10): the background tiled, moving 2 px left per draw, the title centred at y 50, the bar
+   (loadcount - wtloadcount long, centred at y 250: a 50% black box, red, then yellow inside it, as long as the steps
+   past wtloadcount), and the Sandlot logo centred at y 250 over it.
+   The exe is WildTangent's build: for the first <wtloadcount> steps it shows WildTangent's logo instead (its art,
+   wtlogo.png and the unused batarang.png, under assets/graphics/wt/). Sandlot's own game would not have had that, so
+   it is left out here and the bar runs over the whole load instead: its fill is the load's part of the bar's length.
+   The data is not there yet, so these files are static ones extracted from it (assets/sg1/loadscreen: app.txt's
+   <loadscreen> as app.xml, and the images it names). */
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 
 /** a file of assets/sg1/loadscreen, by the data path that names it */
@@ -43,7 +41,6 @@ export class LoadScreen {
   private stage = document.createElement('div')
   private canvas = document.createElement('canvas')
   private g = this.canvas.getContext('2d')!
-  private wt: HTMLImageElement | null = null // +0x28
   private art: { bg: HTMLImageElement; title: HTMLCanvasElement; sandlot: HTMLCanvasElement } | null = null
   private count = 0 // +0x10
   private x = 0 // +0x1c
@@ -66,7 +63,6 @@ export class LoadScreen {
   }
   private loadcount = 0 // +0xc
   private wtload = 0 // +0x14
-  private wtpause = 0 // +0x18
   private ls: XNode | null = null
   private async load() {
     const app = parseXml(await (await fetch(url('app.xml'))).text())
@@ -74,18 +70,15 @@ export class LoadScreen {
     const num = (k: string) => parseInt(textOf(child(ls, k)), 10)
     this.loadcount = num('loadcount')
     this.wtload = num('wtloadcount')
-    this.wtpause = num('wtpausecount')
-    this.wt = await img(url(child(ls, 'wtlogo')!.attrs.bitmap))
-    // the next screen's art is fetched now too, so it is there the moment the WildTangent part ends
-    this.next = Promise.all([
+    const [bg, title, sandlot] = await Promise.all([
       img(url(child(ls, 'background')!.attrs.bitmap)),
       withAlpha(child(ls, 'title')),
       withAlpha(child(ls, 'sandlot')),
-    ]).then(([bg, title, sandlot]) => ({ bg, title, sandlot }))
+    ])
+    this.art = { bg, title, sandlot }
     this.draw()
     requestAnimationFrame(this.loop)
   }
-  private next: Promise<{ bg: HTMLImageElement; title: HTMLCanvasElement; sandlot: HTMLCanvasElement }> | null = null
   /** app.txt <loadscreen><loadcount>: the steps of the whole load (known once ready) */
   get total() {
     return this.loadcount
@@ -93,13 +86,6 @@ export class LoadScreen {
   /** one load step (a draw of 0x4127c0, which counts itself) */
   step() {
     this.count++
-    if (this.count > this.wtload && !this.art && this.next) {
-      this.next.then(a => {
-        this.wt = null
-        this.art = a
-      })
-      this.next = null
-    }
   }
   /** the count so far, to make up a fraction of the load */
   get steps() {
@@ -123,19 +109,7 @@ export class LoadScreen {
   }
   private draw() {
     const g = this.g
-    if (!this.art) {
-      const wt = this.wt
-      if (!wt) return
-      g.fillStyle = '#000'
-      g.fillRect(0, 0, 640, 480)
-      const hh = wt.height >> 1,
-        x = (640 >> 1) - (wt.width >> 1),
-        y = (480 >> 1) - (wt.height >> 2)
-      g.drawImage(wt, 0, 0, wt.width, hh, x, y, wt.width, hh)
-      const lit = Math.min(wt.width, Math.trunc((wt.width * this.count) / (this.wtload - this.wtpause)))
-      if (lit > 0) g.drawImage(wt, 0, hh, lit, hh, x, y, lit, hh)
-      return
-    }
+    if (!this.art) return
     const a = this.art,
       w = a.bg.width,
       h = a.bg.height
@@ -144,7 +118,7 @@ export class LoadScreen {
     g.drawImage(a.title, (640 >> 1) - (a.title.width >> 1), 50)
     const len = this.loadcount - this.wtload,
       x = (640 >> 1) - Math.trunc(len / 2),
-      done = Math.min(this.count, this.loadcount) - this.wtload
+      done = Math.trunc((Math.min(this.count, this.loadcount) * len) / this.loadcount)
     // 0x4253e0: BltFast with flags 6 (colour fill, opacity) and fill colour 0 at opacity 0x80
     g.fillStyle = `rgba(0, 0, 0, ${0x80 / 255})`
     g.fillRect(x - 2, 250, len + 4, 10)

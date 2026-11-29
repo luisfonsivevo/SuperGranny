@@ -1,4 +1,4 @@
-<!-- assets/xml/app.txt (unscrambled): the <loadscreen> node, all the loading screen reads before the data arrives -->
+<!-- assets/xml/app.txt (unscrambled): the <loadscreen> node, all the loading screen reads before the data arrives (WildTangent's logo left out) -->
 <application>
 	<loadscreen>
 		<loadcount>308</loadcount>
@@ -8,7 +8,5 @@
 		<title bitmap="assets/graphics/ui/title.png" alphamap="assets/graphics/ui/title-alpha.png" />
 		<sandlot bitmap="assets/graphics/ui/sandlot-logo.png" alphamap="assets/graphics/ui/sandlot-logo-alpha.png" />
 
-		<batarang bitmap="assets/graphics/wt/batarang.png" />
-		<wtlogo bitmap="assets/graphics/wt/wtlogo.png" />
 	</loadscreen>
 </application>
