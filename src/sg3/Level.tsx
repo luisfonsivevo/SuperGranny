@@ -32,6 +32,8 @@ type Menu = { name: string; extra: Record<string, string>; prev?: Menu } | null
 export default function Level() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const textRoot = useRef<HTMLDivElement>(null)
+  const hudCanvas = useRef<HTMLCanvasElement>(null)
+  const hudRoot = useRef<HTMLDivElement>(null)
   const tipCanvas = useRef<HTMLCanvasElement>(null)
   const tipRoot = useRef<HTMLDivElement>(null)
   const go = useStore(s => s.go)
@@ -89,7 +91,8 @@ export default function Level() {
     const text = new TextLayer(textRoot.current!)
     const game = theGame()
     const tipText = new TextLayer(tipRoot.current!)
-    game.attachText(text, tipText, tipCanvas.current!.getContext('2d')!)
+    const hudText = new TextLayer(hudRoot.current!)
+    game.attachText(text, tipText, tipCanvas.current!.getContext('2d')!, hudText, hudCanvas.current!.getContext('2d')!)
     gameRef.current = game
     // MapCoin reads and writes the profile's coin slots of this level in place
     game.coinTaken = n => !!useStore.getState().prog?.levels[recKey(wIdx(), levelNo)]?.taken?.includes(n)
@@ -108,8 +111,10 @@ export default function Level() {
     game.onComplete = r => {
       stopped = true
       canvas.current!.style.visibility = 'hidden'
+      hudCanvas.current!.style.visibility = 'hidden'
       tipCanvas.current!.style.visibility = 'hidden'
       text.clear()
+      hudText.clear()
       tipText.clear()
       completeLevel(levelNo, r)
     }
@@ -220,6 +225,7 @@ export default function Level() {
       stopped = true
       cancelAnimationFrame(raf)
       text.clear()
+      hudText.clear()
       tipText.clear()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
@@ -347,6 +353,10 @@ export default function Level() {
       {loading && <UpsellLoadScreen />}
       <canvas key={`c${run}`} ref={canvas} width={640} height={480} className="bg" />
       <div key={`t${run}`} ref={textRoot} className="lvl" />
+      {/* over the level's words: the darkness, the dim, the spotlights' second pass, the top effects and the HUD, with the
+          HUD's words (the game draws them all after the level's words, so they cover those) */}
+      <canvas key={`hc${run}`} ref={hudCanvas} width={640} height={480} className="bg" />
+      <div key={`ht${run}`} ref={hudRoot} className="lvl" />
       {((onGoRef.current = onGo), null)}
       <HudButton onPress={openIngame} />
       {/* the tip windows and their text, over the HUD and everything else of the game (the app draws them after Game::update) */}

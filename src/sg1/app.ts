@@ -8,7 +8,7 @@
 import { node, val } from './db.ts'
 import { text, has } from './archive.ts'
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
-import { MenuDialog, mouse, cursor, type MenuApp, type Text } from './menu.ts'
+import { MenuDialog, mouse, cursor, type MenuApp, type Layers, type FrameTexts } from './menu.ts'
 import { buildPages, artOf, type Widget } from './ui.ts'
 import { ART } from './assetmap.ts'
 import { volumes, setMusic, getMusic } from './audio.ts'
@@ -394,13 +394,14 @@ export class App implements MenuApp {
   }
 
   /* ---- the frame (0x40dec0) ---- */
-  frame(g: CanvasRenderingContext2D, dt: number): Text[] {
+  frame(layers: Layers, dt: number): FrameTexts {
+    const g = layers.world
     cursor.hand = false
     const game = this.game
     if (!this.menu.busy()) {
-      game?.update(g, dt)
-      game?.updateTips(g, dt)
-    } else if (game?.active) game.update(g, 0)
+      game?.update(g, dt, layers.hud)
+      game?.updateTips(layers.over, dt)
+    } else if (game?.active) game.update(g, 0, layers.hud)
     else if (this.bg) {
       // the background tile, moving one pixel a tick down and right
       const im = ART[this.bg.key],
@@ -412,8 +413,13 @@ export class App implements MenuApp {
       for (let i = -1, x = -w; i < ftol(640 / w); i++, x += w)
         for (let j = -1, y = -h; j < ftol(480 / h) + 1; j++, y += h) g.drawImage(im.el, o + x, o + y)
     }
-    const texts = game ? game.texts : []
-    return texts.concat(this.menu.draw(g, dt))
+    const menu = this.menu.draw(layers.over, dt)
+    // the level's words only when the level was drawn this frame (not the last ones left from before it ended)
+    const drawn = !!game && (!this.menu.busy() || game.active)
+    return {
+      layers: [drawn ? game.texts : [], drawn ? game.hudTexts : [], menu],
+      clip: drawn ? game.textClip : null,
+    }
   }
 }
 

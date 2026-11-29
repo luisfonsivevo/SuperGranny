@@ -66,8 +66,11 @@ export class Game implements ThrowGame {
   restart = false // +0xc6
   granny: Granny | null = null // DAT_0043fa58
   tips: Tips
-  /** the screen's words this frame */
+  /** the screen's words this frame: the level's, and the HUD's (drawn over the level's pictures) */
   texts: Text[] = []
+  hudTexts: Text[] = []
+  /** the box the level's words are cut to this frame (the lights off: the hole round Granny) */
+  textClip: { x: number; y: number; w: number; h: number } | null = null
   private busy = false
   private clock = { t: 0 } // DAT_0043fa74
   constructor(private app: App) {
@@ -525,8 +528,10 @@ export class Game implements ThrowGame {
   }
 
   /** 0x408bd0: a frame of the level */
-  update(g: CanvasRenderingContext2D, dt: number) {
+  update(g: CanvasRenderingContext2D, dt: number, hud: CanvasRenderingContext2D) {
     this.texts = []
+    this.hudTexts = []
+    this.textClip = null
     if (!this.loaded || this.busy) return
     // the lights off: only a square round Granny shows, through the darkness
     const dark = this.skin?.darkness
@@ -563,19 +568,22 @@ export class Game implements ThrowGame {
     run(this.sparkles, () => {})
     if (hole && dark) {
       g.restore()
-      g.drawImage(dark.el, hole[0], hole[1])
+      // the clip (0x424d60) cut the level's words too (they are blits on the same surface); the darkness picture goes over
+      // them, so it is drawn on the layer above theirs (the HUD's, under the HUD)
+      this.textClip = { x: hole[0], y: hole[1], w: dark.w, h: dark.h }
+      hud.drawImage(dark.el, hole[0], hole[1])
     }
-    if (this.hud.draw(g, this.texts, !this.app.menu.busy())) this.app.menu.open('ingame')
+    if (this.hud.draw(hud, this.hudTexts, !this.app.menu.busy())) this.app.menu.open('ingame')
     if (this.tournament && !this.bonus) {
       this.timer = single(this.timer - dt)
       if (this.timer < 0) this.timer = 0
-      this.hud.timer(this.texts, String(ftol(this.timer * 0.1)))
+      this.hud.timer(this.hudTexts, String(ftol(this.timer * 0.1)))
     }
     if (this.bonus) {
       this.endT = single(this.endT - dt)
       if (this.endT < 0) this.app.menu.open('levelsummary')
       if (this.endT < 0) this.endT = 0
-      this.hud.timer(this.texts, String(ftol(this.endT * 0.0333333)))
+      this.hud.timer(this.hudTexts, String(ftol(this.endT * 0.0333333)))
     }
     if (this.next) {
       this.next = false

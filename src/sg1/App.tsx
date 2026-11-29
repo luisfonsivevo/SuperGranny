@@ -5,7 +5,7 @@
    (0x428300): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
-import { mouse, cursor, type Text } from './menu.ts'
+import { mouse, cursor, type Text, type FrameTexts } from './menu.ts'
 import { musicTick } from './audio.ts'
 import { isRepeat } from './keyRepeat.ts'
 import { ART } from './assetmap.ts'
@@ -43,11 +43,16 @@ export default function App({ app }: { app: Application }) {
   const wrap = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const screen = useRef<HTMLCanvasElement>(null)
+  const hudCanvas = useRef<HTMLCanvasElement>(null)
+  const overCanvas = useRef<HTMLCanvasElement>(null)
   const top = useRef<HTMLCanvasElement>(null)
   const scale = useFit(wrap)
-  const [texts, setTexts] = useState<Text[]>([])
+  const [shown, setShown] = useState<FrameTexts>({ layers: [[], [], []], clip: null })
+  const texts = shown.layers
   useEffect(() => {
     const g = screen.current!.getContext('2d')!,
+      hg = hudCanvas.current!.getContext('2d')!,
+      og = overCanvas.current!.getContext('2d')!,
       tg = top.current!.getContext('2d')!
     const cur = app.cursor
     let raf = 0,
@@ -63,7 +68,9 @@ export default function App({ app }: { app: Application }) {
       pressed = false
       g.fillStyle = '#000'
       g.fillRect(0, 0, 640, 480)
-      setTexts(app.frame(g, dt))
+      hg.clearRect(0, 0, 640, 480)
+      og.clearRect(0, 0, 640, 480)
+      setShown(app.frame({ world: g, hud: hg, over: og }, dt))
       // the music's fades (0x429ca0), with dt at most 10
       musicTick(dt <= 10 ? dt : 10)
       // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x40dec0)
@@ -141,9 +148,31 @@ export default function App({ app }: { app: Application }) {
   return (
     <div id="wrap" ref={wrap}>
       <div id="stage" ref={stage} style={{ transform: `scale(${scale})` }}>
+        {/* the frame's layers, each picture under its own words, as the game draws them one after the other: the level,
+            the HUD, then the tips and the menus (the words are page elements, so a layer's words would otherwise sit over
+            everything drawn after them) */}
         <canvas className="bg" ref={screen} width={640} height={480} />
-        {texts.map((t, i) => (
-          <TextAt key={i} t={t} />
+        <div
+          className="tl"
+          style={
+            shown.clip
+              ? {
+                  clipPath: `inset(${shown.clip.y}px ${640 - shown.clip.x - shown.clip.w}px ${480 - shown.clip.y - shown.clip.h}px ${shown.clip.x}px)`,
+                }
+              : undefined
+          }
+        >
+          {texts[0].map((t, i) => (
+            <TextAt key={'w' + i} t={t} />
+          ))}
+        </div>
+        <canvas className="bg" ref={hudCanvas} width={640} height={480} />
+        {texts[1].map((t, i) => (
+          <TextAt key={'h' + i} t={t} />
+        ))}
+        <canvas className="bg" ref={overCanvas} width={640} height={480} />
+        {texts[2].map((t, i) => (
+          <TextAt key={'m' + i} t={t} />
         ))}
         <canvas className="bg" ref={top} width={640} height={480} />
       </div>

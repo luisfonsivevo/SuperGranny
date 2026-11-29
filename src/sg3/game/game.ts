@@ -260,10 +260,21 @@ export class Game {
   /** the page's layers: the game's text over the game canvas; the tips' canvas and text over both (and over the HUD) */
   tipText!: TextLayer
   private tipG!: CanvasRenderingContext2D
-  attachText(t: TextLayer, tipText: TextLayer, tipG: CanvasRenderingContext2D) {
+  /** the layer over the level's words: the darkness, the dim, the spotlights' second pass, the top effects and the HUD */
+  hudText!: TextLayer
+  private hudG!: CanvasRenderingContext2D
+  attachText(
+    t: TextLayer,
+    tipText: TextLayer,
+    tipG: CanvasRenderingContext2D,
+    hudText: TextLayer,
+    hudG: CanvasRenderingContext2D,
+  ) {
     this.text = t
     this.tipText = tipText
     this.tipG = tipG
+    this.hudText = hudText
+    this.hudG = hudG
   }
 
   /** 0x415ff0(level): a level of the world starts. (0x415d40 then picks it from the world's list and loads its skin and map.) */
@@ -901,8 +912,10 @@ export class Game {
     const blocked = this.blocked
     const dt = blocked ? 0 : rawDt
     this.text.begin()
+    this.hudText.begin()
     this.tipText.begin()
     this.tipG.clearRect(0, 0, 640, 480)
+    this.hudG.clearRect(0, 0, 640, 480)
     this.agentGrid.fill(null)
     // lights off (0x4161b0): the screen black, everything drawn only inside the darkness window around Granny
     this.darkAt = null
@@ -942,17 +955,25 @@ export class Game {
       this.drMeowSaid = true
     }
     this.shine(dt)
+    // the clip (lights off) cuts the level's words too: they are blits on the same surface
+    const dk = this.darkAt ? this.img('skin_darkness') : null
+    this.text.root.style.clipPath =
+      this.darkAt && dk
+        ? `inset(${this.darkAt.y}px ${640 - this.darkAt.x - dk.w}px ${480 - this.darkAt.y - dk.h}px ${this.darkAt.x}px)`
+        : ''
+    // from here on the game draws over the level's words: onto the layer above them
+    const og = this.hudG
     if (this.darkAt) {
       g.restore()
-      g.drawImage(this.img('skin_darkness').el, this.darkAt.x, this.darkAt.y)
+      og.drawImage(this.img('skin_darkness').el, this.darkAt.x, this.darkAt.y)
     }
     this.dimT = single(this.dimT + dt)
-    this.drawDim(g)
+    this.drawDim(og)
     // slot 3 of every object (the powerup spotlight's second draw), then the 0x528 list
     for (const o of this.objects)
-      (o as unknown as { drawOverSpotlight?: (g: CanvasRenderingContext2D) => void }).drawOverSpotlight?.(g)
-    this.runFx(this.fxTop, g, dt)
-    this.drawHud(g) // "Hud render"
+      (o as unknown as { drawOverSpotlight?: (g: CanvasRenderingContext2D) => void }).drawOverSpotlight?.(og)
+    this.runFx(this.fxTop, og, dt)
+    this.drawHud(og) // "Hud render""
     if (this.data.bonus) {
       this.bonusT = single(this.bonusT - dt)
       if (this.bonusT < 0) this.levelComplete()
@@ -960,7 +981,7 @@ export class Game {
       // ftol(t / 30) in the hud's factory_font, centred on the screen at y 0 (0x439ae0)
       const s = String(ftol(this.bonusT / 30.0)),
         font = hudFont()
-      this.text.draw(s, 320 - Math.trunc(this.text.width(s, font) / 2), 0, 1, undefined, font)
+      this.hudText.draw(s, 320 - Math.trunc(this.hudText.width(s, font) / 2), 0, 1, undefined, font)
     }
     // the app loop (0x4396xx) draws the tip windows (app+0xf0f8) after Game::update and the dialogs: over the HUD; min(dt, 1)
     this.drawTips(this.tipG, rawDt > 1 ? 1 : rawDt)
@@ -972,6 +993,7 @@ export class Game {
       this.tipText.draw(s, 0x140 - Math.trunc(this.tipText.width(s) / 2), 0xf0)
     }
     this.text.end()
+    this.hudText.end()
     this.tipText.end()
     // the end of Game::update (0x416c1e): a map marked +0x4bd is torn down
     if (this.done) {
@@ -1045,9 +1067,9 @@ export class Game {
     const fh = TextLayer.H
     const vmid = (y: number, h: number) => y + Math.trunc((h - fh) / 2) + oy
     const centred = (s: string, x: number, y: number, w: number, h: number) =>
-      this.text.draw(s, Math.trunc((w - this.text.width(s)) / 2) + x, vmid(y, h))
+      this.hudText.draw(s, Math.trunc((w - this.hudText.width(s)) / 2) + x, vmid(y, h))
     // the name string is "<level index + 1> - <map name>" (built in 0x415370)
-    this.text.draw(`${this.levelIndex + 1} - ${this.data.name}`, 110, vmid(36, 21))
+    this.hudText.draw(`${this.levelIndex + 1} - ${this.data.name}`, 110, vmid(36, 21))
     centred(String(this.hud.lives), 556, 36, 24, 20)
     centred(String(this.hud.flowers), 610, 36, 24, 20)
     centred(String(Math.trunc(this.hud.score / 10)), 479, 35, 50, 20)

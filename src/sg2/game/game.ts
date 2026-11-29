@@ -104,8 +104,11 @@ export class Game implements ThrowGame {
   ending = false
   granny: Granny | null = null // DAT_004a1168
   tips: Tips
-  /** the screen's words this frame */
+  /** the screen's words this frame: the level's, and the HUD's (drawn over the level's pictures) */
   texts: Text[] = []
+  hudTexts: Text[] = []
+  /** the box the level's words are cut to this frame (the lights off: the hole round Granny) */
+  textClip: { x: number; y: number; w: number; h: number } | null = null
   private busy = false
   /** the app's screen (DAT_004a1160+0xcc) while a skin loads */
   private upsell: UpsellScreen | null = null
@@ -663,8 +666,10 @@ export class Game implements ThrowGame {
   }
 
   /** 0x4135d0: a frame of the level */
-  update(g: CanvasRenderingContext2D, dt: number) {
+  update(g: CanvasRenderingContext2D, dt: number, hud: CanvasRenderingContext2D) {
     this.texts = []
+    this.hudTexts = []
+    this.textClip = null
     // a skin loading: the app's screen instead (0x456ce0)
     if (this.upsell) {
       this.texts = this.upsell.draw(g)
@@ -704,7 +709,7 @@ export class Game implements ThrowGame {
     // a shine on a random cat still out every 100 ticks (up to 10 tries for one that is not shining)
     this.shineT = single(this.shineT - dt)
     if (this.shineT < 0 && 0 < this.map.cats.length) this.shine()
-    if (this.hud.draw(g, this.texts, !this.app.menu.busy())) {
+    if (this.hud.draw(hud, this.hudTexts, !this.app.menu.busy())) {
       if (!this.editing) this.app.menu.open('ingame')
       else this.restart = true
     }
@@ -712,7 +717,7 @@ export class Game implements ThrowGame {
       this.bonusT = single(this.bonusT - dt)
       if (this.bonusT < 0) this.levelDone()
       if (this.bonusT < 0) this.bonusT = 0
-      this.hud.timer(this.texts, String(ftol(this.bonusT * 0.0333333)))
+      this.hud.timer(this.hudTexts, String(ftol(this.bonusT * 0.0333333)))
     }
     if (this.ending) {
       this.ending = false

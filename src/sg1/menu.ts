@@ -26,6 +26,10 @@ export const mouse = { x: -1, y: -1, held: false, pressed: false }
 export const cursor = { hand: false }
 
 export type Text = { font: Font; text: string; x: number; y: number; alpha?: number }
+/** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips and the menus */
+export type Layers = { world: CanvasRenderingContext2D; hud: CanvasRenderingContext2D; over: CanvasRenderingContext2D }
+/** a frame's words, by layer (the level's, the HUD's, the menus'), and the box the level's are cut to (the dark's hole) */
+export type FrameTexts = { layers: Text[][]; clip: { x: number; y: number; w: number; h: number } | null }
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc

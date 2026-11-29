@@ -43,6 +43,15 @@ body {
 /* text: the game's fonts as web fonts (bitmapFonts.ts), set inline at their cell height; each glyph is its bitmap cell,
    colours and all, starting where the pen is (it may reach left of it) and advancing by the .fm width, so nothing here may
    space, kern, synthesise or clip it */
+/* the level's words, in a box of the screen's size (cut to the dark's hole when the lights are off) */
+.tl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 480px;
+  pointer-events: none;
+}
 .gt {
   position: absolute;
   left: 0;
