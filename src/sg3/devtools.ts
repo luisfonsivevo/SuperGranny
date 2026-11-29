@@ -1,5 +1,5 @@
 /* Developer helpers, installed only when the page is served from localhost or opened from a file:/// URL. The level/coin ones change the active profile and
-   reload the page; sg3EnterShop opens the shop. */
+   reload the page; sg3EnterShop opens the shop, sg3PlayLevel starts a level. */
 import { useStore, levelRec } from './store.ts'
 import { getWorld, WORLDS, recKey } from './worldmap.ts'
 
@@ -62,6 +62,21 @@ export function installDevTools() {
             }
         })
         location.reload()
+      }) as Tool['fn'],
+    },
+    sg3PlayLevel: {
+      doc: `sg3PlayLevel(map, level): starts level \`level\` of world \`map\` (${WORLDS.join(', ')}) for the active profile, as the world map's Play would (Granny's place on the map moves there; nothing is unlocked)`,
+      fn: ((map: string, n: number) => {
+        needProfile()
+        const w = WORLDS.indexOf(map)
+        if (w < 0) throw new Error(`unknown map "${map}" (${WORLDS.join(', ')})`)
+        if (!getWorld(map).nodes.has(n) || n >= 1000) throw new Error(`world "${map}" has no level ${n}`)
+        useStore.getState().dev(p => {
+          p.world = w
+          p.pos = n
+        })
+        useStore.setState({ mapDot: null })
+        useStore.getState().go({ target: 'current_levsel' })
       }) as Tool['fn'],
     },
     sg3EnterShop: {
