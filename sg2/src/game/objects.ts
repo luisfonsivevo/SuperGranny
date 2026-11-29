@@ -34,7 +34,7 @@ import { ftol, cellOf, rand, randUnit, single } from './float.ts'
 import { Debris, MapObject, type Effect, type GameMap } from './map.ts'
 import { AnimEffect, Sparkle, TextEffect, Thrown, type ThrowGame } from './effects.ts'
 import type { Granny } from './granny.ts'
-import { TRAP_EATS } from '../ww.ts'
+import { TRAP_EATS } from '../../../sg2.5/src/ww.ts'
 
 type V3 = [number, number, number]
 

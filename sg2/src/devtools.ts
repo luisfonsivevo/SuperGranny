@@ -1,6 +1,6 @@
 /* Developer helpers, installed only when the page is served from localhost or opened from a file:/// URL. */
 import type { App } from './app.ts'
-import { GAME } from './ww.ts'
+import { GAME } from '../../sg2.5/src/ww.ts'
 
 type Tool = { fn: (...a: never[]) => void; doc: string }
 

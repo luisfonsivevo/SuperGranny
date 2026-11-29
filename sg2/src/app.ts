@@ -19,7 +19,7 @@ import { ART } from './assetmap.ts'
 import { volumes, setMusic, getMusic } from './audio.ts'
 import { setFullscreen, isFullscreen, fsAvailable } from './settings.ts'
 import type { Game } from './game/game.ts'
-import * as ww from './ww.ts'
+import * as ww from '../../sg2.5/src/ww.ts'
 
 /** one entry of the level list (app+0x144, 0x4277d0) */
 type CursorCell = { x: number; y: number; w: number; h: number; px: number; py: number }

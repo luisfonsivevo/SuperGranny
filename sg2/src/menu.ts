@@ -9,7 +9,7 @@ import { ART } from './assetmap.ts'
 import { has } from './archive.ts'
 import { advance } from './cells.ts'
 import { menuSound, music, checkSound, play, volumes, type Channel } from './audio.ts'
-import { GAME } from './ww.ts'
+import { GAME } from '../../sg2.5/src/ww.ts'
 import {
   artOf,
   pages,

@@ -6,7 +6,7 @@
    The data is not there yet, so these files are static ones extracted from it (sg2/assets/loadscreen: app.txt's
    <loadscreen> as app.xml, and the images it names). */
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
-import { LOADSCREEN as L } from './ww.ts'
+import { LOADSCREEN as L } from '../../sg2.5/src/ww.ts'
 
 /** a file of sg2/assets/loadscreen, by the data path that names it */
 const url = (path: string) => 'loadscreen/' + path.replace(/^.*\//, '')

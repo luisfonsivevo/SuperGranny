@@ -16,5 +16,5 @@
     "verbatimModuleSyntax": true,
     "types": ["node"]
   },
-  "include": ["env.d.ts", "sg1/src", "sg2/src", "sg3/src", "vite.config.ts", "scripts/*.ts"]
+  "include": ["env.d.ts", "sg1/src", "sg2/src", "sg2.5/src", "sg3/src", "vite.config.ts", "scripts/*.ts"]
 }

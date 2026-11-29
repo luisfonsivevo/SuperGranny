@@ -1,5 +1,5 @@
 /* Super Granny Winter Wonderland (sg2.5/): SG2's own source, rebuilt in April 2007 with new data (its levels, skins, music
-   and pages) and a few changes to the code. sg2.5/index.html runs this same code, with <html data-game="sg2_5">. Every
+   and pages) and a few changes to the code. sg2.5/index.html runs SG2's code (sg2/src), with <html data-game="sg2_5">. Every
    place where the Winter Wonderland exe behaves differently from SG2's is in this file; the shared code only calls in at
    the hooks marked "ww.ts". The Winter Wonderland addresses below are in its exe; the SG2 ones next to them are the
    counterparts in SG2's.
@@ -11,7 +11,7 @@
    - it was built without optimization, so floats are rounded to 32 bits more often, and x / 10 stays a division where
      SG2 multiplies by 0.1: a few results can differ in their last bit (the exit's arrow blink, the random spreads, ...).
      The port keeps SG2's arithmetic. */
-import type { App } from './app.ts'
+import type { App } from '../../sg2/src/app.ts'
 
 export const WW = document.documentElement.dataset.game === 'sg2_5'
 /** the game's name in its saved data (players, high scores, previews), so the two games' saves stay apart */
