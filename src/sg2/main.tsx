@@ -41,8 +41,6 @@ async function boot() {
   const app = new Application()
   const game = new Game(app)
   app.init(game)
-  // the app's dtor (0x41a260) writes the player's file as the game closes
-  addEventListener('pagehide', () => app.savePlayer())
   await game.init(node('game')!)
   installDevTools(app)
   const n = fonts.length + artCount()

@@ -178,6 +178,13 @@ export class App implements MenuApp {
     volumes.voice = 1
     setMusic(0x80)
   }
+  /** a volume changed: the original keeps it in memory and writes the player's file when the game closes (the app's
+      dtor 0x41a260), at a level's end or on a change of player; a page has no reliable moment of closing, so here the
+      file is written at once */
+  private volumesChanged() {
+    this.savePlayer()
+    this.menu.refresh()
+  }
   /** 0x41b760: the current player's file (when it exists: a player not created yet has no file), and lastprofile.dat */
   savePlayer() {
     const p = this.players[this.cur]
@@ -351,13 +358,13 @@ export class App implements MenuApp {
     switch (name) {
       case 'sfxvolume':
         volumes.sfx = unit(v)
-        return
+        return this.savePlayer()
       case 'musicvolume':
         setMusic(ftol(Math.fround(v * 255)))
-        return
+        return this.savePlayer()
       case 'voicevolume':
         volumes.voice = unit(v)
-        return
+        return this.savePlayer()
       case 'selected_level': {
         let s = Math.fround(this.maps.length * v)
         if (this.highest < s) s = this.highest
@@ -400,30 +407,30 @@ export class App implements MenuApp {
         return
       case 'inc_sfx':
         volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_sfx': {
         const v = Math.fround(volumes.sfx - Math.fround(0.1))
         volumes.sfx = v < 0 ? 0 : v
-        this.menu.refresh()
+        this.volumesChanged()
         return
       }
       case 'inc_music':
         setMusic(Math.min(0xff, getMusic() + 0x19))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_music':
         setMusic(Math.max(0, getMusic() - 0x19))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'inc_voice':
         volumes.voice = Math.min(1, Math.fround(volumes.voice + Math.fround(0.1)))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_voice': {
         const v = Math.fround(volumes.voice - Math.fround(0.1))
         volumes.voice = v < 0 ? 0 : v
-        this.menu.refresh()
+        this.volumesChanged()
         return
       }
       case 'inc_lvl': {
