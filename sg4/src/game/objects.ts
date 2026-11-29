@@ -54,7 +54,7 @@ export class GameObj extends GameObject {
 }
 /** the visit of the other object an object's collide or collided-by calls (other.vN(this, v, mine, theirs)) */
 const visit = (n: keyof GameObj) => (self: GameObj, other: GameObject, v: Vec, theirs: Chunk, mine: Chunk) =>
-  (other as GameObj)[n] instanceof Function
+  typeof (other as GameObj)[n] === 'function'
     ? ((other as GameObj)[n] as V)(self, v, mine as CollisionChunk, theirs as CollisionChunk)
     : undefined
 
