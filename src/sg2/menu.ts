@@ -168,8 +168,11 @@ export class MenuDialog {
     this.helpRow = -1
     if (this.cur) {
       this.row = 0
+      let last = 0
       for (const w of this.cur) {
         if (0 <= this.helpRow && w.help) this.row = this.helpRow
+        if ((w.cls === 'UIText' || w.cls === 'UILink') && w.sameRow) this.row -= last
+        last = heightOf(w)
         if (visible(w, this.app)) drawWidget(w, this, g, dt, texts)
         if (w === this.sel) {
           // the flower each side of it, 10 px out, at its xoff (y from the row alone)
@@ -185,7 +188,10 @@ export class MenuDialog {
     }
     if (this.old) {
       this.row = 0
+      let last = 0
       for (const w of this.old) {
+        if ((w.cls === 'UIText' || w.cls === 'UILink') && w.sameRow) this.row -= last
+        last = heightOf(w)
         drawWidget(w, this, g, dt, texts)
         this.row += heightOf(w)
       }

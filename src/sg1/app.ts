@@ -215,18 +215,24 @@ export class App implements MenuApp {
   private get top() {
     return Math.max(progress.highest, 3) // the selector reaches the highest level, and always the first three
   }
+  /** a volume changed: the original keeps it in memory and writes settings.dat when the game closes (the app's dtor
+      0x40d080); a page has no reliable moment of closing, so here the file is written at once */
+  private volumesChanged() {
+    saveSettings()
+    this.menu.refresh()
+  }
   setSetting(name: string, v: number) {
     const unit = (x: number) => (1 < x ? 1 : x < 0 ? 0 : x)
     switch (name) {
       case 'sfxvolume':
         volumes.sfx = unit(v)
-        return
+        return saveSettings()
       case 'musicvolume':
         setMusic(ftol(Math.fround(v * 255)))
-        return
+        return saveSettings()
       case 'voicevolume':
         volumes.voice = unit(v)
-        return
+        return saveSettings()
       case 'selected_level': {
         let s = Math.fround(this.maps.length * v)
         if (this.top < s) s = this.top
@@ -262,32 +268,39 @@ export class App implements MenuApp {
         return
       case 'inc_sfx':
         volumes.sfx = Math.min(1, Math.fround(volumes.sfx + Math.fround(0.1)))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_sfx': {
         const v = Math.fround(volumes.sfx - Math.fround(0.1))
         volumes.sfx = v < 0 ? 0 : v
-        this.menu.refresh()
+        this.volumesChanged()
         return
       }
       case 'inc_music':
         setMusic(Math.min(0xff, getMusic() + 0x19))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_music':
         setMusic(Math.max(0, getMusic() - 0x19))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'inc_voice':
         volumes.voice = Math.min(1, Math.fround(volumes.voice + Math.fround(0.1)))
-        this.menu.refresh()
+        this.volumesChanged()
         return
       case 'dec_voice': {
         const v = Math.fround(volumes.voice - Math.fround(0.1))
         volumes.voice = v < 0 ? 0 : v
-        this.menu.refresh()
+        this.volumesChanged()
         return
       }
+      // (not in the game: as SG3's port has it) the volumes' defaults (those of a missing settings.dat)
+      case 'reset_volume':
+        volumes.sfx = Math.fround(0.75)
+        volumes.voice = 1
+        setMusic(0x80)
+        this.volumesChanged()
+        return
       case 'inc_lvl': {
         const s = Math.fround(this.selected + 1)
         this.selected = this.top < s ? this.top : s

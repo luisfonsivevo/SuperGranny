@@ -1,4 +1,5 @@
-/* settings.dat (read 0x40dcc0, written 0x40dc00 and by the app's dtor 0x40d080), kept in localStorage here: the sound FX
+/* settings.dat (read 0x40dcc0, written 0x40dc00 and by the app's dtor 0x40d080), kept in localStorage here (written at
+   once on each change, as a page has no moment of closing): the sound FX
    volume (DAT_0043fa64), the voice volume (DAT_0043fa60), the music volume (0..255, 0x4277b0 / 0x427750) and the highest
    level reached (app+0x120, which the selector starts on: app+0x124). A missing or short file gives the defaults: sfx 0.75,
    voice 1.0, music 128, level 0. The file also holds the screen mode; that is not kept here (the page is never put in
@@ -35,8 +36,6 @@ export function loadSettings() {
   volumes.voice = ok ? s.voice! : 1
   setMusic(ok ? s.music! : 0x80)
   progress.highest = ok ? s.highest! : 0
-  // the dtor writes the file as the game closes
-  addEventListener('pagehide', saveSettings)
   document.addEventListener('fullscreenchange', () => {
     if (!isFullscreen()) (navigator as Navigator & { keyboard?: { unlock(): void } }).keyboard?.unlock()
   })

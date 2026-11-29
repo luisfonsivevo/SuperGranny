@@ -99,6 +99,8 @@ type TextBase = Base & {
   // run time: shown (+0x2c), x (+0x30: slides in from the side, then sits at xoff)
   on: boolean
   off: number
+  /** (the port's) drawn on the line of the widget before it, not a line of its own */
+  sameRow?: boolean
 }
 export type TextWidget = TextBase & { cls: 'UIText' }
 export type LinkWidget = TextBase & {
@@ -332,5 +334,31 @@ export function buildPages(root: XNode | null, toggle: (name: string) => boolean
     }
     pages.set(p.tag, list)
   }
+  resetLinks()
   return true
+}
+
+/* (not in the game: as SG3's port has it) "Reset to Defaults" on the options pages, on the line of their way back: the two
+   links side by side, each coming in from its own side */
+function resetLinks() {
+  const add = (page: string, beside: string, off: number) => {
+    const l = pages.get(page)
+    const i = l?.findIndex(w => w.cls === 'UILink' && w.target === beside) ?? -1
+    if (!l || i < 0) return
+    const back = l[i] as LinkWidget
+    back.xoff = -off
+    l.splice(i + 1, 0, {
+      ...back,
+      text: 'Reset to Defaults',
+      user: false,
+      target: 'reset_volume',
+      key: -1,
+      dir: -back.dir || 1,
+      xoff: off,
+      help: false,
+      sameRow: true,
+    })
+  }
+  add('options', '/mainmenu', 150)
+  add('ingame_options', '/ingame', 90)
 }

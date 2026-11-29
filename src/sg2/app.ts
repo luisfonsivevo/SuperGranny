@@ -467,6 +467,13 @@ export class App implements MenuApp {
         this.volumesChanged()
         return
       }
+      // (not in the game: as SG3's port has it) the volumes' defaults (those of a player with no file, 0x41bb50)
+      case 'reset_volume':
+        volumes.sfx = Math.fround(0.75)
+        volumes.voice = 1
+        setMusic(0x80)
+        this.volumesChanged()
+        return
       case 'inc_lvl': {
         let s = Math.fround(this.selected + 1)
         const top = this.highest < 0 ? 0 : this.highest
