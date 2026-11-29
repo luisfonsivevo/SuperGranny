@@ -15,6 +15,8 @@ export abstract class Body {
   az = 0
   right = false // +0x28: facing right
   onGround = false // +0x29
+  /** +0x32: caught in a bomb's blast (Game 0x415190) */
+  blasted = false
   protected abstract get map(): GameMap
 
   protected get col() {

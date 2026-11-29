@@ -1,10 +1,16 @@
-/* The map (Game+0x94; vtable 0x435b10, ctor 0x435e00, load 0x414b20, start 0x414ae0, update 0x436790): 20 x 14 cells, each
-   empty or one map object made from /tiles/<n> by its class (tiles.txt), stored a column after another.
-   Map objects (the factory sets each class's type, +0xc) have these slots:
-     0 init(node)            4 draw(map, screen, dt)       8 type (+0xc unless the class says otherwise)
-     1 dtor                  5 solid                       9 (per class)
-     2 start(map, col, row)  6 a ladder                    10.. lava's three passes
-     3 (always false)        7 touched by Granny                                                              */
+/* The map (Game+0x510, 0x518 bytes; draw 0x436790, start 0x436170, cell 0x4369e0): 20 x 14 cells, each empty or one map
+   object made from /tiles/<n> by its class (tiles.txt), stored a column after another.
+   Map objects have these slots (the base's in brackets):
+     0 init(node)                    9 a ladder [false]                  19 its velocity [0, 0, 0]
+     1 dtor                         10 Granny on it [nothing]            20 its friction [0.3]
+     2 start(map, col, row)         11..13 per class [nothing]           21 [false]
+     3 the editor's draw            14..17 its left, right, top and      22 blown up by a bomb [+0xc set]
+     4 [false]                             bottom edges                  23 diggable [false]
+     5 draw(map, screen, dt)        18 [false]                           24 its type [+0x10]
+     6 the second draw [nothing]
+     7 solid [false]
+     8 solid, or a hole or broken rock
+   and the land tiles' and some others' own from 25 on. */
 import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { ftol, randUnit, single } from './float.ts'
@@ -14,41 +20,43 @@ export const COLS = 20
 export const ROWS = 14
 
 export abstract class MapObject {
-  node: XNode | null = null // +8: its /tiles/<n> node
-  type = 0 // +0xc
-  col = 0 // +0x10
-  row = 0 // +0x14
-  /** slot 0: made from its node (the factory has set +8) */
+  node: XNode | null = null // its /tiles/<n> node
+  blasted = false // +0xc: blown up by a bomb (slot 22)
+  type = 0 // +0x10
+  col = 0 // +0x14
+  row = 0 // +0x18
+  /** slot 0: made from its node */
   async init(_node: XNode): Promise<boolean> {
     return true
   }
-  /** slot 2: the map starts (or restarts); spawns make their actors here (in turn: the map waits for each) */
+  /** slot 2 (0x4427d0): the map starts (or restarts); spawns make their actors here (in turn: the map waits for each) */
   start(_map: GameMap, col: number, row: number): void | Promise<void> {
     this.col = col
     this.row = row
+    this.blasted = false
   }
-  /** slot 4 */
-  draw(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
   /** slot 5 */
+  draw(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
+  /** slot 6: the second draw, for the fake tiles (0x436790's second pass) */
+  drawAgain(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
+  /** slot 7 */
   solid() {
     return false
   }
-  /** slot 6 */
+  /** slot 9 */
   ladder() {
     return false
   }
-  /** slot 7: Granny is on it */
+  /** slot 10: Granny is on it */
   touched() {}
-  /** slot 8 */
+  /** slot 22 (0x4344b0) */
+  blast() {
+    this.blasted = true
+  }
+  /** slot 24 */
   typeId() {
     return this.type
   }
-  /** slot 9 */
-  slot9() {
-    return false
-  }
-  /** slot 6: the fake tiles' second draw (0x436790's second pass) */
-  drawAgain(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
   /** 0x403db0: the point an actor made here stands on: the cell's middle, its bottom row of pixels */
   spawnPoint(): [number, number, number] {
     return [single(this.col * 32 + 16), single((this.row + 1) * 32 - 1), 0]
@@ -89,7 +97,11 @@ export class GameMap {
   cats: MapObject[] = [] // +0x4e8
   /** +0x4f4: the cats saved (kept over a restart) */
   catsSaved = 0
+  /** +0x4f8: the bonus level's hearts (pirates) */
+  pirates: MapObject[] = []
   hearts = 0 // +0x504: the bonus hearts collected
+  /** +0x4cc */
+  hRespawns: MapObject[] = []
   constructor(
     name: string,
     readonly skin: LevelSkin, // +0x508
@@ -117,8 +129,10 @@ export class GameMap {
     if (restart && !this.tutorial) for (const f of this.flowers) if ((f as Kept).done?.()) this.flowersGrown++
     this.flowers = []
     this.cats = []
+    this.pirates = []
     this.respawns = []
     this.superRespawns = []
+    this.hRespawns = []
     this.lava = []
     let afterTrap = false,
       afterDoor = false,
@@ -230,24 +244,45 @@ export function drawTile(t: MapObject, map: GameMap, g: CanvasRenderingContext2D
   if (!diag || diag === t || diag.typeId() !== t.typeId()) put(corner(t, map, c, r), x + 16, y + 16)
 }
 
+/** 0x4399a0 / 0x439c50 (the fake tiles' slot 26): the 4 blocks drawn always, each picked by the 2 x 2 block's cells in the
+    tile's own column only (8 and 2 dropped from the left blocks, 4 and 1 from the right ones) */
+export function drawFakeTile(t: MapObject, map: GameMap, g: CanvasRenderingContext2D, c: number, r: number, art: Img) {
+  const put = (n: number, x: number, y: number) => g.drawImage(art.el, (n % 4) << 5, (n >> 2) << 5, 32, 32, x, y, 32, 32)
+  const x = c * 32,
+    y = r * 32
+  put(corner(t, map, c - 1, r - 1) & 0xf5, x - 16, y - 16)
+  put(corner(t, map, c, r - 1) & 0xfa, x + 16, y - 16)
+  put(corner(t, map, c - 1, r) & 0xf5, x - 16, y + 16)
+  put(corner(t, map, c, r) & 0xfa, x + 16, y + 16)
+}
+
 /* ---- effects the tiles make ---- */
 /** an effect in one of the game's lists: false when it is done */
 export type Effect = {
   update(g: CanvasRenderingContext2D, dt: number): boolean
 }
-/** a flying piece of a picture (vtable 0x435438, set 0x411210, update 0x4112a0): it moves until off the screen */
+/** 0x4111b0 / 0x411210 set, 0x4112a0 update (vtable 0x48769c): a piece of a picture (the dug dirt; the bomb's chunks, the
+    dirt or rock through fx/blow_alpha) that falls; it turns (+0x38) but is always drawn upright and whole */
 export class Debris implements Effect {
+  private angle = 0 // +0x38
   constructor(
-    private im: Img, // +0xc
+    private im: Img, // +0xc (with the alphamap +0x10 put on it)
     private src: [number, number, number, number], // +4
-    private p: [number, number, number], // +0x10
-    private v: [number, number, number], // +0x1c
-    private a: [number, number, number], // +0x28
+    private p: [number, number, number], // +0x14
+    private v: [number, number, number], // +0x20
+    private a: [number, number, number], // +0x2c
+    private spin = 0, // +0x3c
+    private damp = 1, // +0x40
   ) {}
   update(g: CanvasRenderingContext2D, dt: number) {
     const { p, v, a } = this
+    if (this.damp !== 1) {
+      const k = Math.pow(this.damp, dt)
+      for (let i = 0; i < 3; i++) v[i] = single(k * v[i])
+    }
     for (let i = 0; i < 3; i++) v[i] = single(dt * a[i] + v[i])
     for (let i = 0; i < 3; i++) p[i] = single(dt * v[i] + p[i])
+    this.angle = single(dt * this.spin + this.angle)
     const [sx, sy, w, h] = this.src
     g.drawImage(this.im.el, sx, sy, w, h, ftol(p[0]), ftol(p[1]), w, h)
     return -w < p[0] && -h < p[1] && p[0] < w + 640 && p[1] < h + 480

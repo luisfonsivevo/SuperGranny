@@ -246,6 +246,10 @@ export class LevelSkin {
   bubbles!: Img // +0x58
   platform!: Img // +0x68: <moving_platform>
   escapeLadder!: Img // +0x5c
+  /** the bomb's chunks (0x447aa0): the dirt and the rock drawn through /game/fx/blow_alpha (Game+0x18), which the piece
+      puts on the picture as its alpha for the draw */
+  dirtBlown!: Img
+  rockBlown!: Img
   editorTiles!: Img // +0xbc
   editorTilesUi!: Img // +0xc0
   crumbling: XNode | null = null // +0xc4: the crumbling tile's <animator> and <sfx>
@@ -289,6 +293,9 @@ export class LevelSkin {
     s.escapeLadder = escapeLadder
     s.editorTiles = got[13]!
     s.editorTilesUi = got[14]!
+    const blow = val(node('game/fx/blow_alpha'), 'bitmap')!
+    s.dirtBlown = await image({ b: val(child(n, 'dirt'), 'bitmap')!, a: blow })
+    s.rockBlown = await image({ b: val(child(n, 'rock'), 'bitmap')!, a: blow })
     s.crumbling = child(n, 'crumbling')
     s.theme = val(n, 'theme_name') ?? ''
     if (child(n, 'darkness')) s.darkness = await need('darkness')

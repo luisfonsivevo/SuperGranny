@@ -36,20 +36,31 @@ export class AnimEffect implements Effect {
   }
 }
 
+/** 0x411680 set, 0x411720 update (vtable 0x487590): a piece of an fx picture that moves and fades. Every maker passes no
+    spin, so the turned blit (0x452840, a GapiDraw Blt at twice the size about its point) is never taken; none sets the
+    alphamap swap (+0x10) either. */
 export class Sparkle implements Effect {
-  private alpha = 255 // +0x34
+  private angle = 0 // +0x38
+  private alpha = 255 // +0x44
   constructor(
     private im: Img, // +0xc
     private src: [number, number, number, number], // +4
-    private p: V3, // +0x10
-    private v: V3, // +0x1c
-    private a: V3, // +0x28
-    private fade: number, // +0x38: alpha lost a tick
+    private p: V3, // +0x14
+    private v: V3, // +0x20
+    private a: V3, // +0x2c
+    private fade: number, // +0x48: alpha lost a tick
+    private spin = 0, // +0x3c
+    private damp = 1, // +0x40
   ) {}
-  /** 0x411720: false once faded out or off the screen */
+  /** false once faded out or off the screen */
   update(g: CanvasRenderingContext2D, dt: number) {
+    if (this.damp !== 1) {
+      const k = Math.pow(this.damp, dt)
+      for (let i = 0; i < 3; i++) this.v[i] = single(k * this.v[i])
+    }
     for (let i = 0; i < 3; i++) this.v[i] = single(dt * this.a[i] + this.v[i])
     for (let i = 0; i < 3; i++) this.p[i] = single(dt * this.v[i] + this.p[i])
+    this.angle = single(dt * this.spin + this.angle)
     this.alpha = single(this.alpha - dt * this.fade)
     if (this.alpha < 0) return false
     const [sx, sy, w, h] = this.src

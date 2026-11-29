@@ -1,47 +1,52 @@
-/* The land tiles (tiles.txt 1..7):
-     GrassLandTile         vtable 0x4359b8  type 1: dirt, dug into a hole that fills back in (start 0x439520, draw 0x417320,
-                                            solid 0x4395a0, type 0x439500, dig 0x439620, dug 0x4395f0, refill 0x439470,
-                                            the dig list's draw 0x439160)
-     FakeGrassLandTile     vtable 0x4359e0  type 1: as dirt, but never solid (0x439920)
-     RockLandTile          vtable 0x435a08  type 2: solid until the jackhammer breaks it (start 0x439e80, draw 0x439ec0,
-                                            cracks 0x417820 / 0x439c50, broken 0x439bd0)
-     LadderLandTile        vtable 0x435a30  type 3 (draw 0x439f10)
-     HiddenLadderLandTile  vtable 0x435a58  type 4: shows and is a ladder once the exit is open (0x439fb0 / 0x4359a0)
-     MonkeyBarsLandTile    vtable 0x435a80  type 5 (draw 0x43a060)
-     LavaLandTile          vtable 0x435aa8  type 7 (start 0x43a090, passes 0x43a100 / 0x43a1c0 / 0x43a4d0) */
-import { drawTile, Debris, MapObject, type Effect, type GameMap, type Lava } from './map.ts'
+/* The land tiles: 4 x 4 corner pictures of the level skin, the ones Granny digs or breaks sharing LandTile's slots:
+     GrassLandTile         vtable 0x488398  type 1 (dirt): dug into a hole that fills back in
+     FakeGrassLandTile     vtable 0x488428  type 6, drawn as dirt (its type is dirt's): not solid; found out when touched
+     RockLandTile          vtable 0x4884b8  type 2: broken by the jackhammer, for good
+     FakeRockLandTile      vtable 0x4885d8  type 0x3b, drawn as rock: not solid; found out when touched
+     SuperRockLandTile     vtable 0x488548  type 0x3c: never breaks
+     LadderLandTile        vtable 0x488668  type 3
+     HiddenLadderLandTile  vtable 0x4886f8  type 4: shows, and is a ladder, once the exit is open
+     MonkeyBarsLandTile    vtable 0x488788  type 5
+     LavaLandTile          vtable 0x488818  type 7: drawn in three passes of its own (slots 36..38)
+     WaterTile             type 0x37: dug like dirt; what stands in it is in water
+     IcyTile               type 0x38: solid; what stands on it slides
+   LandTile's fields: +0x1c (a count the refill sets), +0x20 the refill's clock, +0x24 refilling, +0x28 an agent in it,
+   +0x2c a dog in it, +0x30 the hole's clock, +0x34 dug (a hole; rock: broken), +0x38 the dig's stage (1..3). */
+import { drawFakeTile, drawTile, Debris, MapObject, type Effect, type GameMap, type Lava } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
 
 /** what the tiles need of the game */
 export type TileGame = {
-  /** Granny's position (DAT_0043fa58 +4..+0xc) */
+  /** Granny's position (DAT_004a1168 +0xc..+0x14) */
   granny: { x: number; y: number; z: number } | null
-  /** Game+0x37: the holes' clocks run */
+  /** Game+0x497: the holes' clocks run */
   timers: boolean
-  /** Game+0xc4: the exit is open */
+  /** 0x414710: the exit is open */
   exitOpen: boolean
-  /** 0x414720: into the list of tiles being dug (+0x54) */
-  addDigging(t: Grass): void
-  /** 0x413460: into the effects (+0x84) */
+  /** 0x414720: into the list of tiles being dug (+0x4d0) */
+  addDigging(t: LandTile): void
+  /** 0x413460: into the effects behind the actors (+0x500) */
   addEffect(e: Effect): void
-  /** the tutorial's triggers: 0x425450 (something fell in a hole), 0x425490 (a hole closed on something), 0x425570 (a hole) */
+  /** the tutorial's triggers: 0x425450 (something fell in a hole), 0x425490 / 0x4254f0 (a hole closed on something),
+      0x425570 (a hole dug) */
   trigger(which: 'fell' | 'squished' | 'dug'): void
-  /** the scratch surface the dig pictures are made in, and the masks */
+  /** the skin's background (+0x20), scratch surface (+0xa0) and dig masks (+0x94..+0x9c) */
   skinBg: HTMLCanvasElement
   scratch: HTMLCanvasElement
   dig: { el: HTMLCanvasElement }[]
-  /** the skin's dirt (+0x3c) and rock (+0x40), the pieces' pictures */
+  /** the skin's dirt (+0x44), the pieces' picture */
   dirt: { el: HTMLCanvasElement }
-  rock: { el: HTMLCanvasElement }
 }
 /** an agent or dog in a hole */
 export type Occupant = {
   squish(): void
 }
+/** what slots 11 and 13 tell an actor standing there: on ice (Granny+0xdee), in water (+0x34) */
+export type Stander = { onIce: boolean; inWater: boolean }
 
-/* 0x439620 / 0x417820: pieces of the tile's picture fly off as it is dug or cracked: for each 2-pixel band of the stage, a
+/* 0x439620: pieces of the skin's dirt picture (whatever the tile) fly off as it is dug or cracked: for each 2-pixel band of the stage, a
    row of 1 or 2 pixel pieces across the cell, thrown away from Granny */
-function debris(g: TileGame, im: { el: HTMLCanvasElement }, col: number, row: number, stage: number, rows: number) {
+function debris(g: TileGame, col: number, row: number, stage: number, rows: number) {
   const gr = g.granny
   if (!gr) return
   const top = ftol((stage * 0x23 - 0x23) / 3)
@@ -62,67 +67,106 @@ function debris(g: TileGame, im: { el: HTMLCanvasElement }, col: number, row: nu
       vx = single(k * vx)
       vy = single(k * vy)
       vz = single(vz * k)
-      g.addEffect(new Debris(im as never, [sx, sy, w, h], [px, py, 0], [vx, vy, vz], [0, single(0.2), 0]))
+      g.addEffect(new Debris(g.dirt as never, [sx, sy, w, h], [px, py, 0], [vx, vy, vz], [0, single(0.2), 0], 0, 1))
     } while (x < 0x20)
   }
 }
 
-/* the dig picture (0x439160 / 0x439c50): the background behind the cell, cut by a dig mask, over the tile */
+/* the dig picture (0x439160 / 0x439c50): the background behind the cell (36 x 36 from 2 left of and 4 above the cell,
+   cut to the screen) copied into the skin's scratch surface (+0xa0) at its corner, the dig mask made that surface's alpha,
+   and the whole surface put on the screen at the cut corner. What the cut leaves of the surface keeps the pixels of its
+   last use. */
+const masked = document.createElement('canvas')
 function holeArt(g: TileGame, screen: CanvasRenderingContext2D, col: number, row: number, mask: { el: HTMLCanvasElement }) {
   let x = col * 32 - 2,
-    y = row * 32 - 2,
+    y = row * 32 - 4,
+    w = 0x24,
     h = 0x24
+  if (0x280 < x + 0x24) w = 0x280 - x
   if (0x1e0 < y + 0x24) h = 0x1e0 - y
-  if (x < 0) x = 0
+  if (x < 0) {
+    w += x
+    x = 0
+  }
   if (y < 0) {
     h += y
     y = 0
   }
-  const s = g.scratch,
-    sg = s.getContext('2d')!
-  sg.globalCompositeOperation = 'copy'
-  sg.drawImage(g.skinBg, x, y, 0x24, h, 0, 0, 0x24, h)
-  sg.globalCompositeOperation = 'destination-in'
-  sg.drawImage(mask.el, 0, 0)
-  sg.globalCompositeOperation = 'source-over'
-  screen.drawImage(s, x, y)
+  const s = g.scratch
+  s.getContext('2d')!.drawImage(g.skinBg, x, y, w, h, 0, 0, w, h)
+  masked.width = s.width
+  masked.height = s.height
+  const mg = masked.getContext('2d')!
+  mg.drawImage(s, 0, 0)
+  mg.globalCompositeOperation = 'destination-in'
+  mg.drawImage(mask.el, 0, 0)
+  mg.globalCompositeOperation = 'source-over'
+  screen.drawImage(masked, x, y)
 }
 
-export class Grass extends MapObject {
-  type = 1
-  dug = false // +0x34
-  /** +0xc: blown open (0x439900: by a bomb); a hole too, but one that squashes nothing when it fills */
-  blasted = false
-  private refill = 0 // +0x30
-  stage = 0 // +0x38
+/** LandTile: what the diggable and breakable tiles share (slots 8, 22, 23, 25..35) */
+export abstract class LandTile extends MapObject {
+  private n = 0 // +0x1c
+  private t = 0 // +0x20
+  protected refilling = false // +0x24
   agent: Occupant | null = null // +0x28
   dog: Occupant | null = null // +0x2c
-  private refilling = false // +0x24
-  private t = 0 // +0x20
-  private n = 0 // +0x1c
+  protected refill = 0 // +0x30
+  dug = false // +0x34
+  stage = 0 // +0x38
   constructor(protected game: TileGame) {
     super()
   }
-  /** 0x439520 */
+  /** 0x438d00 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.dug = false
-    this.blasted = false
     this.agent = null
     this.dog = null
     this.stage = 0
     this.refilling = false
   }
-  /** 0x439400: dirt; a hole's clock, and when it runs out it fills back in */
-  draw(map: GameMap, g: CanvasRenderingContext2D, dt: number) {
-    if (!this.dug && !this.blasted) {
-      drawTile(this, map, g, this.col, this.row, map.skin.dirt)
-      return
-    }
-    if (this.game.timers) this.refill = single(this.refill - dt)
-    if (this.refill < 0) this.fill()
+  /** slot 8 (0x435510): solid, or a hole of dirt or water, or broken rock */
+  solidish() {
+    if (this.solid()) return true
+    const t = this.typeId()
+    return t === 100 || t === 0x68 || t === 0x65
   }
-  /** 0x439470: filled in, squashing what is in it (a blown hole squashes nothing) */
+  /** slot 22 (0x4394f0): blown up; what was in it is let go */
+  blast() {
+    this.blasted = true
+    this.agent = null
+    this.dog = null
+  }
+  /** slot 23 (0x4357d0) */
+  diggable(_n: number) {
+    return false
+  }
+  /** slot 11 */
+  under(_a: Stander) {}
+  /** slot 12 */
+  slot12() {}
+  /** slot 13 */
+  stoodOn(_a: Stander) {}
+  /** slot 26 (0x438ea0) */
+  protected tile(map: GameMap, g: CanvasRenderingContext2D, art: { el: HTMLCanvasElement; w: number; h: number }) {
+    drawTile(this, map, g, this.col, this.row, art as never)
+  }
+  /** slot 27 (0x439160), for the dig list: the hole being dug (the stage's mask), or filling back in (dig2, dig1, dig0, 2
+      ticks each); false once that is done */
+  digDraw(g: CanvasRenderingContext2D, dt: number): boolean {
+    if (!this.refilling) {
+      if (this.stage < 1 || 3 < this.stage) return true
+      holeArt(this.game, g, this.col, this.row, this.game.dig[this.stage - 1])
+      return true
+    }
+    this.t = single(dt + this.t)
+    if (6 < this.t) return false
+    const k = ftol(this.t * 0.5)
+    holeArt(this.game, g, this.col, this.row, this.game.dig[2 - k])
+    return true
+  }
+  /** slot 28 (0x439470): filled in, squashing what is in it (unless it was blown up) */
   fill() {
     this.n = 0x23
     if (!this.blasted) {
@@ -140,26 +184,18 @@ export class Grass extends MapObject {
     this.n = this.stage * 0xb
     this.stage = 0
   }
-  /** 0x4395a0: solid unless it is a hole (dug or blown) with nothing in it */
-  solid() {
-    if (this.agent || this.dog) this.game.trigger('squished')
-    return (!this.blasted && !this.dug) || !!this.agent || !!this.dog
+  /** slot 29 (0x4354f0) */
+  occupied() {
+    return !!this.agent || !!this.dog
   }
-  /** 0x439500: 102 while blown open, 100 while it is a hole */
-  typeId() {
-    return this.blasted ? 102 : this.dug ? 100 : 1
+  /** slot 30 (0x439620): the dig reaches `stage` (1..3), its pieces flying */
+  dig(stage: number, rows: number) {
+    this.refilling = false
+    if (stage !== 0 && this.stage === 0) this.game.addDigging(this)
+    if (0 < rows) debris(this.game, this.col, this.row, this.stage, rows)
+    this.stage = stage
   }
-  /** 0x439900: blown open: a hole for 200 ticks */
-  blast() {
-    this.blasted = true
-    this.refill = 200
-    this.stage = 0
-  }
-  /** 0x435560: being dug */
-  slot9() {
-    return 0 < this.stage
-  }
-  /** 0x439560 / 0x439580: something fell in (or, null, climbed out) */
+  /** slot 31 (0x439560) / 32 (0x439580): something fell in (or, null, climbed out) */
   setAgent(a: Occupant | null) {
     this.game.trigger('fell')
     this.agent = a
@@ -168,112 +204,203 @@ export class Grass extends MapObject {
     this.game.trigger('fell')
     this.dog = d
   }
-  /** 0x4395f0: dug through: a hole for 200 ticks */
+  /** slot 33 (0x435560): being dug */
+  beingDug() {
+    return 0 < this.stage
+  }
+  /** slot 34 (0x4395f0): dug through: a hole for 200 ticks */
   dugOut() {
     this.game.trigger('dug')
     this.dug = true
     this.refill = 200
     this.stage = 0
   }
-  /** 0x439620: the dig reaches `stage` (1..3), its pieces flying */
-  dig(stage: number, rows: number) {
-    this.refilling = false
-    if (stage !== 0 && this.stage === 0) this.game.addDigging(this)
-    if (0 < rows) debris(this.game, this.game.dirt, this.col, this.row, this.stage, rows)
-    this.stage = stage
+  /** slot 35 (0x435580) */
+  intact() {
+    return !this.blasted && !this.dug
   }
-  /** 0x439160, for the dig list: the hole being dug, or the hole filling back in (dig2, dig1, dig0, 2 ticks each); false
-      once that is done. A tile that is a hole (type 100) is skipped by the list. */
-  digDraw(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (!this.refilling) {
-      if (this.stage < 1 || 3 < this.stage) return true
-      holeArt(this.game, g, this.col, this.row, this.game.dig[this.stage - 1])
-      return true
-    }
-    this.t = single(dt + this.t)
-    if (6 < this.t) return false
-    const k = ftol(this.t * 0.5)
-    const mask = this.game.dig[2 - k]
-    if (mask) holeArt(this.game, g, this.col, this.row, mask)
-    return true
+  /** a hole's clock (Grass 0x439400, Water 0x43a580): filled in when it runs out */
+  protected holeClock(dt: number) {
+    if (this.game.timers) this.refill = single(this.refill - dt)
+    if (this.refill < 0) this.fill()
+  }
+}
+
+export class Grass extends LandTile {
+  type = 1
+  /** 0x439520 */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.type = 1
+  }
+  /** 0x439400: dirt; a hole counts down to filling back in */
+  draw(map: GameMap, g: CanvasRenderingContext2D, dt: number) {
+    if (this.intact()) this.tile(map, g, map.skin.dirt)
+    else this.holeClock(dt)
+  }
+  /** 0x4395a0: solid unless it is a hole (dug or blown) with nothing in it */
+  solid() {
+    if (this.agent || this.dog) this.game.trigger('squished')
+    return this.intact() || !!this.agent || !!this.dog
+  }
+  /** 0x439900: blown open: a hole for 200 ticks (what was in it stays) */
+  blast() {
+    this.blasted = true
+    this.refill = 200
+    this.stage = 0
+  }
+  /** 0x4355a0 */
+  diggable() {
+    return this.intact()
+  }
+  /** 0x439500: 102 blown open, 100 a hole */
+  typeId() {
+    return this.blasted ? 102 : this.dug ? 100 : 1
   }
 }
 
 export class FakeGrass extends Grass {
+  private found = false // +0x3c
+  /** 0x435620 */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.found = false
+    this.type = 6
+  }
+  /** 0x439930: always as dirt */
+  draw(map: GameMap, g: CanvasRenderingContext2D) {
+    drawTile(this, map, g, this.col, this.row, map.skin.dirt)
+  }
+  /** 0x439960: found out, <discoveredfakegrass> over it */
+  drawAgain(map: GameMap, g: CanvasRenderingContext2D) {
+    if (this.found) drawFakeTile(this, map, g, this.col, this.row, map.skin.fakeGrass)
+  }
   /** 0x439920 */
   solid() {
     return false
   }
+  /** 0x435670, 0x435660, 0x435650 */
+  touched() {
+    this.found = true
+  }
+  slot12() {
+    this.found = true
+  }
+  stoodOn() {
+    this.found = true
+  }
+  /** 0x435680 */
+  diggable() {
+    return false
+  }
 }
 
-export class Rock extends MapObject {
+export class Rock extends LandTile {
   type = 2
-  broken = false // +0x1c
-  cracks = 0 // +0x18
-  constructor(private game: TileGame) {
-    super()
-  }
   /** 0x439e80 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.cracks = 0
-    this.broken = false
   }
-  /** 0x439ec0: rock, with its cracks over it */
+  /** 0x439ec0: rock while whole. (It also draws its dig picture while +0x3c is above 0, but nothing sets +0x3c, which the
+      allocation leaves as it finds it: taken as 0; the dig list draws the cracks.) */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
-    if (this.broken) return
-    drawTile(this, map, g, this.col, this.row, map.skin.rock)
-    if (0 < this.cracks && this.cracks < 4) holeArt(this.game, g, this.col, this.row, this.game.dig[this.cracks - 1])
+    if (this.intact()) this.tile(map, g, map.skin.rock)
   }
-  /** 0x4356c0 */
+  /** 0x435700 */
   solid() {
-    return !this.broken
+    return this.intact()
   }
-  /** 0x435720: 101 once broken */
-  typeId() {
-    return this.broken ? 0x65 : this.type
+  /** 0x435740: by a digger of power n above 0 */
+  diggable(n: number) {
+    return 0 < n && this.intact()
   }
-  /** 0x417820: cracked to `stage`, its pieces flying */
-  crack(stage: number, rows: number) {
-    this.cracks = stage
-    if (0 < rows) debris(this.game, this.game.rock, this.col, this.row, stage, rows)
-  }
-  /** 0x439bd0 */
-  breakUp() {
-    this.broken = true
+  /** 0x435720: 103 blown up, 101 broken */
+  typeId(): number {
+    return this.blasted ? 0x67 : this.dug ? 0x65 : 2
   }
 }
 
-export class Ladder extends MapObject {
-  type = 3
+export class FakeRock extends Rock {
+  type = 0x3b
+  private found = false // +0x40
+  /** 0x435850 */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.found = false
+    this.type = 0x3b
+  }
+  /** 0x439be0: always as rock */
+  draw(map: GameMap, g: CanvasRenderingContext2D) {
+    drawTile(this, map, g, this.col, this.row, map.skin.rock)
+  }
+  /** 0x439c10: found out, <discoveredfakerock> over it */
+  drawAgain(map: GameMap, g: CanvasRenderingContext2D) {
+    if (this.found) drawFakeTile(this, map, g, this.col, this.row, map.skin.fakeRock)
+  }
+  /** 0x439bd0 */
+  solid() {
+    return false
+  }
+  /** 0x4358a0, 0x435890, 0x435880 */
+  touched() {
+    this.found = true
+  }
+  slot12() {
+    this.found = true
+  }
+  stoodOn() {
+    this.found = true
+  }
+  /** 0x4358b0 */
+  diggable() {
+    return false
+  }
+  /** 0x4358c0 */
+  typeId() {
+    return 0x3b
+  }
+}
+
+export class SuperRock extends LandTile {
+  type = 0x3c
   /** 0x439f10 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
-    drawTile(this, map, g, this.col, this.row, map.skin.ladder)
+    this.tile(map, g, map.skin.superRock)
   }
+  /** 0x4357e0 */
+  solid() {
+    return true
+  }
+}
+
+export class Ladder extends LandTile {
+  type = 3
+  /** 0x439f40 */
+  draw(map: GameMap, g: CanvasRenderingContext2D) {
+    this.tile(map, g, map.skin.ladder)
+  }
+  /** 0x435930 */
   ladder() {
     return true
   }
 }
 
-export class HiddenLadder extends MapObject {
+export class HiddenLadder extends LandTile {
   type = 4
-  private shown = false // +0x18
-  constructor(private game: TileGame) {
-    super()
-  }
+  private shown = false // +0x3c
   /** 0x439f70 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.shown = false
   }
-  /** 0x439fb0: once the exit is open, drawn when the cell below is not a hidden ladder yet to show: they appear from the
-      bottom up, a cell a frame */
+  /** 0x439fb0: once the exit is open, drawn (<escapeladder>) when the cell below is not a hidden ladder yet to show: they
+      appear from the bottom up, a cell a frame */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     if (!this.game.exitOpen) return
     const below = map.cell(this.col, this.row + 1)
     if (below && below.typeId() === this.typeId() && !(below as HiddenLadder).shown) return
     this.shown = true
-    drawTile(this, map, g, this.col, this.row, map.skin.ladder)
+    this.tile(map, g, map.skin.escapeLadder)
   }
   /** 0x4359a0 */
   ladder() {
@@ -281,11 +408,71 @@ export class HiddenLadder extends MapObject {
   }
 }
 
-export class MonkeyBars extends MapObject {
+export class MonkeyBars extends LandTile {
   type = 5
   /** 0x43a060 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
-    drawTile(this, map, g, this.col, this.row, map.skin.bars)
+    this.tile(map, g, map.skin.bars)
+  }
+}
+
+export class Water extends LandTile {
+  type = 0x37
+  /** 0x43a540 */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.type = 0x37
+  }
+  /** 0x43a580: water; dug, it counts down to filling back in (blown up, its clock is where it was left) */
+  draw(map: GameMap, g: CanvasRenderingContext2D, dt: number) {
+    if (this.intact()) this.tile(map, g, map.skin.water)
+    else this.holeClock(dt)
+  }
+  /** 0x43a5f0 */
+  solid() {
+    if (this.agent || this.dog) this.game.trigger('squished')
+    return this.intact() || !!this.agent || !!this.dog
+  }
+  /** 0x43a640: what stands in it, unless something is in it already, is in water */
+  stoodOn(a: Stander) {
+    if (!this.agent && !this.dog) a.inWater = true
+  }
+  /** 0x435bb0 */
+  friction() {
+    return this.occupied() ? single(0.3) : single(0.6)
+  }
+  /** 0x435bd0 */
+  diggable() {
+    return !this.dug
+  }
+  /** 0x435be0: 105 blown up, 104 dug */
+  typeId() {
+    return this.blasted ? 0x69 : this.dug ? 0x68 : 0x37
+  }
+}
+
+export class Icy extends LandTile {
+  type = 0x38
+  /** 0x43a660 */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.type = 0x38
+  }
+  /** 0x43a6a0 */
+  draw(map: GameMap, g: CanvasRenderingContext2D) {
+    this.tile(map, g, map.skin.ice)
+  }
+  /** 0x435c60 */
+  solid() {
+    return true
+  }
+  /** 0x43a6d0 */
+  under(a: Stander) {
+    a.onIce = true
+  }
+  /** 0x435c70 */
+  slippery() {
+    return true
   }
 }
 
@@ -303,17 +490,27 @@ type Bubble = {
   sx: number
   sy: number
 }
-export class LavaTile extends MapObject implements Lava {
+export class LavaTile extends LandTile implements Lava {
   type = 7
-  private wait = 0 // +0x28
-  private bubbles: Bubble[] = [] // +0x1c
-  constructor(private clock: { t: number }) {
-    super()
+  private bubbles: Bubble[] = [] // +0x40
+  private wait = 0 // +0x4c
+  constructor(
+    game: TileGame & { editing: boolean },
+    private clock: { t: number },
+  ) {
+    super(game)
   }
-  /** 0x43a090 */
+  /** 0x43a090: into the map's lava (not in the level editor) */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.wait = single(randUnit() * 5)
+    if (!(this.game as TileGame & { editing: boolean }).editing) map.addLava(this)
+  }
+  /** 0x435af0 */
+  draw() {}
+  /** 0x435b00 */
+  solidish() {
+    return true
   }
   /** 0x43a100: the background behind it, each row of pixels shifted by sin of the clock */
   haze(map: GameMap, g: CanvasRenderingContext2D) {

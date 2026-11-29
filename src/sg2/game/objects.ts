@@ -30,8 +30,8 @@ import type { Text } from '../menu.ts'
 import { Animator } from './anim.ts'
 import { pic } from './skin.ts'
 import { ftol, cellOf, rand, randUnit, single } from './float.ts'
-import { MapObject, type Effect, type GameMap } from './map.ts'
-import { TextEffect, Thrown, type ThrowGame } from './effects.ts'
+import { Debris, MapObject, type Effect, type GameMap } from './map.ts'
+import { AnimEffect, Sparkle, TextEffect, Thrown, type ThrowGame } from './effects.ts'
 import type { Granny } from './granny.ts'
 
 type V3 = [number, number, number]
@@ -52,6 +52,10 @@ export type ObjGame = ThrowGame & {
   /** the screen's text layer this frame */
   texts: Text[]
   animEffect(back: boolean, name: string, p: V3, v: V3, a: V3): void
+  /** 0x413440 / 0x413460: into the sparkles (+0x4e8) / the effects behind the actors (+0x500) */
+  addEffect(e: Effect): void
+  /** 0x415190: the dogs and agents within r of p are caught in a blast (their +0x32) */
+  blast(p: V3, r: number): void
   /** the HUD (Game+0x98): 0x42a090, 0x429f60 */
   addScore(n: number): void
   addFlowerPower(n: number): void
@@ -212,9 +216,6 @@ export class Exit extends MapObject {
     }
     at(this, a, g)
   }
-  slot9() {
-    return true
-  }
   /** 0x443010: Granny on it once it is open: she goes in (her state 0x13) */
   touched() {
     if (this.st !== 2) return
@@ -275,9 +276,6 @@ export class CatDoor extends MapObject {
       this.game.texts.push({ font: this.font, text: s, x: this.col * 32 + 16 - Math.trunc(w / 2), y, alpha })
       y += h - 10
     }
-  }
-  slot9() {
-    return true
   }
   /** 0x443320: a cat goes through (the map counts it saved) */
   enter() {
@@ -434,9 +432,6 @@ export class BonusFlower extends MapObject {
     }
     at(this, a, g)
   }
-  slot9() {
-    return true
-  }
   /** 0x443bf0: Granny on a seed: it grows (the map counts it); when the last one does, the super bonus wakes */
   touched() {
     if (this.state !== 0 || !this.map) return
@@ -483,13 +478,13 @@ function wakeSuperBonus(map: GameMap) {
 /* ---- the vine: a base Granny's watering can grows into a vine to climb, up through the Vine cells above it ---- */
 export class VineBase extends MapObject {
   type = 19
-  private base!: Animator // +0x18
-  private grow!: Animator // +0x1c
-  watered = false // +0x20
-  private growing = false // +0x21
-  private thrown = false // +0x22
-  private water!: Animator // +0x24
-  private pointT = 0 // +0x28
+  private base!: Animator // +0x1c
+  private grow!: Animator // +0x20
+  watered = false // +0x24
+  private growing = false // +0x25
+  private thrown = false // +0x26
+  private water!: Animator // +0x28
+  private pointT = 0 // +0x2c
   constructor(private game: ObjGame) {
     super()
   }
@@ -546,9 +541,6 @@ export class VineBase extends MapObject {
   ladder() {
     return this.watered
   }
-  slot9() {
-    return true
-  }
   /** Granny on it before it is watered: a pointer now and then */
   touched() {
     if (this.thrown || !(this.pointT < 0)) return
@@ -575,12 +567,20 @@ export class VineBase extends MapObject {
   get thirsty() {
     return !this.watered
   }
+  /** the map's start: watered before (+0x24) */
+  done() {
+    return this.watered
+  }
+  /** a restart: it is watered again at once and the vine grows back (0x4447f0) */
+  redo() {
+    this.reached()
+  }
 }
 export class Vine extends MapObject {
   type = 0x1b
-  private anim!: Animator // +0x18
-  private grown = false // +0x1c
-  private growing = false // +0x1d
+  private anim!: Animator // +0x1c
+  private grown = false // +0x20
+  private growing = false // +0x21
   constructor(private game: ObjGame) {
     super()
   }
@@ -623,20 +623,23 @@ export class Vine extends MapObject {
 /* ---- the agent trap: a seed Granny waters into a flower that eats an agent ---- */
 export class AgentTrap extends MapObject {
   type = 20
-  private anim!: Animator // +0x18
-  private water!: Animator // +0x1c
-  private state = 0 // +0x20: 0 seed, 1 growing, 2 open, 3 eating, 4 full
-  watered = false // +0x24
-  private thrown = false // +0x25
-  private pointT = 0 // +0x28
+  private anim!: Animator // +0x1c
+  private water!: Animator // +0x20
+  /** +0x24: 0 seed, 1 growing, 2 open, 3 eating a gorilla, 4 a tiki man, 5 a robocat, 6 full */
+  private state = 0
+  watered = false // +0x28
+  private thrown = false // +0x29
+  private pointT = 0 // +0x2c
   constructor(private game: ObjGame) {
     super()
   }
+  /** 0x444cf0 */
   async init(n: XNode) {
     this.anim = await animOf(n)
     this.water = await animOf(n, 'wateranim', false)
     return true
   }
+  /** 0x444ca0 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.state = 0
@@ -645,13 +648,14 @@ export class AgentTrap extends MapObject {
     this.pointT = 0
     this.thrown = false
   }
+  /** 0x444e80 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     const a = this.anim
     this.pointT = single(this.pointT - dt)
     switch (this.state) {
       case 0:
       case 2:
-      case 4:
+      case 6:
         a.advance(dt, true)
         break
       case 1:
@@ -661,15 +665,18 @@ export class AgentTrap extends MapObject {
         }
         break
       case 3:
+      case 4:
+      case 5:
         if (!a.advance(dt, false)) {
-          this.state = 4
-          a.play('caught_idle', 1)
+          a.play(['caught_idle_gorilla', 'caught_idle_tikiman', 'caught_idle_robocat'][this.state - 3], 1)
+          this.state = 6
         }
         break
     }
     at(this, a, g)
   }
-  /** Granny on the seed: with the watering can she throws it; without, a pointer now and then */
+  /** 0x4450d0: Granny on the seed: with the watering can (item 3) within 48 she throws it; without, a pointer now and
+      then */
   touched() {
     if (this.watered || this.thrown) return
     const gr = this.game.granny!
@@ -706,11 +713,13 @@ export class AgentTrap extends MapObject {
     this.state = 1
     this.anim.play('grow', 1)
   }
-  /** an agent in it: eaten if it is open */
-  eat() {
+  /** 0x444fe0: an agent (by its name) in it: eaten if it is open, "eat_<name>" */
+  eat(name: string) {
     if (this.state !== 2) return false
-    this.state = 3
-    this.anim.play('eat', 1)
+    if (name === 'robocat') this.state = 5
+    else if (name === 'tikiman') this.state = 4
+    else if (name === 'gorilla') this.state = 3
+    this.anim.play('eat_' + name, 1)
     return true
   }
   get thirsty() {
@@ -721,13 +730,13 @@ export class AgentTrap extends MapObject {
 /* ---- the super bonus flower: wakes when every bonus flower has grown; Granny on it sends up three bursts of hearts ---- */
 export class SuperBonusFlower extends MapObject {
   type = 21
-  private active = false // +0x18
-  private pointT = 0 // +0x1c
-  private anim!: Animator // +0x20
-  private state = 0 // +0x24: 0 seed, 1 growing, 2 flower
-  private bursts = 0 // +0x28
-  private burstT = 0 // +0x2c
-  private font!: Font // +0x30
+  private active = false // +0x1c
+  private pointT = 0 // +0x20
+  private anim!: Animator // +0x24
+  private state = 0 // +0x28: 0 seed, 1 growing, 2 flower
+  private bursts = 0 // +0x2c
+  private burstT = 0 // +0x30
+  private font!: Font // +0x34
   constructor(private game: ObjGame) {
     super()
   }
@@ -740,6 +749,14 @@ export class SuperBonusFlower extends MapObject {
     this.active = false
     return true
   }
+  /** 0x445320: a seed, asleep */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.anim.play('seed', 1)
+    this.active = false
+    this.state = 0
+  }
+  /** 0x4455d0 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     const a = this.anim
     const x = single(this.col * 32 + 16)
@@ -754,7 +771,7 @@ export class SuperBonusFlower extends MapObject {
         a.play('idle', 1)
         this.state = 2
         if (!this.game.tournament) {
-          this.game.addFlowerPower(15)
+          this.game.addFlowerPower(0x14)
           this.bursts = 0
           this.burstT = 0
         } else {
@@ -801,13 +818,25 @@ export class SuperBonusFlower extends MapObject {
     a.advance(dt, true)
     at(this, a, g)
   }
-  slot9() {
-    return true
-  }
   touched() {
     if (!this.active || this.state !== 0) return
     this.state = 1
     this.anim.play('grow', 1)
+  }
+  /** 0x434de0: the map's start: it has grown (or is growing) */
+  isOpen() {
+    return this.state !== 0
+  }
+  /** 0x434df0: awake */
+  isOpen2() {
+    return this.active
+  }
+  /** a restart: grown before, a flower again at once; awake before, it wakes again */
+  reshow(grown: boolean) {
+    if (grown) {
+      this.state = 2
+      this.anim.play('idle', 1)
+    } else this.wake()
   }
   /** 0x445370 */
   wake() {
@@ -820,113 +849,200 @@ export class SuperBonusFlower extends MapObject {
 }
 
 /* ---- the powerups ---- */
+/** spawn/id to the tile it stands for (0x445b40) */
+const POWERUP_TILE: Record<number, number> = { 1: 0x1a, 2: 0x19, 3: 0x16, 4: 0x17, 5: 0x18, 6: 0x39 }
 export class PowerupSpawn extends MapObject {
-  private spawnNode!: XNode // +0x18
-  type = 0
+  private spawnNode!: XNode // +0x1c
+  private id = 0 // +0x20
   constructor(private game: ObjGame) {
     super()
   }
+  /** 0x445b40: its type is the tile its <spawn>'s id stands for */
   async init(n: XNode) {
     this.spawnNode = child(n, 'spawn')!
+    this.id = parseInt(this.spawnNode.attrs.id ?? '0', 10) | 0
+    if (POWERUP_TILE[this.id] !== undefined) this.type = POWERUP_TILE[this.id]
     return true
   }
-  async start(map: GameMap, col: number, row: number) {
-    super.start(map, col, row)
-    await this.make()
+  /** 0x445b20: its powerup made (slot 25) */
+  start(map: GameMap, col: number, row: number) {
+    this.row = row
+    this.col = col
+    this.blasted = false
+    this.respawn()
   }
-  slot9() {
-    return true
+  /** 0x434eb0 */
+  typeId() {
+    return 0
   }
-  private async make() {
-    this.game.addActor(await Powerup.make(this.game, this.spawnNode, this))
-  }
-  /** slot 9 (0x24): makes its powerup */
+  /** slot 25 (0x445c00): a Powerup of its <spawn>, into the actors */
   respawn() {
-    void this.make()
+    void Powerup.make(this.game, this.spawnNode, this).then(p => this.game.addActor(p))
   }
 }
+/** Powerup (vtable 0x487704, init 0x447830, update 0x447aa0, kind 5): an item Granny picks up; with id 7, the lit bomb
+    she drops (made from the bomb spawn's <bomb>), which counts down, blows up and is gone 2 ticks after */
 export class Powerup {
   private id = 0 // +4
   private time = 0 // +8
-  private p: V3 = [0, 0, 0] // +0xc
-  private spawn!: PowerupSpawn // +0x18
+  p: V3 = [0, 0, 0] // +0xc
+  private spawn: PowerupSpawn | null = null // +0x18
   private anim!: Animator // +0x1c
+  private font: Font | null = null // +0x20 (the bomb's)
+  private exploded = false // +0x24
+  private total = 0 // +0x28
+  /** the bomb's smoke (made, as 0x447aa0 does, from animations/bomb_blow_animation) */
+  private smoke: AnimEffect | null = null
   constructor(private game: ObjGame) {}
-  static async make(game: ObjGame, n: XNode, spawn: PowerupSpawn) {
+  /** 0x447830: at its spawn's point (the bomb's is set after) */
+  static async make(game: ObjGame, n: XNode, spawn: PowerupSpawn | null) {
     const p = new Powerup(game)
     p.anim = await animOf(n)
     p.anim.play('idle', 1)
     p.id = parseInt(n.attrs.id ?? '0', 10) | 0
     p.spawn = spawn
-    p.p = spawn.spawnPoint()
-    p.time = single(parseFloat(n.attrs.time ?? '0') || 0)
+    if (spawn) p.p = spawn.spawnPoint()
+    p.time = p.total = single(parseFloat(n.attrs.time ?? '0') || 0)
+    if (p.id === 7) {
+      p.font = fontOf(child(n, 'font'))
+      const b = node('animations/bomb_blow_animation')!
+      p.smoke = new AnimEffect(await animOf(b))
+    }
+    p.exploded = false
     return p
   }
-  /** 0x435c60 */
+  /** 0x419ef0 */
   kind() {
-    return 4
+    return 5
   }
-  /** 0x41fcf0: Granny within 16 picks it up */
+  /** 0x447aa0: gone without Granny; she takes it within 16 (not the lit bomb) */
   update(g: CanvasRenderingContext2D, dt: number) {
-    const gr = this.game.granny!
+    const gr = this.game.granny
+    if (!gr) return false
     const dz = gr.z - this.p[2],
       dy = gr.y - this.p[1],
       dx = gr.x - this.p[0]
-    if (Math.sqrt(dz * dz + dy * dy + dx * dx) < 16 && gr.pickUp(this.id, this.spawn, this.time)) return false
+    if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 16 && this.id !== 7 && gr.pickUp(this.id, this.spawn, this.time)) return false
+    if (this.id === 7) {
+      this.time = single(this.time - dt)
+      if (this.time < -2) {
+        this.spawn!.respawn()
+        return false
+      }
+      if (this.time < 0 && !this.exploded) this.explode()
+      if (0 < this.time) {
+        const n = String(ftol(single(this.time / this.total) * 5 + 1))
+        this.game.texts.push({ font: this.font!, text: n, x: ftol(this.p[0]), y: ftol(this.p[1] - 35), alpha: 255 })
+      }
+    }
     this.anim.advance(dt, true)
     this.anim.draw(g, ftol(this.p[0]), ftol(this.p[1]))
     return true
   }
+  /** "explode"; its smoke; every object in the 3 x 3 cells around blown up (slot 22), dirt and rock that were whole
+      (by their +0x10 type, 1 or 2) throwing four 16 x 16 chunks each through fx/blow_alpha, the dogs and agents within 48
+      caught (Game 0x415190, once a chunk); 150 white or yellow sparks */
+  private explode() {
+    const gm = this.game,
+      map = gm.map,
+      [x, y] = this.p
+    this.anim.sfx('explode')
+    const sm = this.smoke!
+    sm.start('smoke_up', this.p, [0, 0, 0], [0, 0, 0])
+    gm.addSparkle(sm)
+    const cx = cellOf(ftol(x)),
+      cy = cellOf(ftol(single(y - 16)))
+    for (let i = -1, ox = -32; ox < 33; i++, ox += 32)
+      for (let j = -1, oy = -32; oy < 33; j++, oy += 32) {
+        const t = map.cell(cx + i, cy + j) as (MapObject & { intact?(): boolean }) | null
+        if (!t) continue
+        let im: Img | null = null
+        if (t.type === 1 && t.intact?.()) im = map.skin.dirtBlown
+        else if (t.type === 2 && t.intact?.()) im = map.skin.rockBlown
+        t.blast()
+        if (!im) continue
+        for (let k = 0; k < 4; k++) {
+          const sx = randUnit() <= 0.5 ? 0x70 : 0x60
+          const sy = randUnit() <= 0.5 ? 0x70 : 0x60
+          const vy = single(single(randUnit() * 8) - 8)
+          const vx = single(single(randUnit() * 12) - 6)
+          const spin = single(single(randUnit() * 5) - 2.5)
+          gm.blast(this.p, 48)
+          gm.addEffect(
+            new Debris(im, [sx, sy, 16, 16], [single(ox + x), single(oy + y), 0], [vx, vy, 0], [0, single(0.2), 0], spin, 1),
+          )
+        }
+      }
+    for (let k = 0; k < 150; k++) {
+      const sx = randUnit() <= 0.5 ? 4 : 0
+      const sy = randUnit() <= 0.5 ? 4 : 0
+      const vy = single(single(randUnit() * 60) - 30)
+      const vx = single(single(randUnit() * 60) - 30)
+      const im = (rand() & 1) === 0 ? gm.fx.yellow : gm.fx.white
+      gm.addSparkle(new Sparkle(im, [sx, sy, 4, 4], [x, y, this.p[2]], [vx, vy, 0], [0, 0, 0], 5, 0, single(0.9)))
+    }
+    this.exploded = true
+  }
 }
 
-/* ---- the bonus heart ---- */
+/* ---- the bonus level's hearts ---- */
+/** Pirate (vtable 0x4882e4, type 0x1c): a heart of the bonus level; the last one taken ends the level */
 export class Pirate extends MapObject {
-  type = 0
-  private anim!: Animator // +0x18
-  private taken = false // +0x1c
-  private font!: Font // +0x20
+  type = 0x1c
+  private anim!: Animator // +0x1c
+  private taken = false // +0x20
   constructor(private game: ObjGame) {
     super()
   }
+  /** 0x445c70 (its <font>, +0x24, is never drawn) */
   async init(n: XNode) {
     this.anim = await animOf(n)
-    this.font = fontOf(child(n, 'font'))!
     this.anim.play('pirate', 1)
     this.taken = false
+    this.type = 0x1c
     return true
   }
+  /** 0x445dd0: into the map's hearts (0x436e20, once) */
+  start(map: GameMap, col: number, row: number) {
+    super.start(map, col, row)
+    this.type = 0x1c
+    this.anim.play('pirate', 1)
+    this.taken = false
+    if (!map.pirates.includes(this)) map.pirates.push(this)
+  }
+  /** 0x445fa0 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     if (this.taken) return
     this.anim.advance(dt, true)
     at(this, this.anim, g)
   }
+  /** 0x445e90: a heart rises; the map counts it (0x436e50: 100 points; all of them, the level is done) */
   touched() {
     if (this.taken) return
-    const x = single(this.col * 32 + 16)
-    this.game.animEffect(false, 'heart', [x, single((this.row + 1) * 32), 0], [0, 0, 0], [0, single(-0.02), 0])
+    this.game.animEffect(
+      false,
+      'heart',
+      [single(this.col * 32 + 16), single((this.row + 1) * 32), 0],
+      [0, 0, 0],
+      [0, single(-0.02), 0],
+    )
     this.taken = true
-    this.game.hearts++
+    const map = this.game.map
+    map.hearts++
+    this.game.addScore(100)
+    if (map.hearts === map.pirates.length) this.game.levelDone()
     this.anim.play('heart', 1)
-    if (this.game.tournament) {
-      this.game.addScore(500)
-      const w = advanceOf(this.font, '50')
-      this.game.addSparkle(
-        new TextEffect('50', [single(x - Math.trunc(w / 2)), single(this.row * 32), 0], this.font, 60, this.game.texts),
-      )
-      return
-    }
-    this.game.addFlowerPower(3)
   }
 }
 
-/* ---- the light switches: all of them flip together; the lights are Game+0x48 ---- */
-const switches: LightSwitch[] = [] // DAT_0043fa88
+/* ---- the light switches: all of them flip together; the lights are Game+0x4c4 ---- */
+const switches: LightSwitch[] = [] // DAT_004a96e0
+/** LightSwitch (vtable 0x488c98, ctor 0x446030 puts it in the list, dtor 0x4460a0 takes it out) */
 export class LightSwitch extends MapObject {
-  type = 0
-  private anim!: Animator // +0x18
-  private lit = true // +0x1c
-  private t = 0 // +0x20
-  private pressed = false // +0x24
+  private anim!: Animator // +0x1c
+  private lit = true // +0x20
+  private t = 0 // +0x24
+  private pressed = false // +0x28
   constructor(private game: ObjGame) {
     super()
     switches.push(this)
@@ -936,10 +1052,12 @@ export class LightSwitch extends MapObject {
     const i = switches.indexOf(this)
     if (0 <= i) switches.splice(i, 1)
   }
+  /** 0x446110 */
   async init(n: XNode) {
     this.anim = await animOf(n)
     return true
   }
+  /** 0x446220 */
   start(map: GameMap, col: number, row: number) {
     this.anim.play('on', 1)
     this.lit = true
@@ -947,11 +1065,11 @@ export class LightSwitch extends MapObject {
     super.start(map, col, row)
     this.t = 0
   }
+  /** 0x4462f0: Granny's cell (0x441cf0) this one: once its 15 ticks are up and it was let go, every switch flips */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     this.t = single(this.t - dt)
-    const gr = this.game.granny!
-    const here = this.game.map.cell(cellOf(ftol(gr.x)), cellOf(ftol(gr.y) - 16))
-    if (here === this) {
+    const gr = this.game.granny
+    if (gr && this.game.map.cell(cellOf(ftol(gr.x)), cellOf(ftol(gr.y) - 16)) === this) {
       if (!this.pressed && this.t < 0) {
         const was = this.lit
         this.t = 15

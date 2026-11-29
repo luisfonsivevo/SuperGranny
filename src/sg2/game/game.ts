@@ -18,7 +18,20 @@ import { AnimEffect, type ThrowGame } from './effects.ts'
 import { rand, randUnit, ftol, single } from './float.ts'
 import { GameMap, type Effect, type MapObject } from './map.ts'
 import { LevelSkin, pic } from './skin.ts'
-import { FakeGrass, Grass, HiddenLadder, Ladder, LavaTile, MonkeyBars, Rock } from './tiles.ts'
+import {
+  FakeGrass,
+  FakeRock,
+  Grass,
+  HiddenLadder,
+  Icy,
+  Ladder,
+  LavaTile,
+  MonkeyBars,
+  Rock,
+  SuperRock,
+  Water,
+  type LandTile,
+} from './tiles.ts'
 import * as O from './objects.ts'
 import { Granny } from './granny.ts'
 import { Agent } from './agent.ts'
@@ -47,7 +60,7 @@ export class Game implements ThrowGame {
   lights = 1 // +0x48
   hearts = 0 // +0x4c
   level = 0 // +0x50: the level's place in the app's list
-  private digging: Grass[] = [] // +0x54
+  private digging: LandTile[] = [] // +0x4d0
   private actors: Actor[] = [] // +0x60
   private sparkles: Effect[] = [] // +0x6c
   private front: AnimEffect[] = [] // +0x78
@@ -282,14 +295,22 @@ export class Game implements ThrowGame {
         return new FakeGrass(this)
       case 'RockLandTile':
         return new Rock(this)
+      case 'FakeRockLandTile':
+        return new FakeRock(this)
+      case 'SuperRockLandTile':
+        return new SuperRock(this)
       case 'LadderLandTile':
-        return new Ladder()
+        return new Ladder(this)
       case 'HiddenLadderLandTile':
         return new HiddenLadder(this)
       case 'MonkeyBarsLandTile':
-        return new MonkeyBars()
+        return new MonkeyBars(this)
       case 'LavaLandTile':
-        return new LavaTile(this.clock)
+        return new LavaTile(this, this.clock)
+      case 'WaterTile':
+        return new Water(this)
+      case 'IcyTile':
+        return new Icy(this)
       case 'GrannySpawn':
         return new O.GrannySpawn(this)
       case 'CatSpawn':
@@ -478,6 +499,16 @@ export class Game implements ThrowGame {
   addEffect(e: Effect) {
     this.behind.push(e)
   }
+  /** 0x415190: the dogs and agents (kinds 2, 3 and 4) within r of p are caught in a blast (+0x32) */
+  blast(p: [number, number, number], r: number) {
+    for (const a of this.actors) {
+      const k = a.kind()
+      if (k !== 2 && k !== 3 && k !== 4) continue
+      const b = a as unknown as { x: number; y: number; z: number; blasted: boolean }
+      const dz = p[2] - b.z
+      if (Math.sqrt((p[0] - b.x) * (p[0] - b.x) + dz * dz + (p[1] - b.y) * (p[1] - b.y)) <= r) b.blasted = true
+    }
+  }
   addActor(a: Actor) {
     this.actors.push(a)
   }
@@ -546,7 +577,7 @@ export class Game implements ThrowGame {
     }
   }
   /* ---- what the tiles and Granny ask of it ---- */
-  addDigging(t: Grass) {
+  addDigging(t: LandTile) {
     this.digging.push(t)
   }
   trigger(w: 'fell' | 'squished' | 'dug') {
@@ -565,9 +596,6 @@ export class Game implements ThrowGame {
   }
   get dirt() {
     return this.skin!.dirt
-  }
-  get rock() {
-    return this.skin!.rock
   }
   /** 0x408540: digging is allowed and no menu is up */
   canDig() {

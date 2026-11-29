@@ -643,7 +643,7 @@ export class Granny extends Body {
           if (b) {
             const stage = Math.min(3, Math.trunc(ftol(this.jackT) / 5))
             if (b.typeId() === 1) (b as Grass).dig(stage, 1)
-            else if (b.typeId() === 2) (b as Rock).crack(stage, 1)
+            else if (b.typeId() === 2) (b as Rock).dig(stage, 1)
           }
           a.draw(g, ftol(this.x), ftol(this.y) + ftol(this.jackT))
           return true
@@ -651,7 +651,7 @@ export class Granny extends Body {
         const b = this.below()
         if (b) {
           if (b.typeId() === 1) (b as Grass).dugOut()
-          else if (b.typeId() === 2) (b as Rock).breakUp()
+          else if (b.typeId() === 2) (b as Rock).dugOut()
         }
         this.state = 1
         this.y = single(this.y + 32)
