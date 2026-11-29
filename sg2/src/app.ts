@@ -163,6 +163,7 @@ export class App implements MenuApp {
     this.readPlayers()
     this.menu = new MenuDialog(this)
     escapeKeys(node('ui/pages'))
+    ww.pages(node('ui/pages')) // ww.ts: Winter Wonderland's difficulty page gets a way back
     if (!buildPages(node('ui_cutscenes/pages_cutscenes'), name => this.toggle(name))) throw new Error('the menus did not build')
     const m = node('application/mouse')
     const cell = (k: string) => {

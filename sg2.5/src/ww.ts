@@ -12,6 +12,8 @@
      SG2 multiplies by 0.1: a few results can differ in their last bit (the exit's arrow blink, the random spreads, ...).
      The port keeps SG2's arithmetic. */
 import type { App } from '../../sg2/src/app.ts'
+import { node } from '../../sg2/src/db.ts'
+import { child, type XNode } from '../../sg2/src/xml.ts'
 
 export const WW = document.documentElement.dataset.game === 'sg2_5'
 /** the game's name in its saved data (players, high scores, previews), so the two games' saves stay apart */
@@ -56,6 +58,22 @@ export function command(app: App, t: string): boolean {
       return true
   }
   return false
+}
+
+/** (not in the game) The difficulty page has no way back: it gets a "Back to Main Menu" under its two choices, after
+    its closing 20 px gap, as the game's other pages word and place it (/skin/linkR, the side after Super Granny Mode's),
+    and Escape follows it, as on the pages SG2's port gives Escape (sg2/src/app.ts ESCAPE). */
+export function pages(root: XNode | null) {
+  const page = child(root, 'choose_diff'),
+    link = node('skin/linkR')
+  if (!WW || !page || !link) return
+  page.kids.push({
+    tag: 'back',
+    attrs: { ...link.attrs, text: 'Back to Main Menu', target: '/mainmenu', key: '27' },
+    kids: link.kids,
+    text: '',
+    parent: page,
+  })
 }
 
 /** start_game (0x425ceb): Easy Mode has 10 lives (SG2: 5), and the last cutscene shown is forgotten (Game+0x4cc = -1), so
