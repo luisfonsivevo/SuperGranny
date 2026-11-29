@@ -10,7 +10,8 @@
     "build": "tsc -p . && oxlint --deny-warnings && prettier --check . && vite build",
     "preview": "vite preview",
     "loadscreen-font": "node scripts/loadscreen-font.ts",
-    "unpack-data": "node scripts/unpack-data.ts"
+    "unpack-data": "node scripts/unpack-data.ts",
+    "make-preview": "node scripts/make-preview.ts"
   },
   "keywords": [],
   "author": "",

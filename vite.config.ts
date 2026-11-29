@@ -6,7 +6,7 @@ import react from '@vitejs/plugin-react'
 // the games, each a folder: <game>/index.html (its page), <game>/src (its code) and <game>/assets (its files: the game's
 // data GrannyData00.data, icon, loading screen files extracted from the data, help pages), the assets served beside the
 // page (<game>/GrannyData00.data, <game>/help/..., as the game's code fetches them)
-const GAMES = ['sg1', 'sg2', 'sg2_5', 'sg3']
+const GAMES = ['sg1', 'sg2', 'sg2.5', 'sg3']
 const ROOT = import.meta.dirname
 
 // The help pages are the games' own files, encoded as windows-1252. Static hosts such as GitHub Pages send html as

@@ -1,5 +1,5 @@
-/* Super Granny Winter Wonderland (sg2_5/): SG2's own source, rebuilt in April 2007 with new data (its levels, skins, music
-   and pages) and a few changes to the code. sg2_5/index.html runs this same code, with <html data-game="sg2_5">. Every
+/* Super Granny Winter Wonderland (sg2.5/): SG2's own source, rebuilt in April 2007 with new data (its levels, skins, music
+   and pages) and a few changes to the code. sg2.5/index.html runs this same code, with <html data-game="sg2_5">. Every
    place where the Winter Wonderland exe behaves differently from SG2's is in this file; the shared code only calls in at
    the hooks marked "ww.ts". The Winter Wonderland addresses below are in its exe; the SG2 ones next to them are the
    counterparts in SG2's.

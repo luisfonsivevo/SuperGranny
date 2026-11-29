@@ -7,7 +7,8 @@ SG1 is ported as the full version: the WildTangent demo, unlock and buy screens 
 Contest Mode is not offered. It keeps the level previews it makes the first time a level is played in the browser's
 storage.
 
-Requires Node.js 20.19+ / 22.12+ (Vite 8).
+Requires Node.js 22.12 or later, or a 20.x release from 20.19 on (Vite 8 asks for `^20.19.0 || >=22.12.0`: Node 21 and
+older 20 and 22 releases are not supported).
 
     npm install
     npm run dev                                     # development server with hot reload
@@ -17,7 +18,7 @@ Requires Node.js 20.19+ / 22.12+ (Vite 8).
 `npm run typecheck` only type checks; `npm run lint` only lints (oxlint, rules in `.oxlintrc.json`).
 
 The site's front page (`index.html`) links to each game. A game is a page of its own, `<game>/index.html` (`sg1`, `sg2`,
-`sg2_5`, `sg3`), with its source in `<game>/src/` and its files in `<game>/assets/`, served beside the page as they are: the game's data
+`sg2.5`, `sg3`), with its source in `<game>/src/` and its files in `<game>/assets/`, served beside the page as they are: the game's data
 (`GrannyData00.data`, fetched at start-up), the icon, the help pages, and the loading screen's files (`loadscreen/`,
 extracted from the data, since the loading screen shows before the data arrives). SG3's loading screen font is made in
 advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`).
@@ -26,6 +27,8 @@ advance from the data by `npm run loadscreen-font` (`scripts/loadscreen-font.ts`
 it. `scripts/` also has the tools used to port the games from their original executables (see `scripts/README.md`).
 The site needs a web server (it fetches the data); on `localhost` the developer helpers listed in the console are
 available.
+`npm run make-preview -- sg2|sg2.5` makes the first level's picture the level selector shows a new player
+(`<game>/assets/previews/1.png`) with the game's own preview routine, running the game in headless Chrome.
 
-Super Granny Winter Wonderland (`sg2_5`) is SG2's code with its own data: `sg2_5/index.html` runs `sg2/src` with
+Super Granny Winter Wonderland (`sg2.5`) is SG2's code with its own data: `sg2.5/index.html` runs `sg2/src` with
 `data-game="sg2_5"`, and every place its exe differs from SG2's is in `sg2/src/ww.ts`.
