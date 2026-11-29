@@ -304,7 +304,7 @@ export const useStore = create<State>()(
         } else if (settingsTarget(t)) return
         else if (t === 'show_help') {
           // 0x432xxx: windowed (0x482510(0)), then (0x4389xx) help/introduction.htm opened in the browser (ShellExecute
-          // "open"); the help pages are assets/sg3/help, as the game shipped them
+          // "open"); the help pages are sg3/assets/help, as the game shipped them
           setFullscreen(false)
           window.open('help/introduction.htm', '_blank')
           return

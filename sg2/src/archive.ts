@@ -1,4 +1,4 @@
-/* Reads GrannyData00.data at run time, fetched as a static file beside the page (assets/<game>/GrannyData00.data).
+/* Reads GrannyData00.data at run time, fetched as a static file beside the page (<game>/assets/GrannyData00.data).
    Format (u32 little-endian): 0xDCAC, entry count, then per entry: name\0, offset, size. */
 
 let files = new Map<string, Uint8Array>()

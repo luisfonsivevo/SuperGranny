@@ -2,11 +2,11 @@
    load step and counts it (+0x10): the background tiled, moving 2 px left per draw, the title centred at y 50, the bar
    (loadcount / 2 long, centred at y 250: a 50% black box, red, then yellow inside it, half as long as the steps so far),
    and the Sandlot logo centred at y 250 over it. (SG1's WildTangent phase is not in this exe.)
-   The data is not there yet, so these files are static ones extracted from it (assets/sg2/loadscreen: app.txt's
+   The data is not there yet, so these files are static ones extracted from it (sg2/assets/loadscreen: app.txt's
    <loadscreen> as app.xml, and the images it names). */
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 
-/** a file of assets/sg2/loadscreen, by the data path that names it */
+/** a file of sg2/assets/loadscreen, by the data path that names it */
 const url = (path: string) => 'loadscreen/' + path.replace(/^.*\//, '')
 
 function img(src: string) {

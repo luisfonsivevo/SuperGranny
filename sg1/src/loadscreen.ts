@@ -5,11 +5,11 @@
    The exe is WildTangent's build: for the first <wtloadcount> steps it shows WildTangent's logo instead (its art,
    wtlogo.png and the unused batarang.png, under assets/graphics/wt/). Sandlot's own game would not have had that, so
    it is left out here and the bar runs over the whole load instead: its fill is the load's part of the bar's length.
-   The data is not there yet, so these files are static ones extracted from it (assets/sg1/loadscreen: app.txt's
+   The data is not there yet, so these files are static ones extracted from it (sg1/assets/loadscreen: app.txt's
    <loadscreen> as app.xml, and the images it names). */
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 
-/** a file of assets/sg1/loadscreen, by the data path that names it */
+/** a file of sg1/assets/loadscreen, by the data path that names it */
 const url = (path: string) => 'loadscreen/' + path.replace(/^.*\//, '')
 
 function img(src: string) {

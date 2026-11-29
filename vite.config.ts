@@ -1,68 +1,81 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { extname, join, normalize, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// the games, each a page (<game>/index.html) with its files in assets/<game>/ served beside it
+// the games, each a folder: <game>/index.html (its page), <game>/src (its code) and <game>/assets (its files: the game's
+// data GrannyData00.data, icon, loading screen files extracted from the data, help pages), the assets served beside the
+// page (<game>/GrannyData00.data, <game>/help/..., as the game's code fetches them)
 const GAMES = ['sg1', 'sg2', 'sg3']
+const ROOT = import.meta.dirname
 
 // The help pages are the games' own files, encoded as windows-1252. Static hosts such as GitHub Pages send html as
 // utf-8 and can't be told otherwise, so their few non-ASCII characters (©, ®, ’, no-break space) would show as �.
-// The files in assets/<game>/help/ stay as the games shipped them; what's served (dev) and written (build) has each
+// The files in <game>/assets/help/ stay as the games shipped them; what's served (dev) and written (build) has each
 // non-ASCII character replaced by its numeric character reference, which leaves the pages pure ASCII.
 const windows1252 = new TextDecoder('windows-1252')
-
 function asciiHelpPage(bytes: Uint8Array) {
   return windows1252.decode(bytes).replace(/[\u0080-\u{10ffff}]/gu, c => `&#${c.codePointAt(0)};`)
 }
+const isHelpPage = (rel: string) => /^help\/[^/]+\.htm$/.test(rel)
 
-function helpPages(): Plugin {
-  let publicDir = ''
+const TYPES: Record<string, string> = {
+  '.htm': 'text/html; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.json': 'application/json',
+  '.xml': 'application/xml',
+  '.woff2': 'font/woff2',
+  '.css': 'text/css',
+}
+
+function gameAssets(): Plugin {
   let outDir = ''
   return {
-    name: 'help-pages',
+    name: 'game-assets',
     configResolved(config) {
-      publicDir = config.publicDir
       outDir = resolve(config.root, config.build.outDir)
     },
+    // dev: /<game>/<path> from <game>/assets/<path> when that file exists
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const path = decodeURIComponent((req.url ?? '').split('?')[0])
-        const m = /^\/([^/]+)\/help\/([^/]+\.htm)$/.exec(path)
+        const m = /^\/([^/]+)\/(.+)$/.exec(path)
         if (!m || !GAMES.includes(m[1])) return next()
-        let bytes
-        try {
-          bytes = readFileSync(join(publicDir, m[1], 'help', m[2]))
-        } catch {
-          return next()
-        }
-        res.setHeader('Content-Type', 'text/html; charset=utf-8')
-        res.end(asciiHelpPage(bytes))
+        const rel = normalize(m[2]).replace(/\\/g, '/')
+        if (rel.startsWith('..')) return next()
+        const file = join(ROOT, m[1], 'assets', rel)
+        if (!existsSync(file) || !statSync(file).isFile()) return next()
+        res.setHeader('Content-Type', TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream')
+        const bytes = readFileSync(file)
+        res.end(isHelpPage(rel) ? asciiHelpPage(bytes) : bytes)
       })
     },
+    // build: <game>/assets copied into the built <game>/, the help pages made ASCII
     writeBundle() {
       for (const game of GAMES) {
-        const dir = join(outDir, game, 'help')
-        for (const page of readdirSync(dir).filter(f => f.endsWith('.htm')))
-          writeFileSync(join(dir, page), asciiHelpPage(readFileSync(join(dir, page))))
+        cpSync(join(ROOT, game, 'assets'), join(outDir, game), { recursive: true })
+        const help = join(outDir, game, 'help')
+        if (!existsSync(help)) continue
+        for (const page of readdirSync(help).filter(f => f.endsWith('.htm')))
+          writeFileSync(join(help, page), asciiHelpPage(readFileSync(join(help, page))))
       }
     },
   }
 }
 
 export default defineConfig({
-  plugins: [react(), helpPages()],
+  plugins: [react(), gameAssets()],
   // relative URLs, so the built site works from any path
   base: './',
-  // served as they are (apart from the help pages, see helpPages): each game's data (GrannyData00.data), icon, loading
-  // screen files extracted from the data, and help pages
-  publicDir: 'assets',
+  // each game's assets are served by gameAssets, not a shared public folder
+  publicDir: false,
   build: {
     rollupOptions: {
-      input: Object.fromEntries([
-        ['index', resolve(import.meta.dirname, 'index.html')],
-        ...GAMES.map(g => [g, resolve(import.meta.dirname, g, 'index.html')]),
-      ]),
+      input: Object.fromEntries([['index', resolve(ROOT, 'index.html')], ...GAMES.map(g => [g, resolve(ROOT, g, 'index.html')])]),
     },
   },
 })

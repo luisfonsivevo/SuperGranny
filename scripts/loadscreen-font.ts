@@ -1,15 +1,15 @@
-/* Makes SG3's loading screen font ahead of time: app.txt <loadscreen><font> from assets/sg3/GrannyData00.data, made into
-   a web font by the game's own converter (src/sg3/bitmapFonts.ts) and written as WOFF2 to
-   assets/sg3/loadscreen/<family>.woff2, with <family>.json holding its cell height and advances (the loading screen
+/* Makes SG3's loading screen font ahead of time: app.txt <loadscreen><font> from sg3/assets/GrannyData00.data, made into
+   a web font by the game's own converter (sg3/src/bitmapFonts.ts) and written as WOFF2 to
+   sg3/assets/loadscreen/<family>.woff2, with <family>.json holding its cell height and advances (the loading screen
    right-aligns its build string by them). The loading screen shows before the data arrives, so it cannot make this font
    itself. (SG1's loading screen has no text.) Run: npm run loadscreen-font */
 import fs from 'node:fs'
 import zlib from 'node:zlib'
-import { familyOf, makeFont } from '../src/sg3/bitmapFonts.ts'
-import { bytes, openArchive, text } from '../src/sg3/archive.ts'
+import { familyOf, makeFont } from '../sg3/src/bitmapFonts.ts'
+import { bytes, openArchive, text } from '../sg3/src/archive.ts'
 
 const root = new URL('../', import.meta.url)
-const raw = fs.readFileSync(new URL('assets/sg3/GrannyData00.data', root))
+const raw = fs.readFileSync(new URL('sg3/assets/GrannyData00.data', root))
 openArchive(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength))
 const m =
   /<loadscreen>[\s\S]*?<font>\s*<bitmap\s+bitmap="([^"]+)"\s+alphamap="([^"]+)"\s*\/>\s*<metrics>\s*([^<\s]+)\s*<\/metrics>/.exec(
@@ -106,7 +106,7 @@ function woff2(ttf: Buffer): Buffer {
   return Buffer.concat([hdr, Buffer.from(dir), packed, Buffer.alloc(pad)])
 }
 
-const out = new URL('assets/sg3/loadscreen/', root)
+const out = new URL('sg3/assets/loadscreen/', root)
 fs.writeFileSync(new URL(font.family + '.woff2', out), woff2(Buffer.from(font.ttf)))
 fs.writeFileSync(new URL(font.family + '.json', out), JSON.stringify({ family: font.family, h: font.h, w: font.w }) + '\n')
 console.log(`${font.family}.woff2 and ${font.family}.json written`)
