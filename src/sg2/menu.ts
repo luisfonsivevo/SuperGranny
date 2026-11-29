@@ -274,7 +274,7 @@ function showWidget(w: Widget, d: MenuDialog) {
       w.drag = false
       return
     case 'UIMusic':
-      music(w.file, w.loop) // 0x43f7b0
+      music(w.file, w.loop, w.loop ? 5 : 100000) // 0x43f7b0: a looped track fades in, another starts at once
       return
     case 'UIVoice': {
       // 0x43f820: its sound at the voice volume

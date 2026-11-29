@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
 import { mouse, cursor, type Text } from './menu.ts'
+import { musicTick } from './audio.ts'
 import { isRepeat } from './keyRepeat.ts'
 import { ART } from './assetmap.ts'
 
@@ -63,6 +64,8 @@ export default function App({ app }: { app: Application }) {
       g.fillStyle = '#000'
       g.fillRect(0, 0, 640, 480)
       setTexts(app.frame(g, dt))
+      // the music's fades (0x458f60), with dt at most 10
+      musicTick(dt <= 10 ? dt : 10)
       // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x41c380)
       if (mouse.x === seen.x && mouse.y === seen.y) still = Math.fround(still + dt)
       else {

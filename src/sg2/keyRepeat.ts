@@ -1,4 +1,4 @@
-/* The original's WndProc (0x483b50) drops a WM_KEYDOWN whose lParam bit 30 is set: Windows sets that bit when the key was
+/* The original's WndProc (0x45a4c0) drops a WM_KEYDOWN whose lParam bit 30 is set: Windows sets that bit when the key was
    already down. The browser's KeyboardEvent.repeat is not the same thing: a browser can mark a fresh press as a repeat
    when it comes while another key is held, and the press is then lost. So a press counts as a repeat here only when the
    same key went down before and has not come up since, as on Windows.
