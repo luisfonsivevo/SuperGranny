@@ -6,7 +6,7 @@ import { loadData, names, text, bytes } from './archive.ts'
 import { addFont, familyOf, fontFiles, hasFont, makeFont } from './bitmapFonts.ts'
 import { loadMenuArt, artCount } from './assetmap.ts'
 import { LoadScreen } from './loadscreen.ts'
-import { loadSettings } from './settings.ts'
+import { watchFullscreen } from './settings.ts'
 import { Game } from './game/game.ts'
 import { node } from './db.ts'
 import { installDevTools } from './devtools.ts'
@@ -37,7 +37,7 @@ async function boot() {
       .filter(n => /^assets\/xml\/.*\.txt$/.test(n))
       .map(text),
   )
-  loadSettings()
+  watchFullscreen()
   const app = new Application()
   const game = new Game(app)
   app.init(game)

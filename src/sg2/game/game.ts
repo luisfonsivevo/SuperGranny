@@ -1,9 +1,10 @@
-/* Game (DAT_0043fa54; ctor 0x4121a0, init 0x4122f0, update 0x4135d0): the level being played and its lists.
-     +0x18 the animation effects not in use      +0x60 the actors (Granny, cats, dogs, agents, powerups)
-     +0x54 the dirt tiles being dug              +0x6c sparkles, thrown items and words (in front of everything)
-     +0x78 the animation effects in front        +0x84 the effects behind the actors (dug-up pieces, behind animations)
-   and its flags: +0x34 Granny cannot move, +0x35 cannot dig, +0x36 tournament, +0x37 the holes' clocks run, +0x38 the
-   animals stand still, +0x40 a bonus level, +0x41 a tutorial, +0x48 the lights are on, +0xc4 the exit is open. */
+/* Game (DAT_004a1164; ctor 0x4121a0, init 0x4122f0, update 0x4135d0): the level being played and its lists.
+     +0x47c the animation effects not in use     +0x4dc the actors (Granny, cats, dogs, agents, powerups)
+     +0x4d0 the dirt tiles being dug             +0x4e8 sparkles, thrown items and words (in front of everything)
+     +0x4f4 the animation effects in front       +0x500 the effects behind the actors (dug-up pieces, behind animations)
+   and its flags: +0x494 Granny cannot move, +0x495 cannot dig, +0x496 tournament, +0x497 the holes' clocks run, +0x498
+   the animals stand still, +0x4b8 a bonus level, +0x4b9 a tutorial, +0x4c4 the lights are on, +0x550 the exit is
+   open. */
 import type { App } from '../app.ts'
 import type { Text } from '../menu.ts'
 import type { Img } from '../archive.ts'
@@ -48,36 +49,34 @@ type Actor = { update(g: CanvasRenderingContext2D, dt: number): boolean; kind():
 export class Game implements ThrowGame {
   private node!: XNode // +8
   fx!: { white: Img; blue: Img; yellow: Img } // +0xc, +0x10, +0x14
-  private pool: AnimEffect[] = [] // +0x18
-  private attract = null // +0x30 (the demo versions' attract mode; never made in the full game)
-  cantMove = false // +0x34
-  cantDig = false // +0x35
-  tournament = false // +0x36
-  timers = true // +0x37
+  private pool: AnimEffect[] = [] // +0x47c
+  cantMove = false // +0x494
+  cantDig = false // +0x495
+  tournament = false // +0x496
+  timers = true // +0x497
   frozen = false // +0x498
-  timer = 0 // +0x3c: the tournament's clock
-  bonus = false // +0x40
-  tutorial = false // +0x41
-  private endT = 0 // +0x44: a bonus level's clock
-  lights = 1 // +0x48
-  hearts = 0 // +0x4c
+  bonus = false // +0x4b8
+  tutorial = false // +0x4b9
+  lights = 1 // +0x4c4
+  /** +0x4ac: the last level's bonus hearts */
+  hearts = 0
   level = 0 // +0x4c8: the level's place in the app's list
   /** +0x1c: the agent first in each cell this frame (cleared before the map's draw) */
   cells: (Agent | null)[] = new Array<Agent | null>(280).fill(null)
   private digging: LandTile[] = [] // +0x4d0
-  private actors: Actor[] = [] // +0x60
-  private sparkles: Effect[] = [] // +0x6c
-  private front: AnimEffect[] = [] // +0x78
-  private behind: Effect[] = [] // +0x84
-  skin: LevelSkin | null = null // +0x90
-  map!: GameMap // +0x94 (null while none is loaded: see `loaded`)
+  private actors: Actor[] = [] // +0x4dc
+  private sparkles: Effect[] = [] // +0x4e8
+  private front: AnimEffect[] = [] // +0x4f4
+  private behind: Effect[] = [] // +0x500
+  skin: LevelSkin | null = null // +0x50c
+  map!: GameMap // +0x510 (null while none is loaded: see `loaded`)
   private loaded = false
-  hud!: Hud // +0x98
-  mapName = '' // +0x9c
-  private levelCleared!: SoundList // +0xa8
-  private ranks: string[] = [] // +0xac
-  private maxScore = 0 // +0xb8
-  private skinPath = '' // +0xbc
+  hud!: Hud // +0x514
+  mapName = '' // the map file loaded
+  private levelCleared!: SoundList // +0x534
+  private ranks: string[] = [] // +0x538
+  private maxScore = 0 // +0x544
+  private skinPath = '' // +0x548
   exitOpen = false // +0x550
   /** +0x4b2: the skin is drawn (set by a game's start; until then the screen is white) */
   skinShown = false
@@ -103,14 +102,14 @@ export class Game implements ThrowGame {
   restart = false // +0x552
   /** +0x4b1: the game ends at the end of this frame (the game over pages' links) */
   ending = false
-  granny: Granny | null = null // DAT_0043fa58
+  granny: Granny | null = null // DAT_004a1168
   tips: Tips
   /** the screen's words this frame */
   texts: Text[] = []
   private busy = false
   /** the app's screen (DAT_004a1160+0xcc) while a skin loads */
   private upsell: UpsellScreen | null = null
-  private clock = { t: 0 } // DAT_0043fa74
+  private clock = { t: 0 } // DAT_004a96b8
   constructor(private app: App) {
     this.tips = new Tips(this)
   }
@@ -476,10 +475,10 @@ export class Game implements ThrowGame {
     return 'No bonus flowers in level'
   }
   bonusResult(_i: number) {
-    return ' ' // the bonus game's results (app+0x160): no page reaches one
+    return ' ' // the mini-games' results (app+0x211c, 'newcatbounce'/'newcatgrab'): no page reaches them (the unlinked <newmini>)
   }
 
-  /** 0x409870: the level's picture for the level selector, made the first time the level is played; and the highest
+  /** 0x414890: the level's picture for the level selector, made the first time the level is played; and the highest
       level reached goes up to this one */
   private preview() {
     this.app.reached(this.level)
@@ -566,6 +565,15 @@ export class Game implements ThrowGame {
       }
     return false
   }
+  /** Thrown: a locked door still locked */
+  stillLocked() {
+    for (let c = 0; c < 20; c++)
+      for (let r = 0; r < 14; r++) {
+        const o = this.map.cell(c, r)
+        if (o && o.typeId() === 0x11 && (o as O.LockedDoor).locked) return true
+      }
+    return false
+  }
   addScore(n: number) {
     this.hud.addScore(n)
   }
@@ -639,7 +647,7 @@ export class Game implements ThrowGame {
   get dirt() {
     return this.skin!.dirt
   }
-  /** 0x408540: digging is allowed and no menu is up */
+  /** 0x412b70: digging is allowed and no menu is up */
   canDig() {
     return !this.cantDig && !this.app.menu.busy()
   }

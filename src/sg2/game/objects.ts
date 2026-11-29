@@ -360,6 +360,10 @@ export class LockedDoor extends MapObject {
     this.state = 1
     this.anim.play('unlock', 1)
   }
+  /** still locked (+0x20 0) */
+  get locked() {
+    return this.state === 0
+  }
   /** the map's start: unlocked before (+0x20 not 0) */
   done() {
     return this.state !== 0

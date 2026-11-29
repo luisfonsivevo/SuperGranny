@@ -2,8 +2,8 @@
 
    A font in the data is a node with <bitmap bitmap=".png" alphamap="-alpha.png"/> and a .fm file (<metrics metrics=""> or a
    <metrics> child). The .fm gives a grid of tilesx x tilesy cells over the bitmap and, per <l c="" w=""/>, the advance of cell c.
-   Font::Load (0x47f930) keeps the advances as ftol(w) in a table of 96 that starts zeroed, so a cell the .fm does not list
-   advances by 0. Font::Draw (0x47fb50 / 0x47fdc0) maps a char ch (signed) to cell ch - 32, chars below 32 (and so every byte
+   Font::Load (0x456f30) keeps the advances as ftol(w) in a table of 96 that starts zeroed, so a cell the .fm does not list
+   advances by 0. Font::Draw (0x457420 / 0x457190 / 0x4572f0) maps a char ch (signed) to cell ch - 32, chars below 32 (and so every byte
    from 0x80 up) to cell 0, and draws the whole cell, cellW x cellH from the cell's corner, at pen - (cellW - advance) / 2 (C
    division) and the line's top; then the pen moves on by the advance.
 

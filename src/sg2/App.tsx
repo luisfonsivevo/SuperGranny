@@ -53,8 +53,8 @@ export default function App({ app }: { app: Application }) {
       last = 0,
       dt = 1,
       pressed = false, // pressed since the last frame (app+0x2ec)
-      seen = { x: -1, y: -1 }, // app+0x13c / +0x140: where the mouse was
-      still = 0 // app+0x144: ticks it has stayed there
+      seen = { x: -1, y: -1 }, // app+0x20f8 / +0x20fc: where the mouse was
+      still = 0 // app+0x2100: ticks it has stayed there
     const frame = (now: number) => {
       if (last) dt = Math.fround((now - last) * 0.03 + dt) * 0.5
       last = now
@@ -63,7 +63,7 @@ export default function App({ app }: { app: Application }) {
       g.fillStyle = '#000'
       g.fillRect(0, 0, 640, 480)
       setTexts(app.frame(g, dt))
-      // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x40dec0)
+      // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x41c380)
       if (mouse.x === seen.x && mouse.y === seen.y) still = Math.fround(still + dt)
       else {
         seen = { x: mouse.x, y: mouse.y }

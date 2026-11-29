@@ -1,4 +1,4 @@
-/* The level skin (Game+0x90; vtable 0x43546c, init 0x436fb0, draw 0x437700): the pictures the tiles are drawn from, the dig
+/* The level skin (Game+0x50c; vtable 0x4876d4, init 0x436fb0, draw 0x437700): the pictures the tiles are drawn from, the dig
    masks, the darkness of a level with its lights off, and the background, its objects drawn into a screen-sized picture
    (+0x18) each frame and that drawn to the screen.
    Background objects: SimpleMapBackgroundObject (0x437820 / 0x437920), AnimatedMapBackgroundObject (0x437be0 / 0x437ef0),
@@ -222,7 +222,7 @@ class Sprinkler implements BackgroundObject {
     if (this.t < 0) {
       this.t = this.every
       if (this.kind === 'leaf' || this.kind === 'snow') this.live.push(new Particle(this.kind === 'leaf', this.frames))
-      // (a "water" sprinkler makes a 0x435b28 drop; no level skin of this game uses one)
+      // (a "water" sprinkler makes a 0x488a80 drop; no level skin of this game uses one)
     }
     this.phase = single(dt * this.speed + this.phase)
     const w = single(Math.sin(this.phase) * this.amp)

@@ -1,9 +1,9 @@
 /* The game's effects:
-     AnimEffect  vtable 0x435428 (made by 0x410e90 / 0x410f50 from game.txt <animeffect>, started 0x411060, update 0x411110):
+     AnimEffect  vtable 0x48768c (made by 0x410e90 / 0x410f50 from game.txt <animeffect>, started 0x411060, update 0x411110):
                  an animation of the fx set that moves; done when the animation ends (then kept for reuse, 0x4147a0)
-     Sparkle     vtable 0x4353e4 (set 0x411680, update 0x411720): a 4 x 4 piece of an fx picture that moves and fades
-     Thrown      vtable 0x435440 (set 0x411990, update 0x4077b0): Granny's key or watering can flying to its target
-     TextEffect  vtable 0x435b64 (set 0x412090, update 0x4120d0): a word that fades
+     Sparkle     vtable 0x487590 (set 0x411680, update 0x411720): a 4 x 4 piece of an fx picture that moves and fades
+     Thrown      vtable 0x4876ac (set 0x411990, update 0x411bf0): Granny's key or watering can flying to its target
+     TextEffect  vtable 0x488c90 (set 0x412090, update 0x4120d0): a word that fades
    Debris (the dug-up pieces) is in map.ts. */
 import type { Img } from '../archive.ts'
 import { Animator } from './anim.ts'
@@ -104,8 +104,10 @@ export type Target = {
 }
 export type ThrowGame = {
   addSparkle(e: Effect): void
-  /** a vine base or trap of the map still unwatered (VineBase +0x20, AgentTrap +0x24 unset) */
+  /** a vine base or trap of the map still unwatered (VineBase +0x24, AgentTrap +0x28 unset) */
   thirsty(): boolean
+  /** a locked door of the map still locked (+0x20 0) */
+  stillLocked(): boolean
 }
 /** the powerup spawn the item came from (Granny+0x5c): slot 9 puts the item back */
 export type ItemSpawn = {
@@ -133,9 +135,10 @@ export class Thrown implements Effect {
     const x = single(this.p[0] - 8 + single(randUnit() * 8))
     this.game.addSparkle(new Sparkle(this.fx, [sx, sy, 4, 4], [x, y, 0], [...v], [0, single(0.01), 0], 10))
   }
-  /** 0x4077b0: circles in on its target, a pixel nearer a tick while turning 3 a tick across its line to it, sparkling;
-      within a pixel of it, a burst of 100 sparkles and the target takes it. A watering can is put back at its spawn
-      while some vine base or trap is still dry. */
+  /** 0x411bf0: circles in on its target, a pixel nearer a tick while turning 3 a tick across its line to it, sparkling;
+      within a pixel of it, a burst of 100 sparkles and the target takes it. The item is put back at its spawn (slot 25)
+      while there is more for it: a key while another door is still locked, a watering can while some vine base or trap
+      is still dry. */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.time = single(this.time - dt)
     const d: V3 = [single(this.p[0] - this.to[0]), single(this.p[1] - this.to[1]), single(this.p[2] - this.to[2])]
@@ -184,13 +187,14 @@ export class Thrown implements Effect {
       this.sparkle([single(s * vx), single(vy * s), single(vz * s)])
     }
     const t = this.target.typeId()
+    if (t !== 0x11 && t !== 0x13 && t !== 0x14) return true
     this.target.reached()
-    if ((t === 0x13 || t === 0x14) && this.game.thirsty()) this.spawn?.respawn()
+    if (t === 0x11 ? this.game.stillLocked() : this.game.thirsty()) this.spawn?.respawn()
     return false
   }
 }
 
-/** a word that stays put and fades out over the second half of its life (vtable 0x435b64, set 0x412090, update
+/** a word that stays put and fades out over the second half of its life (vtable 0x488c90, set 0x412090, update
     0x4120d0); it goes in the sparkles' list. Its text goes to `sink` (the screen's text layer) each frame. */
 export class TextEffect implements Effect {
   private life: number // +0x10

@@ -54,9 +54,9 @@ class Animation {
 
 /* ---- sounds ---- */
 type Entry = { kind: 0 | 1 | 2; file: string } // 0 voice, 1 music, 2 sfx
-/** the voice lines already spoken in this level (DAT_0043faa8; emptied as a level loads, 0x448740) */
+/** the voice lines already spoken in this level (DAT_004a96f8; emptied as a level loads, 0x448740) */
 export const spoken = new Set<string>()
-/** the voice playing (DAT_0043faa0), and the tutorial's narration (DAT_0043fac0) */
+/** the voice playing (DAT_004a96f0), and the tutorial's narration (DAT_004a9710) */
 export const voice: { now: Channel | null; tutorial: Channel | null; inTutorial: boolean } = {
   now: null,
   tutorial: null,

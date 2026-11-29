@@ -47,11 +47,11 @@ export function setMusic(n: number) {
   musicF = Math.fround(Math.min(1, Math.max(0, n / 255)))
   if (musicGain) musicGain.gain.value = musicF
 }
-/** 0x4277b0: ftol(volume * 255) */
+/** 0x455640: ftol(volume * 255) */
 export function getMusic() {
   return Math.trunc(Math.fround(musicF * 255))
 }
-export const volumes = { sfx: 0.75, voice: 1 } // DAT_0043fa64 / DAT_0043fa60
+export const volumes = { sfx: 0.75, voice: 1 } // DAT_004a1174 / DAT_004a1170
 /** UIMusic / the level track: the same file keeps playing; another replaces it */
 export function music(path: string, loop = true) {
   if (!has(path) || current === path) return
@@ -95,7 +95,7 @@ export function menuSound(which: 'mouseover' | 'activate') {
   const f = child(at(parseXml(text('assets/xml/sfx.txt')), 'sfx/menu'), which)?.attrs.file
   if (f) sfx(f)
 }
-/** UISlider's <checksound> (0x41aef0): the slider's own channel is stopped and the sound restarted at the slider's value */
+/** UISlider's <checksound> (its draw, 0x43f3e0): the slider's own channel is stopped and the sound restarted at the slider's value */
 const checks = new Map<string, AudioBufferSourceNode>()
 export function checkSound(file: string, volume: number) {
   if (!has(file)) return
