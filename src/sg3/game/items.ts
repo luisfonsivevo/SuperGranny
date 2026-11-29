@@ -127,11 +127,11 @@ export class Powerup extends GameObject {
       }
       if (this.time < 0 && !this.exploded) this.explode()
       if (0 < this.time) {
-        // the seconds left, 5 .. 1, centred 35 px over it (0x47fc90's centring reads an uninitialised rect width; taken as 0)
+        // the seconds left, 5 .. 1, 35 px over it. 0x47fc90 first works out an x from an uninitialised rect width
+        // (local_40[2]), but every glyph's x is worked out again in its loop, as the plain draw 0x47fdc0 does: the
+        // number is drawn exactly as plain text at its x.
         const n = String(ftol(single(this.time / this.timeTotal) * 5.0 + 1.0))
-        const tx = this.game.text
-        const cw = tx.width(n.charAt(0), 'tahoma')
-        tx.draw(n, ftol(this.pos.x) + Math.trunc(cw / 2), ftol(this.pos.y) - 35, 1, undefined, 'tahoma')
+        this.game.text.draw(n, ftol(this.pos.x), ftol(this.pos.y) - 35, 1, undefined, 'tahoma')
       }
     }
     this.anim.advance(dt, true)
