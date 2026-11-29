@@ -571,8 +571,11 @@ export class Game implements ThrowGame {
   }
 
   /* ---- the actors ---- */
+  /** 0x442850 / 0x415760: her warp-in sound the first of its list when Dr. Meow is yet to speak (0x413d00) or in a
+      tutorial (+0x4b9), a random one otherwise */
   async makeGranny(n: XNode, spawn: MapObject) {
-    const g = await Granny.make(this, n, spawn)
+    const meow = !!this.drMeow && this.app.main && !this.map.tutorial && !this.drMeowSaid
+    const g = await Granny.make(this, n, spawn, meow || this.map.tutorial ? 0 : -1)
     this.granny = g
     this.actors.push(g)
   }
@@ -586,6 +589,13 @@ export class Game implements ThrowGame {
   }
   async makeAgent(n: XNode, spawn: MapObject) {
     this.actors.push(await Agent.make(this, n, spawn))
+  }
+  /** 0x4195xx: Granny's bomb, lit, at p (0x447830 with /tiles/57/bomb and her item's spawn), into the actors */
+  makeBomb(n: XNode, spawn: unknown, p: [number, number, number]) {
+    void O.Powerup.make(this, n, spawn as O.PowerupSpawn | null).then(b => {
+      b.p = p
+      this.addActor(b)
+    })
   }
   /** 0x442c70: TODO (the agents' port): the super agent's own slots (vtable 0x488c08) */
   async makeSuperAgent(n: XNode, spawn: MapObject) {

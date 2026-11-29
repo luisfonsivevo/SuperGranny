@@ -1,38 +1,54 @@
-/* What Granny and the animals share: a position, velocity and acceleration (+4, +0x10, +0x1c), whether they stand on
-   something (+0x29), and the map helpers 0x41c240 .. 0x441d70 that look at the cells around their feet. */
+/* What Granny and the animals share (the actor base, 0x442770): friction (+4), how much the ground lets one steer (+8),
+   position, velocity and acceleration (+0xc, +0x18, +0x24), facing right (+0x30), standing on something (+0x31), caught in
+   a bomb's blast (+0x32), in water (+0x34), and the cell helpers 0x4418f0 .. 0x441e10 and the ground test 0x441460.
+   (+0x44 .. +0xd63 is a table per cell that nothing here reads.) */
 import { ftol, cellOf, single } from './float.ts'
-import type { GameMap } from './map.ts'
+import type { GameMap, MapObject } from './map.ts'
+
+type V3 = [number, number, number]
 
 export abstract class Body {
-  x = 0 // +4
+  friction = single(0.3) // +4
+  control = 1 // +8
+  x = 0 // +0xc
   y = 0
   z = 0
-  vx = 0 // +0x10
+  vx = 0 // +0x18
   vy = 0
   vz = 0
-  ax = 0 // +0x1c
+  ax = 0 // +0x24
   ay = 0
   az = 0
-  right = false // +0x28: facing right
-  onGround = false // +0x29
+  right = false // +0x30
+  onGround = false // +0x31
   /** +0x32: caught in a bomb's blast (Game 0x415190) */
   blasted = false
+  /** +0x34: in water (a water tile's slot 13) */
+  inWater = false
+  /** Granny's +0xdee: on ice (an icy tile's slot 11) */
+  onIce = false
   protected abstract get map(): GameMap
 
+  get pos(): V3 {
+    return [this.x, this.y, this.z]
+  }
   protected get col() {
     return cellOf(ftol(this.x))
   }
+  private cellAt(x: number, yOff: number, dr = 0) {
+    return this.map.cell(cellOf(x), cellOf(ftol(this.y) - yOff) + dr)
+  }
   /** 0x441cf0: the cell it is in */
-  protected here() {
-    return this.map.cell(this.col, cellOf(ftol(this.y) - 16))
+  here() {
+    return this.cellAt(ftol(this.x), 0x10)
   }
   /** 0x441d30: the cell at its chest */
   protected chest() {
-    return this.map.cell(this.col, cellOf(ftol(this.y) - 0x18))
+    return this.cellAt(ftol(this.x), 0x18)
   }
   /** 0x441d70 */
-  protected below() {
-    return this.map.cell(this.col, cellOf(ftol(this.y) - 16) + 1)
+  below() {
+    return this.cellAt(ftol(this.x), 0x10, 1)
   }
   /** 0x441b60 / 0x441b10 */
   protected belowLeft() {
@@ -50,10 +66,17 @@ export abstract class Body {
   }
   /** 0x441c00 / 0x441bb0: the cell `off` to its left / right */
   protected leftOf(off: number) {
-    return this.map.cell(cellOf(ftol(this.x - off)), cellOf(ftol(this.y) - 16))
+    return this.cellAt(ftol(this.x - off), 0x10)
   }
   protected rightOf(off: number) {
-    return this.map.cell(cellOf(ftol(off + this.x)), cellOf(ftol(this.y) - 16))
+    return this.cellAt(ftol(off + this.x), 0x10)
+  }
+  /** 0x441dc0 / 0x441e10: the cell below, `off` to its left / right */
+  protected belowLeftOf(off: number) {
+    return this.cellAt(ftol(this.x - off), 0x10, 1)
+  }
+  protected belowRightOf(off: number) {
+    return this.cellAt(ftol(off + this.x), 0x10, 1)
   }
   /** 0x441950: a ladder below */
   protected ladderBelow() {
@@ -74,28 +97,42 @@ export abstract class Body {
     const c = this.map.cell(ftol(this.x * 0.03125), cellOf(ftol(dt * this.vy + this.y)))
     return !!c && c.typeId() === 7
   }
-  /** 0x41c240: ground under its feet (x - 10 and x + 10), a ladder counting with `ladders`; while it moves up or down,
-      only once it reaches it this frame */
+  /** 0x441460: ground under its feet. On a moving platform's cell (the one it is in, or else the one below it), going up
+      and down: within 7 of the platform's top; across: the cells below x - 10 or x + 10 solid for the feet, once it reaches
+      their row this frame. Otherwise those two cells, not a platform's, solid for the feet or (with `ladders`) a ladder,
+      once it reaches their row this frame (or stands one pixel above it). None of those and nothing where it is: no. */
   ground(dt: number, ladders: boolean) {
+    const here = this.here()
     const r = cellOf(ftol(this.y - 16)) + 1
     const a = this.map.cell(cellOf(ftol(this.x - 10)), r)
     const b = this.map.cell(cellOf(ftol(this.x + 10)), r)
-    if (!a && !b) return false
-    if (this.vy !== 0) {
-      const gap = single(single(r * 32 - this.y) - single(dt * this.vy))
-      if (0 < gap) return false
+    const c = this.map.cell(cellOf(ftol(this.x)), r)
+    if (!a && !b && !here) return false
+    const gap = single(r * 32 - this.y)
+    const pa: V3 = [single(this.x - 10), this.y, this.z],
+      pb: V3 = [single(this.x + 10), this.y, this.z]
+    const reaches = () => gap === 1 || single(gap - dt * this.vy) <= 0
+    const p = this.pos
+    let plat: MapObject | null = null
+    if (here && here.platform() && here.solid(p, true)) plat = here
+    else if (c && c.platform() && c.solid(p, true)) plat = c
+    const base = (plat as unknown as { base: { across: boolean } | null } | null)?.base
+    if (plat && base) {
+      if (!base.across) {
+        if (Math.abs(plat.top() - this.y) < 7) return true
+      } else if (reaches() && ((a && a.solid(pa, true)) || (b && b.solid(pb, true)))) return true
     }
-    if (a && (a.solid() || (ladders && a.ladder()))) return true
-    if (b && (b.solid() || (ladders && b.ladder()))) return true
+    if (!reaches()) return false
+    if (a && !a.platform() && (a.solid(pa, true) || (ladders && a.ladder()))) return true
+    if (b && !b.platform() && (b.solid(pb, true) || (ladders && b.ladder()))) return true
     return false
   }
-  /** velocity += acceleration * dt */
+  /* (the SG1 forms the animals still use) */
   protected accelerate(dt: number) {
     this.vx = single(dt * this.ax + this.vx)
     this.vy = single(dt * this.ay + this.vy)
     this.vz = single(dt * this.az + this.vz)
   }
-  /** velocity loses dt * -k of itself, at most all of it */
   protected damp(dt: number, k = -0.3) {
     let f = single(dt * single(k))
     if (f < -1) f = -1
@@ -112,7 +149,6 @@ export abstract class Body {
   protected get speed() {
     return Math.sqrt(this.vz * this.vz + this.vy * this.vy + this.vx * this.vx)
   }
-  /** x += v * dt */
   protected move(dt: number) {
     this.x = single(dt * this.vx + this.x)
     this.y = single(dt * this.vy + this.y)

@@ -12,7 +12,7 @@
      IcyTile               type 0x38: solid; what stands on it slides
    LandTile's fields: +0x1c (a count the refill sets), +0x20 the refill's clock, +0x24 refilling, +0x28 an agent in it,
    +0x2c a dog in it, +0x30 the hole's clock, +0x34 dug (a hole; rock: broken), +0x38 the dig's stage (1..3). */
-import { drawFakeTile, drawTile, Debris, MapObject, type Effect, type GameMap, type Lava } from './map.ts'
+import { drawFakeTile, drawTile, Debris, MapObject, type Effect, type GameMap, type Lava, type Stander } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
 
 /** what the tiles need of the game */
@@ -41,8 +41,6 @@ export type TileGame = {
 export type Occupant = {
   squish(): void
 }
-/** what slots 11 and 13 tell an actor standing there: on ice (Granny+0xdee), in water (+0x34) */
-export type Stander = { onIce: boolean; inWater: boolean }
 
 /* 0x439620: pieces of the skin's dirt picture (whatever the tile) fly off as it is dug or cracked: for each 2-pixel band of the stage, a
    row of 1 or 2 pixel pieces across the cell, thrown away from Granny */
@@ -138,16 +136,6 @@ export abstract class LandTile extends MapObject {
     this.agent = null
     this.dog = null
   }
-  /** slot 23 (0x4357d0) */
-  diggable(_n: number) {
-    return false
-  }
-  /** slot 11 */
-  under(_a: Stander) {}
-  /** slot 12 */
-  slot12() {}
-  /** slot 13 */
-  stoodOn(_a: Stander) {}
   /** slot 26 (0x438ea0) */
   protected tile(map: GameMap, g: CanvasRenderingContext2D, art: { el: HTMLCanvasElement; w: number; h: number }) {
     drawTile(this, map, g, this.col, this.row, art as never)

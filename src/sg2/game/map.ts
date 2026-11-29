@@ -19,6 +19,10 @@ import type { LevelSkin } from './skin.ts'
 export const COLS = 20
 export const ROWS = 14
 
+type V3 = [number, number, number]
+/** what slots 11 and 13 tell an actor standing there: on ice (Granny+0xdee), in water (+0x34) */
+export type Stander = { onIce: boolean; inWater: boolean }
+
 export abstract class MapObject {
   node: XNode | null = null // its /tiles/<n> node
   blasted = false // +0xc: blown up by a bomb (slot 22)
@@ -39,9 +43,13 @@ export abstract class MapObject {
   draw(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
   /** slot 6: the second draw, for the fake tiles (0x436790's second pass) */
   drawAgain(_map: GameMap, _g: CanvasRenderingContext2D, _dt: number) {}
-  /** slot 7 */
-  solid() {
+  /** slot 7: solid at p (`feet`: asked for what is under one's feet; only the platforms look at either) */
+  solid(_p?: V3 | null, _feet?: boolean) {
     return false
+  }
+  /** slot 8 (0x4343b0) */
+  solidish() {
+    return this.solid()
   }
   /** slot 9 */
   ladder() {
@@ -49,9 +57,46 @@ export abstract class MapObject {
   }
   /** slot 10: Granny is on it */
   touched(_granny?: unknown) {}
+  /** slots 11 and 13 (what stands on it is told; 12 is never called): ice, water, the crumbling and fake tiles */
+  under(_a: Stander) {}
+  slot12() {}
+  stoodOn(_a: Stander) {}
+  /** slots 14..17 (0x434420..0x434450): its edges */
+  left() {
+    return this.col << 5
+  }
+  right() {
+    return (this.col + 1) * 0x20
+  }
+  top() {
+    return this.row << 5
+  }
+  bottom() {
+    return (this.row + 1) * 0x20
+  }
+  /** slot 18 (0x434460): a moving platform's cell */
+  platform() {
+    return false
+  }
+  /** slot 19 (0x434470) */
+  velocity(): V3 {
+    return [0, 0, 0]
+  }
+  /** slot 20 (0x434490): the friction of what stands on it */
+  friction() {
+    return single(0.3)
+  }
+  /** slot 21 (0x4344a0): ice */
+  slippery() {
+    return false
+  }
   /** slot 22 (0x4344b0) */
   blast() {
     this.blasted = true
+  }
+  /** slot 23 (0x4344c0): dug by a digger of power n */
+  diggable(_n: number) {
+    return false
   }
   /** slot 24 */
   typeId() {
