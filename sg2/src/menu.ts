@@ -9,6 +9,7 @@ import { ART } from './assetmap.ts'
 import { has } from './archive.ts'
 import { advance } from './cells.ts'
 import { menuSound, music, checkSound, play, volumes, type Channel } from './audio.ts'
+import { GAME } from './ww.ts'
 import {
   artOf,
   pages,
@@ -90,6 +91,10 @@ export class MenuDialog {
     this.old = null
     this.pressed = null
     this.fade = 0
+  }
+  /** 0x43c350 now, not at the next draw (Winter Wonderland's commands, ww.ts) */
+  switchNow(name: string) {
+    this.switchTo(name)
   }
   /* 0x43c350: the page's widgets hide and leave for 30 ticks; the new page's widgets show, the first selectable one
      selected; with no page before, the fade goes to 0 */
@@ -353,7 +358,7 @@ function typeInto(w: InputWidget, c: string) {
 /** the preview pictures (0x43fac0: <previews>/<adventure>/<level + 1>.png; none, or no level: a black 213 x 154). The game
     saves one each time a level starts; here those are kept in the browser's storage, by "<adventure>/<n>". */
 const previews = new Map<string, HTMLCanvasElement>()
-const STORE = 'sg2-preview-'
+const STORE = `${GAME}-preview-`
 const black = canvas(0xd5, 0x9a)
 black.getContext('2d')!.fillRect(0, 0, 0xd5, 0x9a)
 function previewOf(id: string | null) {

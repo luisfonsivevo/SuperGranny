@@ -19,6 +19,7 @@ import { ART } from './assetmap.ts'
 import { volumes, setMusic, getMusic } from './audio.ts'
 import { setFullscreen, isFullscreen, fsAvailable } from './settings.ts'
 import type { Game } from './game/game.ts'
+import * as ww from './ww.ts'
 
 /** one entry of the level list (app+0x144, 0x4277d0) */
 type CursorCell = { x: number; y: number; w: number; h: number; px: number; py: number }
@@ -54,9 +55,9 @@ const EDITOR = new Set([
   'table_up',
   'table_down',
 ])
-const PLAYERS = 'sg2-players' // the five profile<n>.dat and lastprofile.dat
-const ADVENTURE = 'sg2-adventure-' // + the adventure's name: its adventure.dat
-const SCORES = 'sg2-scores' // scores.dat: [name, score], highest first, at most 100
+const PLAYERS = `${ww.GAME}-players` // the five profile<n>.dat and lastprofile.dat
+const ADVENTURE = `${ww.GAME}-adventure-` // + the adventure's name: its adventure.dat
+const SCORES = `${ww.GAME}-scores` // scores.dat: [name, score], highest first, at most 100
 
 /** atoi */
 const atoi = (s: string) => {
@@ -143,7 +144,7 @@ export class App implements MenuApp {
   /* the players: +0x21a4 names, +0x21d4 which exist, +0x17c the current one, +0x21de no player exists */
   private players: (Profile | null)[] = [null, null, null, null, null]
   private cur = 0
-  private none = true
+  none = true
 
   /* 0x424fe0(app, "assets/maps/"): the maps 1.map, 2.map, ... in order, as long as the next one is there; each entry has
      the map's <name> and <skin> */
@@ -424,6 +425,7 @@ export class App implements MenuApp {
   command(t: string, _from?: Widget) {
     const g = this.game
     const open = (p: string) => this.menu.open(p)
+    if (ww.command(this, t)) return // ww.ts: Winter Wonderland's commands
     switch (t) {
       case 'back':
         if (this.menu.last) open(this.menu.last) // 0x43c300: back to the page before
@@ -547,6 +549,7 @@ export class App implements MenuApp {
       case 'gameover_post':
         // Granny's Quest: the score into the high scores (0x421ac0), then their page; an adventure: the main menu
         if (!this.main) return open('mainmenu')
+        if (ww.noHighScore(this)) return open('try_normal') // ww.ts
         this.addHighScore(g?.score ?? 0)
         this.loadHighScores()
         open('highscores')
@@ -616,6 +619,7 @@ export class App implements MenuApp {
     this.main = true
     this.menu.open('none')
     this.game?.setLives(5)
+    ww.startQuest(this) // ww.ts: Easy Mode's lives, the cutscenes shown again
     this.game?.start(i)
   }
   /** 0x41a6d0: the window loses the focus: a level being played pauses, and Granny's keys are let go */

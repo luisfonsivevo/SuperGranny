@@ -34,6 +34,7 @@ import { ftol, cellOf, rand, randUnit, single } from './float.ts'
 import { Debris, MapObject, type Effect, type GameMap } from './map.ts'
 import { AnimEffect, Sparkle, TextEffect, Thrown, type ThrowGame } from './effects.ts'
 import type { Granny } from './granny.ts'
+import { TRAP_EATS } from '../ww.ts'
 
 type V3 = [number, number, number]
 
@@ -659,11 +660,14 @@ export class Vine extends MapObject {
 }
 
 /* ---- the agent trap: a seed Granny waters into a flower that eats an agent ---- */
+/** the agent trap's full state, after its eating ones */
+const FULL = 3 + TRAP_EATS.length
 export class AgentTrap extends MapObject {
   type = 20
   private anim!: Animator // +0x1c
   private water!: Animator // +0x20
-  /** +0x24: 0 seed, 1 growing, 2 open, 3 eating a gorilla, 4 a tiki man, 5 a robocat, 6 full */
+  /** +0x24: 0 seed, 1 growing, 2 open, 3.. eating one of TRAP_EATS (a gorilla, a tiki man, a robocat; ww.ts: a gnome),
+      then full (6; Winter Wonderland: 7) */
   private state = 0
   watered = false // +0x28
   private thrown = false // +0x29
@@ -693,7 +697,7 @@ export class AgentTrap extends MapObject {
     switch (this.state) {
       case 0:
       case 2:
-      case 6:
+      case FULL:
         a.advance(dt, true)
         break
       case 1:
@@ -702,12 +706,10 @@ export class AgentTrap extends MapObject {
           a.play('idle', 1)
         }
         break
-      case 3:
-      case 4:
-      case 5:
+      default:
         if (!a.advance(dt, false)) {
-          a.play(['caught_idle_gorilla', 'caught_idle_tikiman', 'caught_idle_robocat'][this.state - 3], 1)
-          this.state = 6
+          a.play('caught_idle_' + TRAP_EATS[this.state - 3], 1)
+          this.state = FULL
         }
         break
     }
@@ -754,9 +756,8 @@ export class AgentTrap extends MapObject {
   /** 0x444fe0: an agent (by its name) in it: eaten if it is open, "eat_<name>" */
   eat(name: string) {
     if (this.state !== 2) return false
-    if (name === 'robocat') this.state = 5
-    else if (name === 'tikiman') this.state = 4
-    else if (name === 'gorilla') this.state = 3
+    const i = TRAP_EATS.indexOf(name)
+    if (i >= 0) this.state = 3 + i
     this.anim.play('eat_' + name, 1)
     return true
   }

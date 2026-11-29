@@ -1,5 +1,6 @@
 /* Developer helpers, installed only when the page is served from localhost or opened from a file:/// URL. */
 import type { App } from './app.ts'
+import { GAME } from './ww.ts'
 
 type Tool = { fn: (...a: never[]) => void; doc: string }
 
@@ -30,6 +31,6 @@ export function installDevTools(app: App) {
   }
   const g = globalThis as unknown as Record<string, unknown>
   for (const [k, t] of Object.entries(tools)) g[k] = t.fn
-  console.log('[sg2] dev tools (localhost / file:/// only):')
+  console.log(`[${GAME}] dev tools (localhost / file:/// only):`)
   for (const t of Object.values(tools)) console.log(t.doc)
 }

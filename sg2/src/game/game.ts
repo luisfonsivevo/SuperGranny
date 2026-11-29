@@ -91,7 +91,7 @@ export class Game implements ThrowGame {
   private drMeowT = 0
   private drMeowSaid = false
   /** +0x4cc: the cutscene shown last */
-  private cutsceneShown = 0
+  cutsceneShown = 0
   /** +0x4b4: <time_bonus_multiplier> */
   private timeBonus = 0
   /** +0x4bc: a bonus level's clock */
