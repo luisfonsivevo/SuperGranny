@@ -32,6 +32,9 @@ const TYPES: Record<string, string> = {
   '.css': 'text/css',
 }
 
+// the dev and preview servers' responses are never cached, so a change to a game's code or files shows on reload
+const NO_CACHE = { 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache', Expires: '0' }
+
 function gameAssets(): Plugin {
   let outDir = ''
   return {
@@ -50,6 +53,7 @@ function gameAssets(): Plugin {
         const file = join(ROOT, m[1], 'assets', rel)
         if (!existsSync(file) || !statSync(file).isFile()) return next()
         res.setHeader('Content-Type', TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream')
+        for (const [k, v] of Object.entries(NO_CACHE)) res.setHeader(k, v)
         const bytes = readFileSync(file)
         res.end(isHelpPage(rel) ? asciiHelpPage(bytes) : bytes)
       })
@@ -73,6 +77,8 @@ export default defineConfig({
   base: './',
   // each game's assets are served by gameAssets, not a shared public folder
   publicDir: false,
+  server: { headers: NO_CACHE },
+  preview: { headers: NO_CACHE },
   build: {
     rollupOptions: {
       input: Object.fromEntries([['index', resolve(ROOT, 'index.html')], ...GAMES.map(g => [g, resolve(ROOT, g, 'index.html')])]),
