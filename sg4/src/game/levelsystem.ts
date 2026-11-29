@@ -27,6 +27,21 @@ export class LevelSystem extends System {
   bonusPoints = 0 // +0x1c8
   bonusPending = false
   lives = 5
+  /** vtable +0x2c (0x44bc80 calls it when the level is cleared): the level's counts start again */
+  reset() {
+    this.grannies = []
+    this.granny = null
+    this.exit = null
+    this.cats = []
+    this.collectibles = 0
+    this.hidden = []
+    this.catsLeft = 0
+    this.rescued = 0
+    this.got = 0
+    this.finished = false
+    this.started = false
+    this.bonusPending = false
+  }
   /** 0x4517e0: a collectible taken; the level's last one brings menus/collectibles_bonus.txt and 500 points */
   collectibleGained(_g: GameObject) {
     this.got++
@@ -42,6 +57,30 @@ export class LevelSystem extends System {
   }
   constructor() {
     super('LEVS')
+  }
+  /** 0x453560: a granny lost: in the editor's test, back to it; with no lives left, menus/game_over.txt (its answers:
+      3 the menu, 2 again, 4 the high scores: the level's results 2, 9, 10); else a life less and the level again
+      (RLOD) */
+  async grannyDied(_g: GameObject) {
+    const L = this.man as unknown as { result: number; message(c: string): Promise<void> }
+    if (this.editing) {
+      L.result = 2
+      return
+    }
+    if (this.bonus) {
+      this.finish()
+      return
+    }
+    if (this.lives === 0) {
+      const { showModal } = await import('../menu.ts')
+      const r = await showModal('menus/game_over.txt', '', true)
+      L.result = r === 3 ? 2 : r === 2 ? 9 : r === 4 ? 10 : L.result
+      return
+    }
+    this.lives--
+    this.man
+      .system<import('../engine/systems.ts').MessageSystem>('MSGS')!
+      .post(this.man as unknown as import('../engine/systems.ts').Receiver, 'RLOD', 0)
   }
   /** 0x451dc0: a granny in the exit (TODO: her points) */
   grannyIn(_g: GameObject) {}

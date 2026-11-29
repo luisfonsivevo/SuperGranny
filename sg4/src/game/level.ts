@@ -118,6 +118,11 @@ export class Level extends ObjectsManager {
     else if (k === 'BonusTime') this.levs().bonusTime = Math.fround(parseFloat(v) || 0)
     else if (k === 'Name') this.name = v
   }
+  /** 0x44bc80 */
+  override clear() {
+    super.clear()
+    this.levs()?.reset()
+  }
   /** 0x44bd80 */
   override loaded() {
     const levs = this.levs()
@@ -125,8 +130,11 @@ export class Level extends ObjectsManager {
     if (m) music(m)
     levs.started = true
   }
-  /** 0x44e670: the level's events */
-  async message(_code: string, _param: unknown) {}
+  /** 0x44e670: the level's events (RLOD: the level again) */
+  async message(code: string, _param: unknown) {
+    if (code === 'RLOD') await this.load(this.levelFile, true)
+  }
+  levelFile = '' // the level file played
   /** 0x44ba70 */
   value(_code: string) {
     return ''
@@ -221,6 +229,7 @@ export async function playLevel(file: string, n = 1) {
   const p = new GameProc()
   level!.number = n
   if (!has(file)) throw new Error('no level ' + file)
+  level!.levelFile = file
   await level!.load(file, true)
   return run(p)
 }

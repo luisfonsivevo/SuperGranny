@@ -415,6 +415,20 @@ export class Grandma extends BaseCharacter {
       if (!this.busy) (this.man.system('LEVS') as { finish?: () => void }).finish?.()
       return true
     }
+    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+    if (this.dead) {
+      const n = this.newt()
+      this.busy = true
+      if (n) {
+        n.vy = 0
+        n.gravity = false
+      }
+      if (this.sprite().anim.ended()) {
+        levs.grannyDied(this)
+        this.dead = true
+        return false
+      }
+    }
     const c = this.coli()!
     if (this.landed || this.bars) {
       c.canStandOnLadder = true
@@ -431,7 +445,8 @@ export class Grandma extends BaseCharacter {
     if (this.digging) this.dig()
     this.actWas = this.act
     this.act = this.use = false
-    return this.movableUpdate()
+    if (!this.movableUpdate()) levs.grannyDied(this)
+    return true
   }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v10?.(this, v, m as CollisionChunk, t as CollisionChunk)
