@@ -15,10 +15,10 @@
      AgentTrap         vtable 0x4358d0  type 20 (init 0x41e520, start 0x41e4d0, draw 0x41e6b0, touched 0x41e7f0,
                                                   watered 0x41e780, eats 0x41e7b0)
      SuperBonusFlower  vtable 0x4358f4  type 21 (init 0x41eab0, draw 0x41ec90, touched 0x41ec50, woken 0x41ea30)
-     PowerupSpawn      vtable 0x43591c  types 22..26 (init 0x41f200, start 0x41f1e0, makes its Powerup 0x41f230)
+     PowerupSpawn      vtable 0x43591c  type 0 (tiles 22..26) (init 0x41f200, start 0x41f1e0, makes its Powerup 0x41f230)
      Vine              vtable 0x4358ac  type 27 (init 0x41e2c0, start 0x41e2a0, draw 0x41e470, a ladder 0x414080,
                                                   grows 0x41e3d0)
-     Pirate            vtable 0x435944  type 28: the bonus heart (init 0x41f280, draw 0x41f690, touched 0x41f470)
+     Pirate            vtable 0x435944  type 0 (tile 28): the bonus heart (init 0x41f280, draw 0x41f690, touched 0x41f470)
      LightSwitch       vtable 0x435b6c  type 0 (ctor 0x41f720, start 0x41f910, draw 0x41f950)
    and the Powerup actor (vtable 0x435b04, init 0x41fad0, update 0x41fcf0; actor type 4) a PowerupSpawn makes. */
 import type { Img } from '../archive.ts'
@@ -79,10 +79,10 @@ export class GrannySpawn extends MapObject {
   constructor(private game: ObjGame) {
     super()
   }
-  start(map: GameMap, col: number, row: number) {
+  async start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     map.grannySpawn = this
-    void this.game.makeGranny(child(this.node, 'granny')!, this)
+    await this.game.makeGranny(child(this.node, 'granny')!, this)
   }
 }
 export class CatSpawn extends MapObject {
@@ -91,12 +91,12 @@ export class CatSpawn extends MapObject {
   constructor(private game: ObjGame) {
     super()
   }
-  start(map: GameMap, col: number, row: number) {
+  async start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     if (!this.occupied) return
     const cs = child(this.node, 'cats')!
     const n = cs.kids.length
-    void this.game.makeCat(cs.kids[ftol(randUnit() * n)], this)
+    await this.game.makeCat(cs.kids[ftol(randUnit() * n)], this)
   }
 }
 export class DogSpawn extends MapObject {
@@ -104,9 +104,9 @@ export class DogSpawn extends MapObject {
   constructor(private game: ObjGame) {
     super()
   }
-  start(map: GameMap, col: number, row: number) {
+  async start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    void this.game.makeDog(child(this.node, 'spawn')!, this)
+    await this.game.makeDog(child(this.node, 'spawn')!, this)
   }
 }
 export class AgentSpawn extends MapObject {
@@ -114,9 +114,9 @@ export class AgentSpawn extends MapObject {
   constructor(private game: ObjGame) {
     super()
   }
-  start(map: GameMap, col: number, row: number) {
+  async start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    void this.game.makeAgent(child(this.node, 'spawn')!, this)
+    await this.game.makeAgent(child(this.node, 'spawn')!, this)
   }
 }
 export class AgentRespawn extends MapObject {
@@ -735,27 +735,27 @@ export class SuperBonusFlower extends MapObject {
 /* ---- the powerups ---- */
 export class PowerupSpawn extends MapObject {
   private spawnNode!: XNode // +0x18
-  constructor(
-    private game: ObjGame,
-    type: number,
-  ) {
+  type = 0
+  constructor(private game: ObjGame) {
     super()
-    this.type = type
   }
   async init(n: XNode) {
     this.spawnNode = child(n, 'spawn')!
     return true
   }
-  start(map: GameMap, col: number, row: number) {
+  async start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.respawn()
+    await this.make()
   }
   slot9() {
     return true
   }
+  private async make() {
+    this.game.addActor(await Powerup.make(this.game, this.spawnNode, this))
+  }
   /** slot 9 (0x24): makes its powerup */
   respawn() {
-    void Powerup.make(this.game, this.spawnNode, this).then((p) => this.game.addActor(p))
+    void this.make()
   }
 }
 export class Powerup {
@@ -794,7 +794,7 @@ export class Powerup {
 
 /* ---- the bonus heart ---- */
 export class Pirate extends MapObject {
-  type = 28
+  type = 0
   private anim!: Animator // +0x18
   private taken = false // +0x1c
   private font!: Font // +0x20

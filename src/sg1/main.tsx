@@ -8,6 +8,7 @@ import { loadMenuArt, artCount } from './assetmap.ts'
 import { LoadScreen } from './loadscreen.ts'
 import { loadSettings } from './settings.ts'
 import { Game } from './game/game.ts'
+import { node } from './db.ts'
 import './style.css'
 
 /* The loading screen is up first and counts the load steps: the game's data as it downloads, then each image the menus
@@ -39,6 +40,7 @@ async function boot() {
   const app = new Application()
   const game = new Game(app)
   app.init(game)
+  await game.init(node('game')!)
   const n = fonts.length + artCount()
   let done = 0
   const advance = async () => {

@@ -19,6 +19,7 @@ import type { Effect } from './map.ts'
 import type { Grass, Rock } from './tiles.ts'
 import { fontOf, type Font } from '../ui.ts'
 import { pic } from './skin.ts'
+import { widthOf } from './hud.ts'
 import type { Text } from '../menu.ts'
 
 export const KEY_L = 1,
@@ -43,9 +44,8 @@ export type GrannyGame = ThrowGame & {
   /** 0x410c10: an item picked up (the tutorial's tips); 0x410cc0: her item ran out */
   pickedUp(item: number): void
   itemTimedOut(): void
-  /** draws text on the screen in a font (FUN_00428db0) */
-  text(font: Font, s: string, x: number, y: number): void
-  textWidth(font: Font, s: string): number
+  /** the screen's words this frame */
+  texts: Text[]
 }
 
 const dist = (vx: number, vy: number, vz: number) => Math.sqrt(vz * vz + vy * vy + vx * vx)
@@ -181,13 +181,17 @@ export class Granny extends Body {
   leave() {
     this.state = 0x12
   }
+  /** 0x42b870 */
+  kind() {
+    return 0
+  }
   /** she has an item and where it came from */
   get itemFrom() {
     return this.itemSpawn
   }
 
   /** 0x40ae40: false once she is gone (dead, the page shown) */
-  update(g: CanvasRenderingContext2D, dt: number, texts: Text[]): boolean {
+  update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.ax = this.ay = this.az = 0
     if (this.state === 0x12) return true
     // the cell she is in: touched when she comes into it; a solid one lifts her a pixel and she is updated again
@@ -199,7 +203,7 @@ export class Granny extends Body {
         cell.touched()
         if (cell.solid()) {
           this.y = single(this.y - 1)
-          return this.update(g, dt, texts)
+          return this.update(g, dt)
         }
       }
     }
@@ -424,7 +428,7 @@ export class Granny extends Body {
       this.state = 0x10
       this.game.died('', 'You fell into the abyss', 'Good one')
     }
-    return this.animate(g, dt, texts)
+    return this.animate(g, dt)
   }
 
   /* standing (on the ground, the bars, or in a cell of bars she came into) */
@@ -563,7 +567,7 @@ export class Granny extends Body {
   }
 
   /* the animations, her drawing, the arrow over her at the start, and her item's clock */
-  private animate(g: CanvasRenderingContext2D, dt: number, texts: Text[]): boolean {
+  private animate(g: CanvasRenderingContext2D, dt: number): boolean {
     let a = this.cur
     const both = (loop: boolean) => {
       this.left.advance(dt, loop)
@@ -714,8 +718,8 @@ export class Granny extends Body {
           const s = String(ftol(this.itemTime * single(1 / 30)))
           // over her head, or at her feet near the top of the screen
           const up = this.y < 48 ? 0 : 48
-          const w = Math.trunc(this.game.textWidth(this.font, s) / 2)
-          texts.push({ font: this.font, text: s, x: ftol(this.x - w), y: ftol(this.y - up) })
+          const w = Math.trunc(widthOf(this.font, s) / 2)
+          this.game.texts.push({ font: this.font, text: s, x: ftol(this.x - w), y: ftol(this.y - up) })
         } else {
           this.game.itemTimedOut()
           this.drop(true)

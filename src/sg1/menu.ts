@@ -382,24 +382,58 @@ function slide(w: TextWidget | LinkWidget, dt: number) {
   if (w.on && (w.dir < 0 ? v < 0 : 0 < v)) w.off = 0
 }
 
-/** the preview pictures (0x41b480: previews\<map, . as _>.png; none: a black 213 x 154) */
+/** the preview pictures (0x41b480: previews\<map, . as _>.png; none: a black 213 x 154). The game saves one the first time
+    a level is played (0x409870); here those are kept in the browser's storage. */
 const previews = new Map<string, HTMLCanvasElement>()
+const STORE = 'sg1-preview-'
 function previewOf(map: string) {
   let c = previews.get(map)
   if (!c) {
     c = canvas(0xd5, 0x9a)
     c.getContext('2d')!.fillRect(0, 0, 0xd5, 0x9a)
     previews.set(map, c)
-    const path = 'previews/' + map.replace(/\./g, '_') + '.png'
-    if (has(path))
-      image({ b: path }).then(im => {
-        const p = previews.get(map)!
-        p.width = im.w
-        p.height = im.h
-        p.getContext('2d')!.drawImage(im.el, 0, 0)
-      })
+    const name = map.replace(/\./g, '_')
+    const path = 'previews/' + name + '.png'
+    let saved: string | null = null
+    try {
+      saved = localStorage.getItem(STORE + name)
+    } catch {
+      /* no storage */
+    }
+    const show = (el: CanvasImageSource, w: number, h: number) => {
+      const p = previews.get(map)!
+      p.width = w
+      p.height = h
+      p.getContext('2d')!.drawImage(el, 0, 0)
+    }
+    if (has(path)) image({ b: path }).then(im => show(im.el, im.w, im.h))
+    else if (saved) {
+      const im = new Image()
+      im.onload = () => show(im, im.width, im.height)
+      im.src = saved
+    }
   }
   return c
+}
+/** whether a level (its map file) has a preview */
+export function hasPreview(map: string) {
+  const name = map.replace(/\./g, '_')
+  if (has('previews/' + name + '.png')) return true
+  try {
+    return localStorage.getItem(STORE + name) !== null
+  } catch {
+    return false
+  }
+}
+/** 0x409870's file: a level's preview, made from its first frame */
+export function savePreview(map: string, pic: HTMLCanvasElement) {
+  const name = map.replace(/\./g, '_')
+  try {
+    localStorage.setItem(STORE + name, pic.toDataURL('image/png'))
+  } catch {
+    /* no storage */
+  }
+  previews.delete(map)
 }
 
 /** slot 2 */

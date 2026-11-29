@@ -22,8 +22,8 @@ export abstract class MapObject {
   async init(_node: XNode): Promise<boolean> {
     return true
   }
-  /** slot 2: the map starts (or restarts); spawns make their actors here */
-  start(_map: GameMap, col: number, row: number) {
+  /** slot 2: the map starts (or restarts); spawns make their actors here (in turn: the map waits for each) */
+  start(_map: GameMap, col: number, row: number): void | Promise<void> {
     this.col = col
     this.row = row
   }
@@ -73,11 +73,11 @@ export class GameMap {
     return this.grid[Math.min(r, 13) + c * ROWS]
   }
   /** 0x414ae0: every cell's start, a row at a time */
-  start() {
+  async start() {
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
-        if (o) o.start(this, c, r)
+        if (o) await o.start(this, c, r)
       }
   }
   /** 0x415430: a random agent respawn point */

@@ -105,7 +105,7 @@ export class App implements MenuApp {
       case 'label_points':
         return 'Total Points : ' + (g?.score ?? 0)
       case 'timer_points':
-        return 'Bonus Timer : ' + ftol((g?.timer ?? 0) / 10)
+        return 'Bonus Timer : ' + Math.trunc(ftol(g?.timer ?? 0) / 10)
       case 'flowers_found':
         return g?.flowersText() ?? ''
       case 'ranking':
@@ -118,6 +118,33 @@ export class App implements MenuApp {
         return this.msg[2]
     }
     return 'Not Handled'
+  }
+  /** 0x410410: the name the HUD shows for the level at `i` of the list */
+  levelName(i: number) {
+    const e = this.maps[i < 0 ? 0 : Math.min(i, this.maps.length)]
+    if (!e) {
+      progress.highest = 4
+      return 'error'
+    }
+    return e.name
+  }
+  /** 0x410570: a level reached: the highest level goes up to it, and the selector to the highest */
+  reached(i: number) {
+    if (progress.highest < i) progress.highest = i
+    if (this.maps.length <= progress.highest) progress.highest = this.maps.length - 1
+    this.selected = progress.highest
+  }
+  /** 0x40dc00 */
+  save() {
+    saveSettings()
+  }
+  /** 0x40f340: Granny died (only while no menu is up): a life goes, and a page says how, or the game is over */
+  grannyDied(m1: string, m2: string, m3: string) {
+    const g = this.game
+    if (!g || this.menu.busy()) return
+    this.msg = [m1, m2, m3]
+    g.setLives(g.lives - 1)
+    this.menu.open(g.lives < 1 ? (g.tournament ? 'tournament_gameover' : 'gameover') : 'grannydied')
   }
   /** a UILevelPreviewPane's callback (0x40f8f0 "highest_level"): the file of the selector's level */
   callback(name: string) {
@@ -297,8 +324,10 @@ export class App implements MenuApp {
   frame(g: CanvasRenderingContext2D, dt: number): Text[] {
     cursor.hand = false
     const game = this.game
-    if (!this.menu.busy()) game?.update(g, dt)
-    else if (game?.active) game.update(g, 0)
+    if (!this.menu.busy()) {
+      game?.update(g, dt)
+      game?.updateTips(g, dt)
+    } else if (game?.active) game.update(g, 0)
     else if (this.bg) {
       // the background tile, moving one pixel a tick down and right
       const im = ART[this.bg.key],
@@ -310,7 +339,7 @@ export class App implements MenuApp {
       for (let i = -1, x = -w; i < ftol(640 / w); i++, x += w)
         for (let j = -1, y = -h; j < ftol(480 / h) + 1; j++, y += h) g.drawImage(im.el, o + x, o + y)
     }
-    const texts = game ? game.texts() : []
+    const texts = game ? game.texts : []
     return texts.concat(this.menu.draw(g, dt))
   }
 }
