@@ -291,6 +291,13 @@ export class App implements MenuApp {
     }
   }
 
+  /** 0x40d340: the window loses the focus: a level being played pauses, and Granny's keys are let go */
+  deactivate() {
+    const g = this.game
+    if (!g || !g.active) return
+    if (!this.menu.busy()) this.menu.open('paused')
+    g.blur()
+  }
   /** the app's keys (0x40d3d0): O the in-game menu (open/close), Escape the window back from fullscreen, F pauses and
       switches the screen mode, H the help, P pause/resume, Q the "end the game?" page; F2's screenshot is left out */
   key(code: string) {

@@ -109,7 +109,10 @@ export default function App({ app }: { app: Application }) {
     const keyUp = (e: KeyboardEvent) => app.game?.key(e.code, false)
     const blur = () => {
       mouse.held = false
-      app.game?.blur()
+      app.deactivate()
+    }
+    const vis = () => {
+      if (document.hidden) blur()
     }
     const el = stage.current!
     el.addEventListener('pointermove', move)
@@ -119,7 +122,9 @@ export default function App({ app }: { app: Application }) {
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', keyUp)
     window.addEventListener('blur', blur)
+    document.addEventListener('visibilitychange', vis)
     return () => {
+      document.removeEventListener('visibilitychange', vis)
       cancelAnimationFrame(raf)
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerdown', down)

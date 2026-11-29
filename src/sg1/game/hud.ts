@@ -9,6 +9,7 @@ import { fontOf, type Font } from '../ui.ts'
 import { mouse, cursor, type Text } from '../menu.ts'
 import { SoundList } from './anim.ts'
 import { pic } from './skin.ts'
+import { randUnit } from './float.ts'
 
 type Box = { x: number; y: number; w: number; h: number }
 const num = (n: XNode | null, k: string) => parseInt(n?.attrs[k] ?? '0', 10) | 0
@@ -60,6 +61,8 @@ export class Hud {
     h.extraLife = new SoundList(child(sfx, 'extralife')!)
     h.over = new SoundList(child(sfx, 'ingamemouseover')!)
     h.click = new SoundList(child(sfx, 'ingamemouseclick')!)
+    // the salt of the scrambled copies (+0x6c): unused here, but the rand() it draws is kept
+    randUnit()
     h.hover = false
     return h
   }
