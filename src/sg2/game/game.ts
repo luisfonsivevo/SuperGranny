@@ -13,7 +13,7 @@ import { child, parseXml, at, textOf } from '../xml.ts'
 import { node } from '../db.ts'
 import { text, has } from '../archive.ts'
 import { music } from '../audio.ts'
-import { savePreview, hasPreview } from '../menu.ts'
+import { savePreview } from '../menu.ts'
 import { Animator, SoundList, spoken, voice } from './anim.ts'
 import { AnimEffect, type ThrowGame } from './effects.ts'
 import { rand, randUnit, ftol, single } from './float.ts'
@@ -478,12 +478,13 @@ export class Game implements ThrowGame {
     return ' ' // the mini-games' results (app+0x211c, 'newcatbounce'/'newcatgrab'): no page reaches them (the unlinked <newmini>)
   }
 
-  /** 0x414890: the level's picture for the level selector, made the first time the level is played; and the highest
+  /** 0x414890: the level's picture for the level selector, made (again) each time the level starts; and the highest
       level reached goes up to this one */
   private preview() {
     this.app.reached(this.level)
-    const name = this.mapName
-    if (hasPreview(name) || !this.skin) return
+    // <adventure>/<level + 1>, as the selector's pane reads it (0x43fac0); written each time a level starts
+    const name = `${this.app.adventure}/${this.level + 1}`
+    if (!this.skin) return
     const c = document.createElement('canvas')
     c.width = 640
     c.height = 480

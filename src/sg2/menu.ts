@@ -347,7 +347,7 @@ function typeInto(w: InputWidget, c: string) {
 }
 
 /** the preview pictures (0x43fac0: <previews>/<adventure>/<level + 1>.png; none, or no level: a black 213 x 154). The game
-    saves one the first time a level is played; here those are kept in the browser's storage, by "<adventure>/<n>". */
+    saves one each time a level starts; here those are kept in the browser's storage, by "<adventure>/<n>". */
 const previews = new Map<string, HTMLCanvasElement>()
 const STORE = 'sg2-preview-'
 const black = canvas(0xd5, 0x9a)
@@ -377,14 +377,6 @@ function previewOf(id: string | null) {
     }
   }
   return c
-}
-/** whether a level ("<adventure>/<n>") has a preview */
-export function hasPreview(id: string) {
-  try {
-    return localStorage.getItem(STORE + id) !== null
-  } catch {
-    return false
-  }
 }
 /** a level's preview, made from its first frame */
 export function savePreview(id: string, pic: HTMLCanvasElement) {
