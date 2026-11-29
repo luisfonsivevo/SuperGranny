@@ -75,9 +75,75 @@ export class BaseCollidable extends GameObj {
 /** Land (dirt), Rock, SuperRock */
 export class Land extends BaseCollidable {
   override readonly cls: string = 'Land'
-  dig = 0 // +0x48: how far it is dug
-  timer = -1 // +0x4c: while dug, the time until it grows back
+  dig = 0 // +0x48: how far it is dug (32: a hole)
+  timer = -1 // +0x4c: while a hole, the time until it grows back
+  digging = false // +0x50: being dug this update
+  breaks = false // +0x51: gone once dug
+  hard = false // +0x52
+  digSpeed = 0 // +0x54
   hold = false // +0x58
+  regrown = false // +0x59
+  digger: GameObject | null = null // +0x5c
+  /** 0x43c6b0 */
+  override message(code: string) {
+    if (code === 'DIG1') {
+      this.digSpeed = 44
+      this.digging = true
+      this.breaks = false
+      this.hard = false
+    } else if (code === 'DIG2') {
+      this.digSpeed = 96
+      this.digging = true
+      this.hard = true
+    } else if (code === 'BLOW') {
+      this.land()?.hide()
+      this.timer = 10
+    }
+  }
+  /** 0x43c720: the hole's look: past 32 gone, past 24 DIG3, past 12 DIG2, past 0 DIG1 */
+  setDig(v: number) {
+    this.dig = v
+    const l = this.land()
+    if (!l) return
+    if (v > 32) l.hide()
+    else if (v > 24) l.dig = 'DIG3'
+    else if (v > 12) l.dig = 'DIG2'
+    else if (v > 0) l.dig = 'DIG1'
+    else if (v === 0) l.dig = ''
+  }
+  /** 0x43e170: dug while asked each update; a hole for 10 seconds, then back; a partial dig fills back at 64 a second */
+  override update(dt: number) {
+    const c = this.coli()!
+    const levs = this.man.system<LevelSystem>('LEVS')!
+    this.regrown = false
+    if (this.timer > 0 && levs.started) {
+      this.timer = f(this.timer - dt)
+      if (this.timer < 0) {
+        this.land()?.show()
+        c.disabled = false
+        c.helper = false
+        this.setDig(this.dig)
+        this.hold = false
+        this.regrown = true
+      }
+    }
+    if (this.timer < 0 && this.digging) {
+      const v = f(this.digSpeed * dt + this.dig)
+      this.setDig(v)
+      if (v > 32) {
+        this.dig = 0
+        this.timer = 10
+        c.helper = true
+        if (this.breaks) this.dead = true
+      }
+    }
+    if (!(this.timer > 0) && this.dig > 0 && !this.digging) {
+      const v = f(this.dig - dt * 64)
+      this.setDig(v > 0 ? v : 0)
+    }
+    this.digging = false
+    return true
+  }
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v27')(this, o, v, t, m)
   }

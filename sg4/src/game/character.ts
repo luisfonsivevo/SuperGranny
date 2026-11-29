@@ -9,7 +9,7 @@
      is held; the first update of one is its "pressed" flag. */
 import { SpriteRenderChunk } from '../engine/systems.ts'
 import { play as playSound, rand } from '../engine/sound.ts'
-import { CELL, CollisionsSystem, type Vec, type CollisionChunk } from '../engine/systems.ts'
+import { CELL, CollisionsSystem, MessageSystem, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
 import type { GameObject } from '../engine/objects.ts'
@@ -355,6 +355,59 @@ export class Grandma extends BaseCharacter {
     o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(this.name.toLowerCase() + facing, false, true)
     ;(this.man.system('LEVS') as { grannyIn?: (g: GameObject) => void }).grannyIn?.(this)
   }
+  act = false // +0xa0: ACTV this update
+  digging = false // +0xa1
+  use = false // +0xa2
+  actWas = false // +0xa4
+  /** 0x42c4a0 */
+  override message(code: string, param?: unknown) {
+    super.message(code, param)
+    if (code === 'ACTV' && !this.dead) this.act = true
+    else if (code === 'USE\0' && !this.dead) this.use = true
+  }
+  /** 0x42f6c0 (its dig): the tile below beside her, on her facing's side, dug while the key is held, when it can be
+      dug (canDig1) and nothing solid that cannot be dug under is beside her there; else her "cannot dig" sound */
+  private dig() {
+    const p = this.pos()!,
+      c = this.coli()!
+    const coli = this.man.system<CollisionsSystem>('COLI')!
+    const cx = Math.trunc(Math.floor(p.x / CELL)),
+      cy = Math.trunc(Math.floor(p.y / CELL))
+    const sx = p.facing === 0 ? cx - 1 : cx + 1
+    const px = p.facing === 0 ? p.x + c.x0 - 14 : p.x + c.x1 + 14
+    const py = (cy + 1 + 0.5) * CELL
+    let best: CollisionChunk | null = null,
+      far = 0
+    for (const o of coli.at(px, py)) {
+      if (o.helper) continue
+      const d = Math.abs(p.x - (o.pos.x + o.x0 + (o.pos.x + o.x1)) * 0.5)
+      if (far < d) {
+        far = d
+        best = o
+      }
+    }
+    let ok = false
+    if (best && best.canDig1) {
+      let blocked = false
+      if (sx < 25 && cy < 17 && sx >= 0 && cy >= 0)
+        for (const o of coli.cell(sx, cy)) if (!o.helper && o.solid && !o.canDigUnder) blocked = true
+      if (!blocked) {
+        ;(best.obj as { digger?: GameObject }).digger = this
+        this.man.system<MessageSystem>('MSGS')!.post(best.obj, 'DIG1', 0)
+        ok = true
+      }
+    }
+    if (!ok) {
+      if (!this.actWas) {
+        const who = this.name.toLowerCase()
+        playSound(who + (best && !best.canDig1 ? '_cannotdig_rock' : '_cannotdig'))
+      }
+      this.digging = false
+      return
+    }
+    this.busy = true
+    this.play('dig', true, true)
+  }
   override update(dt: number) {
     if (this.exiting) {
       this.busyTime = f(this.busyTime - dt)
@@ -369,6 +422,15 @@ export class Grandma extends BaseCharacter {
       c.canMonkeyWalk = true
     }
     if (!this.characterUpdate(dt)) return true
+    if (!this.landed) this.act = this.use = this.digging = false
+    if (this.act) {
+      this.digging = true
+      this.newt()!.vx = 0
+    }
+    if (this.lU || this.lD || this.lL || this.lR) this.digging = false
+    if (this.digging) this.dig()
+    this.actWas = this.act
+    this.act = this.use = false
     return this.movableUpdate()
   }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
