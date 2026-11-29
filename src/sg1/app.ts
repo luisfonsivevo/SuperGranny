@@ -260,7 +260,9 @@ export class App implements MenuApp {
         return
       case 'retry':
         if (!g || g.lives < 1) return
-        if (!g.tutorial) g.setLives(g.lives - 1)
+        // (fixed) the original takes a life here even from the grannydied page's Continue, after its death has taken one
+        // (0x40f340): only Restart Level costs a life now
+        if (!g.tutorial && this.menu.name !== 'grannydied') g.setLives(g.lives - 1)
         g.restart = true
         open('none')
         return
