@@ -11,12 +11,13 @@ import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { child } from '../xml.ts'
 import { Animator } from './anim.ts'
+import { Body } from './body.ts'
 import { ftol, cellOf, randUnit, single } from './float.ts'
 import type { GameMap, MapObject } from './map.ts'
 import { Sparkle, Thrown, type ItemSpawn, type Target, type ThrowGame } from './effects.ts'
 import type { Effect } from './map.ts'
 import type { Grass, Rock } from './tiles.ts'
-import type { Font } from '../ui.ts'
+import { fontOf, type Font } from '../ui.ts'
 import { pic } from './skin.ts'
 import type { Text } from '../menu.ts'
 
@@ -49,18 +50,8 @@ export type GrannyGame = ThrowGame & {
 
 const dist = (vx: number, vy: number, vz: number) => Math.sqrt(vz * vz + vy * vy + vx * vx)
 
-export class Granny {
-  x = 0 // +4
-  y = 0
-  z = 0
-  vx = 0 // +0x10
-  vy = 0
-  vz = 0
-  ax = 0 // +0x1c
-  ay = 0
-  az = 0
-  right = true // +0x28: facing right
-  onGround = false // +0x29
+export class Granny extends Body {
+  override right = true // +0x28: facing right
   left!: Animator // +0x30
   rightAnim!: Animator // +0x34
   state = 0 // +0x38
@@ -82,7 +73,9 @@ export class Granny {
   private digPhase = 0 // +0x9c (set, never read)
   private digCount = 0 // +0xa0
   keys = 0 // +0xa4
-  constructor(private game: GrannyGame) {}
+  constructor(private game: GrannyGame) {
+    super()
+  }
 
   /** 0x40a370 */
   static async make(game: GrannyGame, n: XNode, spawn: MapObject) {
@@ -104,12 +97,11 @@ export class Granny {
     g.spawn = spawn
     g.onGround = g.ground(0, true)
     g.digTile = null
+    g.font = fontOf(child(n, 'font'))!
+    g.digPhase = 0
     g.itemTime = 0
     g.digReady = true
     return g
-  }
-  setFont(f: Font) {
-    this.font = f
   }
 
   /** the side's animator that shows */
@@ -148,77 +140,8 @@ export class Granny {
   }
 
   /* ---- cells around her (0x41c240 .. 0x41c720) ---- */
-  private get map() {
+  protected get map() {
     return this.game.map
-  }
-  private row(dy: number) {
-    return cellOf(ftol(this.y) + dy)
-  }
-  /** 0x41c6a0: the cell she is in */
-  private here() {
-    return this.map.cell(cellOf(ftol(this.x)), cellOf(ftol(this.y) - 16))
-  }
-  /** 0x41c720: the cell below */
-  private below() {
-    return this.map.cell(cellOf(ftol(this.x)), cellOf(ftol(this.y) - 16) + 1)
-  }
-  /** 0x41c650 / 0x41c600: the cell `off` to her left / right */
-  private leftOf(off: number) {
-    return this.map.cell(cellOf(ftol(this.x - off)), cellOf(ftol(this.y) - 16))
-  }
-  private rightOf(off: number) {
-    return this.map.cell(cellOf(ftol(off + this.x)), cellOf(ftol(this.y) - 16))
-  }
-  /** 0x41c5b0 / 0x41c560: below to the left / right */
-  private belowLeft() {
-    return this.map.cell(cellOf(ftol(this.x)) - 1, cellOf(ftol(this.y) - 16) + 1)
-  }
-  private belowRight() {
-    return this.map.cell(cellOf(ftol(this.x)) + 1, cellOf(ftol(this.y) - 16) + 1)
-  }
-  /** 0x41c3f0: the cell below is a ladder */
-  private ladderBelow() {
-    return !!this.below()?.ladder()
-  }
-  /** 0x41c450: x kept within `m` of the middle of her column */
-  private centre(m: number) {
-    const mid = single(cellOf(ftol(this.x)) * 32 + 16)
-    if (single(m + mid) < this.x) this.x = single(m + mid)
-    if (this.x < single(mid - m)) this.x = single(mid - m)
-  }
-  /** 0x41c390: lava where she will be this frame */
-  private lavaAhead(dt: number) {
-    const c = this.map.cell(ftol(this.x * 0.03125), cellOf(ftol(dt * this.vy + this.y)))
-    return !!c && c.typeId() === 7
-  }
-  /** 0x41c240: ground under her feet (x - 10 and x + 10), a ladder counting with `ladders`: while moving down, only once
-      she reaches it this frame */
-  ground(dt: number, ladders: boolean) {
-    const r = cellOf(ftol(this.y - 16)) + 1
-    const a = this.map.cell(cellOf(ftol(this.x - 10)), r)
-    const b = this.map.cell(cellOf(ftol(this.x + 10)), r)
-    if (!a && !b) return false
-    if (this.vy !== 0) {
-      const gap = single(single(r * 32 - this.y) - single(dt * this.vy))
-      if (0 < gap) return false
-    }
-    if (a && (a.solid() || (ladders && a.ladder()))) return true
-    if (b && (b.solid() || (ladders && b.ladder()))) return true
-    return false
-  }
-
-  /** the damping the game applies to her velocity each frame: dt * -0.3 of it, at most all of it */
-  private damp(dt: number) {
-    let f = single(dt * single(-0.3))
-    if (f < -1) f = -1
-    this.vx = single(f * this.vx + this.vx)
-    this.vy = single(f * this.vy + this.vy)
-    this.vz = single(f * this.vz + this.vz)
-  }
-  private accelerate(dt: number) {
-    this.vx = single(dt * this.ax + this.vx)
-    this.vy = single(dt * this.ay + this.vy)
-    this.vz = single(dt * this.az + this.vz)
   }
 
   /** 0x40ab10: picks up an item (from `spawn`, for `time` ticks), dropping the one she has */
@@ -245,15 +168,12 @@ export class Granny {
   }
   /** 0x40ad60: caught by `by` (an agent or dog): she turns to it and dies, the page to say `msgs` */
   caught(by: { x: number }, m1: string, m2: string, m3: string) {
-    if (this.state === 0xf || this.state === 0x10 || this.state === 0x13 || this.state === 0x12) return
+    // (dead or sinking she can be caught again)
+    if (this.state === 0xf || this.state === 0x12) return
     this.right = this.x < by.x
     this.state = 0xf
     this.setAnim('die', 1)
     this.msg = [m1, m2, m3]
-  }
-  /** she can be caught: not dying, dead, sinking or gone */
-  get alive() {
-    return this.state !== 0xf && this.state !== 0x10 && this.state !== 0x13 && this.state !== 0x12
   }
   /** through the exit (state 18: nothing more happens to her) */
   leave() {

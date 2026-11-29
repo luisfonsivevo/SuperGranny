@@ -147,12 +147,12 @@ export class Grass extends MapObject {
   slot9() {
     return 0 < this.stage
   }
-  /** 0x417490 / 0x4174b0: something fell in */
-  setAgent(a: Occupant) {
+  /** 0x417490 / 0x4174b0: something fell in (or, null, climbed out) */
+  setAgent(a: Occupant | null) {
     this.game.trigger('fell')
     this.agent = a
   }
-  setDog(d: Occupant) {
+  setDog(d: Occupant | null) {
     this.game.trigger('fell')
     this.dog = d
   }
