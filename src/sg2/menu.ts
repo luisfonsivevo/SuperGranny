@@ -365,7 +365,11 @@ function previewOf(id: string | null) {
     } catch {
       /* no storage */
     }
-    if (saved) {
+    // (the port's, as SG1 ships pictures for the levels a new player can pick) none saved yet: Granny's Quest's first
+    // level has one beside the game's files (previews/1.png, made by the game's own routine), so the first look at the
+    // selector is not a black box
+    const src = saved ?? (id === '/1' ? 'previews/1.png' : null)
+    if (src) {
       const im = new Image()
       im.onload = () => {
         const p = previews.get(id)!
@@ -373,7 +377,7 @@ function previewOf(id: string | null) {
         p.height = im.height
         p.getContext('2d')!.drawImage(im, 0, 0)
       }
-      im.src = saved
+      im.src = src
     }
   }
   return c
