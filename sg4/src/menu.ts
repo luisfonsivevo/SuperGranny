@@ -74,6 +74,9 @@ function receive(m: UIReceiver, o: GameObject, buttons: string[]) {
   else if (o.cls === 'UITimeTrigger') (o as UITimeTrigger).receiver = m
 }
 
+/** the level's values for the HUD (UserInterface 0x48a2e0 reads the level's): set by the level */
+export const hud: { value: ((code: string) => string | undefined) | null } = { value: null }
+
 /* ---- the modal screens ---- */
 export class UserInterface extends ObjectsManager implements UIReceiver {
   result = 0 // +0x100
@@ -98,7 +101,7 @@ export class UserInterface extends ObjectsManager implements UIReceiver {
     if (code === 'MSGT') return this.texts[0]
     if (code === 'MSG2') return this.texts[1]
     if (code === 'MSG3') return this.texts[2]
-    return ''
+    return hud.value?.(code) ?? ''
   }
 }
 let modal: UserInterface | null = null // DAT_0053a5a8

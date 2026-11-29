@@ -31,7 +31,7 @@ import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
 import { GAME_CLASSES } from './classes.ts'
 import { AICatChunk } from './character.ts'
 import { Process, current, run } from '../process.ts'
-import { UserInterface } from '../menu.ts'
+import { UserInterface, hud as hudValues } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
 import { pressed, down } from '../engine/input.ts'
 import { H, W, ctx } from '../engine/gfx.ts'
@@ -138,6 +138,22 @@ let back: UserInterface | null = null // DAT_0053a5a0
 let hud: UserInterface | null = null // DAT_0053a5a4
 let top: UserInterface | null = null // DAT_0053a5ac
 export const theLevel = () => level
+
+/** 0x48a2e0 (in part): LIVE, PNTS, COLS, LVNM, GRAn (the granny shown), COLn (the world's collectible) */
+hudValues.value = code => {
+  const L = level
+  if (!L) return undefined
+  const s = L.levs()
+  if (code === 'LIVE') return String(s.lives)
+  if (code === 'PNTS') return String(s.points + s.bonusPoints)
+  if (code === 'COLS') return String(s.got)
+  if (code === 'LVNM') return L.name
+  const g = /^GRA([1-3])$/.exec(code)
+  if (g) return ['Granny', 'Kamila', 'Mavis'][+g[1] - 1] === s.granny?.name ? '1' : '0'
+  const c = /^COL([1-6])$/.exec(code)
+  if (c) return +c[1] - 1 === L.theme ? '1' : '0'
+  return undefined
+}
 
 /** GameProc (0x458550) */
 export class GameProc extends Process {

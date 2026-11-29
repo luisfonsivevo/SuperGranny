@@ -14,6 +14,7 @@ import { CollisionChunk, PositionChunk, type Vec } from '../engine/systems.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 import { catIn, LevelSystem } from './levelsystem.ts'
+import { play as playSound } from '../engine/sound.ts'
 
 const f = Math.fround
 type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
@@ -251,6 +252,13 @@ export class GrandmaExit extends GameObj {
 }
 export class Collectible extends GameObj {
   override readonly cls: string = 'Collectible'
+  /** 0x43fa00: Granny takes it (TODO: its particles, gfx/fx/collectible.prt) */
+  override v10: V = o => {
+    if (this.dead) return
+    this.man.system<LevelSystem>('LEVS')!.collectibleGained(o)
+    this.dead = true
+    playSound('collectible_gained')
+  }
 }
 export class Tutorial extends GameObj {
   override readonly cls: string = 'Tutorial'

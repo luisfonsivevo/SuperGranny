@@ -23,6 +23,23 @@ export class LevelSystem extends System {
   rescued = 0 // +0x1d4
   points = 0 // +0x1c0
   finished = false
+  got = 0 // +0x1cc: collectibles taken
+  bonusPoints = 0 // +0x1c8
+  bonusPending = false
+  lives = 5
+  /** 0x4517e0: a collectible taken; the level's last one brings menus/collectibles_bonus.txt and 500 points */
+  collectibleGained(_g: GameObject) {
+    this.got++
+    if (this.got === this.collectibles) this.bonusPending = true
+  }
+  override async update() {
+    if (this.bonusPending) {
+      this.bonusPending = false
+      const { showModal } = await import('../menu.ts')
+      await showModal('menus/collectibles_bonus.txt', '', true)
+      this.bonusPoints += 500
+    }
+  }
   constructor() {
     super('LEVS')
   }
