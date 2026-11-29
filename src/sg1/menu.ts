@@ -349,7 +349,7 @@ function showWidget(w: Widget, d: MenuDialog) {
       w.mute = true
       return
     case 'UIMusic':
-      music(w.file, w.loop) // 0x41b320
+      music(w.file, w.loop, w.loop ? 5 : 100000) // 0x41b320: a looped track fades in, another starts at once
       return
     case 'UILevelPreviewPane':
       w.on = true
