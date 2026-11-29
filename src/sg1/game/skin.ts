@@ -242,4 +242,3 @@ export class LevelSkin {
     g.drawImage(this.bg, 0, 0)
   }
 }
-

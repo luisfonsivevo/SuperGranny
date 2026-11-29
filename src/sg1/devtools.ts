@@ -9,7 +9,8 @@ export function installDevTools(app: App) {
     `\`level\` is its place in the level list (0 = ${app.maps[0]?.name}, up to ${app.maps.length - 1}) or its map ` +
     "file ('12.map', 'bonus3.map'); like any level played, it becomes the highest reached if it is past it"
   const play = (level: number | string) => {
-    const i = typeof level === 'number' ? Math.trunc(level) : app.maps.findIndex(m => m.file.toLowerCase() === level.toLowerCase())
+    const i =
+      typeof level === 'number' ? Math.trunc(level) : app.maps.findIndex(m => m.file.toLowerCase() === level.toLowerCase())
     if (!app.maps[i]) throw new Error(`no level ${level} (0..${app.maps.length - 1}, or a map file of /mapset)`)
     app.game?.end()
     app.menu.open('none')

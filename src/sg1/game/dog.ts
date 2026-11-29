@@ -170,22 +170,19 @@ export class Dog extends Body {
       if (!this.right) {
         const l = this.leftOf(12),
           bl = this.belowLeft()
-        if ((!l || !l.solid()) && bl && (bl.solid() || bl.ladder() || bl.typeId() === 100))
-          this.ax = single(this.ax - 0.5)
+        if ((!l || !l.solid()) && bl && (bl.solid() || bl.ladder() || bl.typeId() === 100)) this.ax = single(this.ax - 0.5)
         else this.right = true
       } else {
         const r = this.rightOf(12),
           br = this.belowRight()
-        if ((!r || !r.solid()) && br && (br.solid() || br.ladder() || br.typeId() === 100))
-          this.ax = single(this.ax + 0.5)
+        if ((!r || !r.solid()) && br && (br.solid() || br.ladder() || br.typeId() === 100)) this.ax = single(this.ax + 0.5)
         else this.right = false
       }
       return
     }
     // on her level: at her, not over a drop (a ladder, a hole or a vine will do for footing)
     if (gr.state !== 0xf) {
-      const footing = (c: MapObject | null) =>
-        !!c && (c.solid() || c.typeId() === 3 || c.typeId() === 100 || c.typeId() === 0x1b)
+      const footing = (c: MapObject | null) => !!c && (c.solid() || c.typeId() === 3 || c.typeId() === 100 || c.typeId() === 0x1b)
       if (gx < this.x) {
         this.right = false
         const l = this.leftOf(12)

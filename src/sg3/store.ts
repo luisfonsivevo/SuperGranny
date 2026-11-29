@@ -312,8 +312,7 @@ export const useStore = create<State>()(
           // the game closes; here the page goes back to the site's front page (what it keeps is already saved)
           location.href = '../'
           return
-        }
-        else if (t === 'current_levsel') {
+        } else if (t === 'current_levsel') {
           // Play: Granny's dot
           if ((s.mapDot ?? s.prog?.pos ?? 1) >= 1000) {
             get().enterShop(s.mapDot ?? s.prog?.pos ?? 1001)

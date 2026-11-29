@@ -222,11 +222,7 @@ export class Tips {
   }
   /** 0x410bb0: a hole was dug */
   dug() {
-    if (
-      this.pending === '/tips/tutorial/1_9' ||
-      this.pending === '/tips/tutorial/2_3' ||
-      this.pending === '/tips/tutorial/2_1'
-    )
+    if (this.pending === '/tips/tutorial/1_9' || this.pending === '/tips/tutorial/2_3' || this.pending === '/tips/tutorial/2_1')
       void this.open(this.pending)
   }
   /** 0x410c10: an item was picked up (after its timing out in the third tutorial, the tip that was up comes back) */

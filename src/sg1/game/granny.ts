@@ -38,7 +38,13 @@ export type GrannyGame = ThrowGame & {
   canDig(): boolean
   addEffect(e: Effect): void
   /** 0x409790: an fx animation, behind the actors (back) or in front */
-  animEffect(back: boolean, name: string, p: [number, number, number], v: [number, number, number], a: [number, number, number]): void
+  animEffect(
+    back: boolean,
+    name: string,
+    p: [number, number, number],
+    v: [number, number, number],
+    a: [number, number, number],
+  ): void
   /** 0x40f340: she died: the lives go down and a page says how */
   died(msg1: string, msg2: string, msg3: string): void
   /** 0x410c10: an item picked up (the tutorial's tips); 0x410cc0: her item ran out */
@@ -289,7 +295,14 @@ export class Granny extends Body {
         const ry = single(randUnit() * 16)
         const y = single(this.y - 24)
         const x = single(this.x - 8 + single(randUnit() * 16))
-        const s = new Sparkle(im, [sx, sy, 4, 4], [x, single(y + ry), 0], [single(this.vx * 0.25), -1, 0], [0, single(0.1), 0], 10)
+        const s = new Sparkle(
+          im,
+          [sx, sy, 4, 4],
+          [x, single(y + ry), 0],
+          [single(this.vx * 0.25), -1, 0],
+          [0, single(0.1), 0],
+          10,
+        )
         this.game.addSparkle(s)
       }
       const r = randUnit()
@@ -706,8 +719,7 @@ export class Granny extends Body {
     a.draw(g, ftol(this.x), ftol(this.y))
     // the arrow over her head, blinking, for 90 ticks
     this.arrowT = single(this.arrowT - dt)
-    if (0 < this.arrowT && ftol(this.arrowT * 0.1) % 2 !== 0)
-      g.drawImage(this.arrow.el, ftol(this.x) + 16, ftol(this.y - 64))
+    if (0 < this.arrowT && ftol(this.arrowT * 0.1) % 2 !== 0) g.drawImage(this.arrow.el, ftol(this.x) + 16, ftol(this.y - 64))
     // the key over her head
     if (this.item === 1 && this.state !== 0xe) this.keyAnim.draw(g, ftol(this.x), ftol(this.y) - 0x18)
     // her item's seconds left over her head; when they run out, it goes

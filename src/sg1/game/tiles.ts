@@ -277,7 +277,20 @@ export class MonkeyBars extends MapObject {
   }
 }
 
-type Bubble = { floor: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; ax: number; ay: number; az: number; sx: number; sy: number }
+type Bubble = {
+  floor: number
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  ax: number
+  ay: number
+  az: number
+  sx: number
+  sy: number
+}
 export class LavaTile extends MapObject implements Lava {
   type = 7
   private wait = 0 // +0x28
@@ -328,4 +341,3 @@ export class LavaTile extends MapObject implements Lava {
     g.drawImage(map.skin.lava.el, this.col << 5, this.row << 5)
   }
 }
-

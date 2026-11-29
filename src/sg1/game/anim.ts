@@ -76,8 +76,7 @@ export class SoundList {
     const n = this.list.length
     if (!n) return
     const pick = () => this.list[Math.trunc(Math.fround(rand() * Math.fround(3.05185094e-5)) * n)]
-    const blocked = (e: Entry) =>
-      (voice.inTutorial && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file)
+    const blocked = (e: Entry) => (voice.inTutorial && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file)
     let e = pick()
     for (let i = 0; e.kind === 0 && blocked(e) && i < 10; i++) e = pick()
     if (e.kind === 0 && blocked(e)) return
