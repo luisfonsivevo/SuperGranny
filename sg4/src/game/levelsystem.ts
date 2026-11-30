@@ -9,9 +9,76 @@ import { player } from '../profiles.ts'
 import { MessageSystem, SpriteRenderChunk, type Receiver } from '../engine/systems.ts'
 import { NewtonChunk, AIChunk } from './physics.ts'
 import { play as playSound } from '../engine/sound.ts'
+import { Player, loadedSet } from '../engine/anim.ts'
+import { ctx, setContext } from '../engine/gfx.ts'
+import { drawFrame } from '../engine/systems.ts'
 import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
 
 const f = Math.fround
+
+/** DAT_00531bc4: the level's lights are on (LightSwitch); LEVS's reset, finish and characters again turn them on */
+export const lights = { on: true }
+
+/* the dark (LEVS +0xf4: a 100 x 75 texture; +0x100: gfx/fx/dark.ani): with the lights off, 0x44fff0 clears it to
+   nothing and draws dark.ani's frame at each granny (an eighth of her place) blending by its alpha (D3D's alpha
+   too: As * As + Ad * (1 - As)); 0x454120 then lays it over the whole screen (800 x 600) by the inverse of its alpha:
+   black where no light is */
+const DW = 100,
+  DH = 75
+let darkPlayer: Player | null = null
+let darkCanvas: HTMLCanvasElement | null = null
+let scratch: HTMLCanvasElement | null = null
+function drawDark(grannies: GameObject[]) {
+  const set = loadedSet('gfx/fx/dark.ani')
+  if (!set) return
+  if (!darkPlayer) {
+    darkPlayer = new Player()
+    darkPlayer.setFile(set)
+  }
+  if (!darkCanvas) {
+    darkCanvas = document.createElement('canvas')
+    darkCanvas.width = DW
+    darkCanvas.height = DH
+    scratch = document.createElement('canvas')
+    scratch.width = DW
+    scratch.height = DH
+  }
+  const sc = scratch!.getContext('2d', { willReadFrequently: true })
+  const dc = darkCanvas.getContext('2d')
+  if (!sc || !dc || !sc.getImageData) return
+  const cr = new Float32Array(DW * DH),
+    cg = new Float32Array(DW * DH),
+    cb = new Float32Array(DW * DH),
+    ca = new Float32Array(DW * DH)
+  const was = ctx()
+  for (const g of grannies) {
+    const p = g.chunk<PositionChunk>('POSI')!
+    sc.setTransform(1, 0, 0, 1, 0, 0)
+    sc.clearRect(0, 0, DW, DH)
+    setContext(sc)
+    drawFrame(darkPlayer, f(0.125 * p.x), f(p.y * 0.125), 0, 1, 1, 1, 0, 0xffffff)
+    setContext(was)
+    const px = sc.getImageData(0, 0, DW, DH)?.data
+    if (!px) return
+    for (let i = 0; i < DW * DH; i++) {
+      const a = px[i * 4 + 3] / 255
+      if (a === 0) continue
+      cr[i] = (px[i * 4] / 255) * a + cr[i] * (1 - a)
+      cg[i] = (px[i * 4 + 1] / 255) * a + cg[i] * (1 - a)
+      cb[i] = (px[i * 4 + 2] / 255) * a + cb[i] * (1 - a)
+      ca[i] = a * a + ca[i] * (1 - a)
+    }
+  }
+  const img = dc.createImageData(DW, DH)
+  if (!img) return
+  for (let i = 0; i < DW * DH; i++) {
+    img.data[i * 4] = Math.round(cr[i] * 255)
+    img.data[i * 4 + 1] = Math.round(cg[i] * 255)
+    img.data[i * 4 + 2] = Math.round(cb[i] * 255)
+    img.data[i * 4 + 3] = Math.round((1 - ca[i]) * 255)
+  }
+  dc.putImageData(img, 0, 0)
+}
 
 export class LevelSystem extends System {
   editing = false // +0x18: the editor's test run
@@ -72,6 +139,7 @@ export class LevelSystem extends System {
   }
   /** 0x451270 (vtable +0x2c; 0x44bc80 calls it when the level is cleared) */
   reset() {
+    lights.on = true
     this.grannies = []
     this.teleporters = []
     this.tutorials = []
@@ -312,8 +380,20 @@ export class LevelSystem extends System {
       await this.finish()
     }
   }
-  /** 0x454120 (in part): the frame drawn with the level done asked: done at the next update */
+  /** 0x44fff0 */
+  override preDraw() {
+    if (!lights.on) drawDark(this.grannies)
+  }
+  /** 0x454120 (in part): the dark over everything; the frame drawn with the level done asked: done at the next
+      update */
   override postDraw() {
+    if (!lights.on && darkCanvas) {
+      const g = ctx()
+      g.save()
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.drawImage(darkCanvas, 0, 0, DW, DH, 0, 0, 800, 600)
+      g.restore()
+    }
     if (this.finishing === 1) this.finishing = 2
   }
   /** 0x453560: a granny lost: in the editor's test, back to it; in a bonus level, the level done; with no lives
@@ -380,6 +460,7 @@ export class LevelSystem extends System {
       menus/single_summary.txt (a bonus level's menus/congratulations.txt); the level's result 1, or the world it
       unlocked + 2 (3..8: its cutscene) */
   async finish() {
+    lights.on = true
     const L = this.level()
     const { clearTop } = await import('./level.ts')
     clearTop()
@@ -469,6 +550,7 @@ export class LevelSystem extends System {
   }
   /** 0x451ec0 (vtable +0x30): after RLOD, the cats as at the start: following no one, falling, shown */
   charactersAgain() {
+    lights.on = true
     for (const c of this.cats) {
       ;(c as GameObject & { respawn: boolean }).respawn = true
       const ai = c.chunk<AIChunk & { target: unknown; timer: number; active: boolean }>('AISY')!

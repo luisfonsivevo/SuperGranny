@@ -64,6 +64,7 @@ async function loadSkin(s: Skin) {
   await Promise.all([
     ...[...s.tileFiles].map(async ([k, f]) => s.tiles.set(k, await texture(f))),
     ...[...s.sprites].filter(([, f]) => /\.ani$/i.test(f)).map(([, f]) => animSet(f)),
+    animSet('gfx/fx/dark.ani'),
   ])
   s.loaded = true
 }

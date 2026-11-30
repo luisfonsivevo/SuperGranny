@@ -24,8 +24,8 @@ import {
 import { Player, animSet } from '../engine/anim.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
-import { catIn, LevelSystem } from './levelsystem.ts'
-import { play as playSound, stop as stopSound } from '../engine/sound.ts'
+import { catIn, LevelSystem, lights } from './levelsystem.ts'
+import { play as playSound, stop as stopSound, isPlaying } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
 import type { SList } from '../sexp.ts'
 
@@ -1061,4 +1061,272 @@ export function ladderVisit(self: BaseCollidable, o: GameObj, v: Vec, mine: Coll
 /** Background (its sprite the skin's BACK) */
 export class Background extends GameObj {
   override readonly cls: string = 'Background'
+}
+
+/** MovingTile (LoadData 0x43e4e0: extLow, extHigh, horizontal; update 0x43cca0; v12 0x43ce80): moves (its velocity,
+    +x or -x by its facing) between its extents, there turning round after a 0.75 second stop. What it carries
+    stands on its top (its "   2" box): put on it unless climbing or hanging, landed within 9; its own box only
+    pushes out what is within 8 of its top */
+export class MovingTile extends BaseCollidable {
+  override readonly cls: string = 'MovingTile'
+  horizontal = true // +0x48
+  pause = 0 // +0x50
+  lowX = -1 // +0x54
+  lowY = -1 // +0x58
+  highX = -1 // +0x5c
+  highY = -1 // +0x60
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'extLow') {
+        this.lowX = f(c.num())
+        this.lowY = f(c.num())
+      } else if (k === 'extHigh') {
+        this.highX = f(c.num())
+        this.highY = f(c.num())
+      } else if (k === 'horizontal') this.horizontal = int(c) !== 0
+    }
+  }
+  override v12: V = (o, v, t, m) => this.carry(o, v, t, m)
+  /** 0x43ce80 */
+  carry(o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) {
+    const gap = f(f(t.pos.y + t.y1) - f(m.pos.y + m.y0))
+    if (m.id === '   2') {
+      if (!(Math.abs(gap) < 8)) return
+      const mo = o as GameObj & { ladderWas: unknown; barsWas: boolean; landed: boolean }
+      const c = this.coli()!
+      if (mo.ladderWas === null && !mo.barsWas) o.pos()!.y = f(f(f(c.pos.y + c.y0) - t.y1) + 1.5)
+      o.newt()!.vy = 0
+      if (gap < 9) mo.landed = true
+    } else if (Math.abs(gap) < 8) solid(this, o, v, t, m)
+  }
+  override update(dt: number) {
+    const p = this.pos()!,
+      c = this.coli()!,
+      n = this.newt()!
+    n.airFriction = 0
+    if (0 < this.pause) {
+      this.pause = f(this.pause - dt)
+      n.vx = 0
+      n.vy = 0
+      return !this.dead
+    }
+    if (!this.horizontal) {
+      if (this.lowY <= f(c.pos.y + c.y0) && f(c.y1 + c.pos.y) <= this.highY) {
+        n.vy = p.facing === 0 ? -n.vy0 : n.vy0
+        return !this.dead
+      }
+      this.pause = 0.75
+      n.vy = 0
+      p.facing = p.facing === 0 ? 1 : 0
+      if (f(c.pos.y + c.y0) < this.lowY) p.y = f(this.lowY - c.y0)
+      else p.y = f(this.highY - c.y1)
+      return !this.dead
+    }
+    if (this.lowX <= f(c.pos.x + c.x0) && f(c.x1 + c.pos.x) <= this.highX) {
+      n.vx = p.facing === 0 ? -n.vx0 : n.vx0
+      return !this.dead
+    }
+    this.pause = 0.75
+    n.vx = 0
+    p.facing = p.facing === 0 ? 1 : 0
+    if (f(c.pos.x + c.x0) < this.lowX) p.x = f(this.lowX - c.x0)
+    else p.x = f(this.highX - c.x1)
+    return !this.dead
+  }
+}
+
+/** Elevator (LoadData 0x43ed40, update 0x43da20, v10 0x43dcf0): carries the granny on it up or down (her last
+    up/down press, 30 a second) between its extents, stopping at each cell's middle it passes; 3 seconds without her
+    it goes back to where it was put. "elevator_start", "elevator_loop" while it moves */
+export class Elevator extends MovingTile {
+  override readonly cls: string = 'Elevator'
+  up = false // +0x68
+  down = false // +0x69
+  ridden = false // +0x6a
+  wasAbove = false // +0x6b
+  speed = 30 // +0x6c
+  homeY = 0 // +0x70
+  idle = 3 // +0x74
+  constructor() {
+    super()
+    this.horizontal = false
+  }
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    this.horizontal = false
+    const p = this.pos()
+    if (p) this.homeY = p.y
+  }
+  override v10: V = (o, v, t, m) => {
+    if (m.id === '   2') {
+      this.ridden = true
+      const g = o as GameObj & { lU: boolean; lD: boolean }
+      this.up = g.lU
+      this.down = g.lD
+    }
+    this.carry(o, v, t, m)
+  }
+  override update(dt: number) {
+    const c = this.coli()!,
+      n = this.newt()!,
+      p = this.pos()!
+    const r = f(p.y % 32)
+    const above = r > 16
+    const still = n.vy === 0
+    if (0 < n.vy && !this.wasAbove && above) {
+      p.y = f(Math.trunc(p.y / 32) * 32 + 16)
+      n.vy = 0
+    }
+    if (n.vy < 0 && this.wasAbove && !above) {
+      p.y = f(Math.trunc(p.y / 32) * 32 + 16)
+      n.vy = 0
+    }
+    let home = false
+    this.idle = this.ridden ? 3 : f(this.idle - dt)
+    if (this.idle < 0) {
+      home = true
+      if (this.homeY < p.y) this.up = true
+      else if (p.y < this.homeY) this.down = true
+    }
+    if (this.up && !this.down && (this.ridden || home)) n.vy = -this.speed
+    if (this.down && !this.up && (this.ridden || home)) n.vy = this.speed
+    this.up = this.down = this.ridden = false
+    if (f(c.pos.y + c.y0) < this.lowY && n.vy < 0) n.vy = 0
+    if (this.highY < f(c.pos.y + c.y1) && 0 < n.vy) n.vy = 0
+    this.wasAbove = above
+    if (still && 0.10000000149011612 < Math.abs(n.vy)) playSound('elevator_start')
+    if (0.10000000149011612 < Math.abs(n.vy) && !isPlaying('elevator_start') && !isPlaying('elevator_loop'))
+      playSound('elevator_loop')
+    if (Math.abs(n.vy) < 0.10000000149011612) {
+      stopSound('elevator_loop')
+      stopSound('elevator_start')
+    }
+    return true
+  }
+}
+
+/** CounterBalance (LoadData 0x43ed80: id, group; message 0x43dd30, update 0x43dd90, v10 0x43f110): a granny stepping
+    onto one (its "   2" box) sends its group's SWCA (group 0) or SWCB to the level's counter balances of its id:
+    those of that group go down, the others up (30 a second), each till its extent ("counterbalance") */
+export class CounterBalance extends MovingTile {
+  override readonly cls: string = 'CounterBalance'
+  group = 0 // +0x68
+  no = 1 // +0x6c (its id)
+  up = false // +0x70
+  down = false // +0x71
+  touched = false // +0x72
+  touchedWas = false // +0x73
+  speed = 30 // +0x74
+  constructor() {
+    super()
+    this.horizontal = false
+  }
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    this.horizontal = false
+    for (const [k, c] of data(l)) {
+      if (k === 'id') this.no = int(c)
+      else if (k === 'group') this.group = int(c)
+    }
+  }
+  override message(code: string, param?: unknown) {
+    if (this.no !== param) return
+    if (code === 'SWCA') {
+      this.down = this.group === 0
+      this.up = !this.down
+    } else if (code === 'SWCB') {
+      this.down = this.group === 1
+      this.up = !this.down
+    }
+  }
+  override v10: V = (o, v, t, m) => {
+    if (m.id !== '   2') {
+      this.carry(o, v, t, m)
+      return
+    }
+    if (!this.touchedWas) {
+      sendTo(this, this.creator, this.group === 0 ? 'SWCA' : 'SWCB', this.no)
+      playSound('counterbalance')
+    }
+    this.touched = true
+  }
+  override update() {
+    const c = this.coli()!,
+      n = this.newt()!
+    if (this.up && !this.down) n.vy = -this.speed
+    if (this.down && !this.up) n.vy = this.speed
+    this.touchedWas = this.touched
+    this.touched = false
+    if (f(c.pos.y + c.y0) < this.lowY && n.vy < 0) {
+      n.vy = 0
+      this.up = false
+    }
+    if (this.highY < f(c.pos.y + c.y1) && 0 < n.vy) {
+      n.vy = 0
+      this.down = false
+    }
+    return true
+  }
+}
+
+/** 0x4510a0: a message to the level's objects of a class */
+export function sendTo(from: GameObject, cls: string, code: string, param: unknown) {
+  for (const o of [...from.man.objects]) if (o.creator === cls) o.message(code, param)
+}
+
+/** LightSwitch (LoadData 0x43fc50, message 0x43fd40, update 0x43df40, v10 0x4427e0): a granny going through one (her
+    side of it, or her being above or below its middle less 3, changing while she touches it) turns the level's lights
+    off ("<her name>_light_off") or on again ("_light_on"): every LightSwitch gets " OFF" ("turn_off", then "off") or
+    "  ON" ("turn_on", then "on") */
+export class LightSwitch extends GameObj {
+  override readonly cls: string = 'LightSwitch'
+  touching = false // +0x44
+  touchingWas = false // +0x45
+  left = false // +0x46
+  above = false // +0x47
+  constructor() {
+    super()
+    lights.on = true
+  }
+  override loadData() {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.when(() => {
+      s.anim.setBack('on')
+      s.anim.play('on', false, true)
+    })
+  }
+  override message(code: string) {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    if (code === '  ON') {
+      s.anim.setBack('on')
+      s.anim.play('turn_on', false, true)
+    } else if (code === ' OFF') {
+      s.anim.setBack('off')
+      s.anim.play('turn_off', false, true)
+    }
+  }
+  override v10: V = (o, v) => {
+    const left = v.x < 0,
+      above = v.y < 3
+    if (this.touchingWas && (left !== this.left || above !== this.above)) {
+      const who = o.name.charAt(0).toLowerCase() + o.name.slice(1)
+      if (!lights.on) {
+        lights.on = true
+        playSound(who + '_light_on')
+        sendTo(this, 'LightSwitch', '  ON', 0)
+      } else {
+        lights.on = false
+        playSound(who + '_light_off')
+        sendTo(this, 'LightSwitch', ' OFF', 0)
+      }
+    }
+    this.touching = true
+    this.left = left
+    this.above = above
+  }
+  override update() {
+    this.touchingWas = this.touching
+    this.touching = false
+    return true
+  }
 }
