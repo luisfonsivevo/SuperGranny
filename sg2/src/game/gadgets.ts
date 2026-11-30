@@ -123,6 +123,10 @@ export class MovingPlatform extends PlatformCell {
     } else if (u && this.type !== 0x3f && u.typeId() === 0x1e) (u as MovingPlatform).joinUpDown(map, base, true)
     this.start(map, this.col, this.row)
   }
+  /** slot 24 0x43b200: 0x1e for every track tile, its ends too (so a track runs on into its end tile) */
+  typeId() {
+    return 0x1e
+  }
 }
 
 export class MovingPlatformBase extends PlatformCell {
