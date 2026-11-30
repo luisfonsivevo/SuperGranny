@@ -11,7 +11,35 @@
 import { Chunk, System } from '../engine/objects.ts'
 import { Cur, type SList } from '../sexp.ts'
 import { PositionChunk } from '../engine/systems.ts'
-import { quad, type Tex } from '../engine/gfx.ts'
+import { quad, ctx, texture, loadedTexture, type Tex } from '../engine/gfx.ts'
+
+/* the holes being dug (0x470ed0, 0x46ffe0): before a layer is drawn, what is under each of its first six tiles
+   being dug (the 64 x 64 about it, within the screen) is kept; after it, that is put back over the tile with its
+   alpha the red of the dig's mask (gfx/tiles/digalpha0.png for DIG1, 1 for DIG2, 2 for DIG3: 0x412740) */
+const MASKS = ['gfx/tiles/digalpha0.png', 'gfx/tiles/digalpha1.png', 'gfx/tiles/digalpha2.png']
+export const loadMasks = () => Promise.all(MASKS.map(m => texture(m)))
+const maskRed = new Map<string, Uint8ClampedArray | null>()
+function red(path: string): Uint8ClampedArray | null {
+  if (maskRed.has(path)) return maskRed.get(path)!
+  const t = loadedTexture(path)
+  let r: Uint8ClampedArray | null = null
+  if (t) {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d', { willReadFrequently: true })
+    if (g?.getImageData) {
+      g.drawImage(t.img, 0, 0, t.w, t.h, 0, 0, 64, 64)
+      const d = g.getImageData(0, 0, 64, 64)?.data
+      if (d) {
+        r = new Uint8ClampedArray(64 * 64)
+        for (let i = 0; i < 64 * 64; i++) r[i] = d[i * 4]
+      }
+    }
+  }
+  if (t) maskRed.set(path, r)
+  return r
+}
+type Kept = { c: LandRenderChunk; x: number; y: number; px: ImageData | null }
 
 export class LandRenderChunk extends Chunk {
   visual = '' // +0x20
@@ -111,6 +139,40 @@ export class LandRenderSystem extends System {
     if (!this.same(c, x, y + 1)) this.quarter(t, this.mask(c, x - 1, y), px - 32, py)
     if (!this.same(c, x + 1, y + 1)) this.quarter(t, this.mask(c, x, y), px, py)
   }
+  /** what is drawn about cell (x, y) (the 64 x 64 from (32x - 16, 32y - 16), within the 800 x 600 screen) */
+  private keep(x: number, y: number) {
+    const g = ctx()
+    if (!g.getImageData) return null
+    const x0 = Math.max(32 * x - 16, 0),
+      y0 = Math.max(32 * y - 16, 0)
+    const x1 = Math.min(32 * (x + 1) + 16, 800),
+      y1 = Math.min(32 * (y + 1) + 16, 600)
+    if (x1 <= x0 || y1 <= y0) return null
+    const d = g.getImageData(x0, y0, x1 - x0, y1 - y0)
+    if (!d) return null
+    // within a 64 x 64 one, where it is in it
+    const full = new ImageData(64, 64)
+    const ox = x0 - (32 * x - 16),
+      oy = y0 - (32 * y - 16)
+    for (let j = 0; j < d.height; j++)
+      for (let i = 0; i < d.width; i++)
+        for (let b = 0; b < 4; b++) full.data[((oy + j) * 64 + ox + i) * 4 + b] = d.data[(j * d.width + i) * 4 + b]
+    return full
+  }
+  /** 0x46ffe0 */
+  private putBack(k: Kept) {
+    const n = k.c.dig === 'DIG1' ? 0 : k.c.dig === 'DIG2' ? 1 : k.c.dig === 'DIG3' ? 2 : -1
+    if (n < 0 || !k.px) return
+    const r = red(MASKS[n])
+    if (!r) return
+    for (let i = 0; i < 64 * 64; i++) k.px.data[i * 4 + 3] = r[i]
+    const t = document.createElement('canvas')
+    t.width = t.height = 64
+    const tg = t.getContext('2d')
+    if (!tg) return
+    tg.putImageData(k.px, 0, 0)
+    ctx().drawImage(t, (k.x - 0.5) * 32, (k.y - 0.5) * 32, 64, 64)
+  }
   /** 0x470ed0 */
   render() {
     let lo = 1000,
@@ -121,8 +183,15 @@ export class LandRenderSystem extends System {
         if (hi < c.z) hi = c.z
       }
     for (let z = Math.trunc(lo); z <= hi; z++) {
+      const kept: Kept[] = []
+      for (let y = 16; y >= 0; y--)
+        for (let x = 0; x < 25; x++)
+          for (const c of this.cells[x * 17 + y])
+            if (c.shown && c.dig && kept.length < 6 && Math.abs(c.z - z) < 0.10000000149011612)
+              kept.push({ c, x, y, px: this.keep(x, y) })
       for (let y = 16; y >= 0; y--)
         for (let x = 0; x < 25; x++) for (const c of this.cells[x * 17 + y]) if (Math.abs(c.z - z) <= 0.1) this.tile(c, x, y)
+      for (const k of kept) this.putBack(k)
     }
     this.dirty = false
   }

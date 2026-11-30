@@ -26,7 +26,7 @@ import { texture } from '../engine/gfx.ts'
 import { music } from '../engine/sound.ts'
 import { has } from '../archive.ts'
 import { AISystem, NewtonSystem } from './physics.ts'
-import { LandRenderSystem, type TileSet } from './land.ts'
+import { LandRenderSystem, loadMasks, type TileSet } from './land.ts'
 import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
 import { GAME_CLASSES } from './classes.ts'
 import { AICatChunk } from './character.ts'
@@ -65,6 +65,7 @@ async function loadSkin(s: Skin) {
     ...[...s.tileFiles].map(async ([k, f]) => s.tiles.set(k, await texture(f))),
     ...[...s.sprites].filter(([, f]) => /\.ani$/i.test(f)).map(([, f]) => animSet(f)),
     animSet('gfx/fx/dark.ani'),
+    loadMasks(),
   ])
   s.loaded = true
 }
