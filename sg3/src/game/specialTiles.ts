@@ -2,7 +2,7 @@
 import { single, ftol, rand } from './float.ts'
 import type { Rect } from './geom.ts'
 import { AnimSet } from './anim.ts'
-import { GrassTile, LandTile, RockTile, type GameMap, type GameObject, type Rec } from './world.ts'
+import { GrassTile, LandTile, MapObject, RockTile, type GameMap, type GameObject, type Rec } from './world.ts'
 import { FadingParticleEffect, vector } from './fx.ts'
 import { Side, TileType } from './codes.ts'
 
@@ -415,7 +415,7 @@ export class LavaTile extends LandTile {
     return { x: R.x, y: single(R.y + 2.0), w: R.w, h: single(R.h - 8.0) }
   }
   onContact(rec: Rec) {
-    super.onContact(rec)
+    MapObject.prototype.onContact.call(this, rec) // 0x44d7f0 calls 0x46f120, not the land tiles' 0x44c620
     const o = rec.other
     const a = this.getRect(),
       b = o.getRect()

@@ -287,6 +287,16 @@ export class LandTile extends MapObject {
   revealed = false // +0x78 (hidden ladder)
   skinKey = ''
 
+  /** slot 14 0x44c620 (every land tile's, but fake dirt and rock, lava, ...): deeper than 15 px into an empty hole ->
+      other.slot31 (an agent is trapped; empty for Granny and cats) */
+  onContact(rec: Rec) {
+    if (!this.hole) {
+      super.onContact(rec)
+      return
+    }
+    if (15 < rec.b && !this.occupant && !this.secondOccupant)
+      (rec.other as unknown as { trapIn?: (t: LandTile) => void }).trapIn?.(this)
+  }
   /** slot 55 0x44c1f0 (every land tile's: a rock the jackhammer digs too), run from the game's dig list after the map update: the background region at
       (col*32-2, row*32-4, 36x36) is drawn over the tile through a digalpha luminance mask. Returns false to leave the list. */
   drawDig(g: CanvasRenderingContext2D, dt: number): boolean {
@@ -468,16 +478,6 @@ export class GrassTile extends LandTile {
     this.destroyed = true
     this.stage = 0
     this.isSolid = false
-  }
-  /** 0x44c620 */
-  onContact(rec: Rec) {
-    if (!this.hole) {
-      super.onContact(rec)
-      return
-    }
-    // 0x44c620: deeper than 15 px into an empty hole -> other.slot31 (an agent is trapped; empty for Granny and cats)
-    if (15 < rec.b && !this.occupant && !this.secondOccupant)
-      (rec.other as unknown as { trapIn?: (t: LandTile) => void }).trapIn?.(this)
   }
   /** 0x44c490 */
   update(g: CanvasRenderingContext2D, dt: number) {
