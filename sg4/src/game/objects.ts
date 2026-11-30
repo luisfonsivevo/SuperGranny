@@ -171,6 +171,7 @@ export class Land extends BaseCollidable {
         this.timer = 10
         c.helper = true
         if (this.breaks) this.dead = true
+        levs.dugThrough()
       }
     }
     if (!(this.timer > 0) && this.dig > 0 && !this.digging) {

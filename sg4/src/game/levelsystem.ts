@@ -195,7 +195,18 @@ export class LevelSystem extends System {
       this.showOnCatFollow = 0
     }
   }
-  /** 0x4502d0 (BMOD's), 0x450310 (BMOE's), 0x4503e0 (PWAT's), 0x450400 (WVIN's): their tutorials (TODO: who calls) */
+  /** 0x4502d0: a hole dug through: BMOD's tutorial (Granny free again, and digging); BMOE's 0x450310 (an enemy
+      held), PWAT's 0x4503e0 (the watercan taken) and WVIN's 0x450400 (a vine watered) are in their places */
+  dugThrough() {
+    if (this.showOnBmod === 0) return
+    const g = this.granny as (GameObject & { frozen: boolean; noDig: boolean }) | null
+    if (g) {
+      g.frozen = false
+      g.noDig = false
+    }
+    this.showTutorial(this.showOnBmod)
+    this.showOnBmod = 0
+  }
   /** 0x453f80: the level's events (the level passes on those it does not take): the player's switch key (keys[5])
       the next granny; the tutorials' events note the step to show when it happens; BDIG/UDIG stop and let Granny
       dig, BRSP/URSP and EBUR flags */
@@ -297,8 +308,8 @@ export class LevelSystem extends System {
   switchGranny() {
     if (this.grannies.length) this.selectGranny((this.current + 1) % this.grannies.length)
   }
-  /** 0x453be0: granny `i` the one played: her keys, her arrow, an FxPulseScale on her (TODO), the switch sounds;
-      WSWC's tutorial */
+  /** 0x453be0: granny `i` the one played: her keys, her arrow, an FxPulseScale on her, the switch sounds; WSWC's
+      tutorial */
   selectGranny(i: number) {
     if (this.current === i) return
     this.granny2 = this.granny
@@ -315,6 +326,10 @@ export class LevelSystem extends System {
       s.anim.setBack('hidden')
       s.anim.play('small_jump_game', true, false)
     }
+    const fx = this.man.create('FxPulseScale') as GameObject & { target: GameObject | null }
+    this.man.add(fx)
+    fx.target = g
+    this.man.resolve(fx)
     playSound('switch_grandma')
     playSound(g.name + '_switch_grandma')
     if (this.showOnSwitch !== 0) {
