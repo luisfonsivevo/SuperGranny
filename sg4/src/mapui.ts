@@ -549,8 +549,9 @@ export class UIBonusFX extends UIObject {
   }
 }
 
-/** UIShiftBkgFX (LoadData 0x4866c0, update 0x47eef0): its backObj starts 800 to the right and slides back, each
-    update five times the time of the way; after 5 seconds it is gone. TODO: its @panelObj */
+/** UIShiftBkgFX (LoadData 0x4866c0, update 0x47eef0): its backObj starts 800 to the right (its panelObj 500) and
+    slides back, each update five times the time of the way; after 5 seconds it is gone */
+const PANEL = 500
 export class UIShiftBkgFX extends UIObject {
   override readonly cls: string = 'UIShiftBkgFX'
   t = 0 // +0x48
@@ -563,6 +564,13 @@ export class UIShiftBkgFX extends UIObject {
           this.objects.push(o)
           const p = o.chunk<PositionChunk>('POSI')!
           p.x = f(p.x + 800)
+        }
+      } else if (k === 'panelObj') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) {
+          this.objects.push(o)
+          const p = o.chunk<PositionChunk>('POSI')!
+          p.x = f(p.x + PANEL)
         }
       }
   }
