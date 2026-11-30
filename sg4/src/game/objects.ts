@@ -24,7 +24,9 @@ import {
 import { Player, animSet } from '../engine/anim.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
-import { catIn, LevelSystem, lights } from './levelsystem.ts'
+import { catIn, LevelSystem, lights, type ParticleChunk } from './levelsystem.ts'
+import { loadEmitter } from '../engine/particles.ts'
+import { theLevel } from './level.ts'
 import { play as playSound, stop as stopSound, isPlaying } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
 import type { SList } from '../sexp.ts'
@@ -126,10 +128,23 @@ export class Land extends BaseCollidable {
     this.dig = v
     const l = this.land()
     if (!l) return
+    const deeper = (code: string) => {
+      // dug deeper: its particles (its "dig.prt") of its tile's texture, at the hole's depth, for 0.1 seconds
+      if (l.dig < code) {
+        const p = this.chunk<ParticleChunk>('PART')
+        if (p) {
+          p.emit = 0.10000000149011612
+          const tex = theLevel()?.skin.tiles.get(l.code())
+          p.em.tex = tex ?? null
+          p.offY = v
+        }
+      }
+      l.dig = code
+    }
     if (v > 32) l.hide()
-    else if (v > 24) l.dig = 'DIG3'
-    else if (v > 12) l.dig = 'DIG2'
-    else if (v > 0) l.dig = 'DIG1'
+    else if (v > 24) deeper('DIG3')
+    else if (v > 12) deeper('DIG2')
+    else if (v > 0) deeper('DIG1')
     else if (v === 0) l.dig = ''
   }
   /** 0x43e170: dug while asked each update; a hole for 10 seconds, then back; a partial dig fills back at 64 a second */
@@ -823,14 +838,35 @@ export class GrandmaExit extends GameObj {
     visit('v17')(this, o, v, t, m)
   }
 }
+/** FxParticles (update 0x4048e0): gone when its time (+0x44) is up */
+export class FxParticles extends GameObj {
+  override readonly cls: string = 'FxParticles'
+  life = 0 // +0x44
+  override update(dt: number) {
+    this.life = f(this.life - dt)
+    return 0 < this.life
+  }
+}
 export class Collectible extends GameObj {
   override readonly cls: string = 'Collectible'
-  /** 0x43fa00: Granny takes it (TODO: its particles, gfx/fx/collectible.prt) */
+  /** 0x43fa00: Granny takes it: an FxParticles of gfx/fx/collectible.prt where it was, giving off for 0.1 seconds,
+      gone after 3 */
   override v10: V = o => {
     if (this.dead) return
     this.man.system<LevelSystem>('LEVS')!.collectibleGained(o)
     this.dead = true
     playSound('collectible_gained')
+    const p = this.pos()!
+    const fx = this.man.create('FxParticles') as FxParticles
+    const fp = fx.pos()!
+    fp.x = p.x
+    fp.y = p.y
+    const pc = fx.chunk<ParticleChunk>('PART')!
+    loadEmitter(pc.em, 'gfx/fx/collectible.prt')
+    pc.emit = 0.10000000149011612
+    fx.life = 3
+    this.man.resolve(fx)
+    this.man.add(fx)
   }
 }
 /** Tutorial (LoadData 0x4446d0, update 0x43df50, draw 0x43ef40, show 0x443430, hide 0x43df70): a level's tutorial

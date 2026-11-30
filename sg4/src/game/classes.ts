@@ -55,6 +55,7 @@ export const GAME_CLASSES: Record<string, new () => GameObject> = {
   BaseCharacter: C.BaseCharacter,
   Grandma: C.Grandma,
   Cat: C.Cat,
+  FxParticles: O.FxParticles,
   Bridge: O.Bridge,
   KittyGate: O.KittyGate,
   LandWater: O.LandWater,

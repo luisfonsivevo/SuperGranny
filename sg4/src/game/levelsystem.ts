@@ -12,6 +12,7 @@ import { play as playSound } from '../engine/sound.ts'
 import { Player, loadedSet } from '../engine/anim.ts'
 import { ctx, setContext } from '../engine/gfx.ts'
 import { drawFrame } from '../engine/systems.ts'
+import { Emitter, loadEmitter } from '../engine/particles.ts'
 import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
 
 const f = Math.fround
@@ -571,29 +572,48 @@ export class LevelSystem extends System {
   }
 }
 
+/** ParticleChunk (ctor 0x473450, init 0x46fe40: its (file ...); update 0x46f6e0, draw 0x46f770): an emitter at
+    its place (offset by +0x6c0, +0x6c4) giving off particles while `emit` (counting down) is not below 0 */
 export class ParticleChunk extends Chunk {
-  pos!: PositionChunk
-  file = ''
-  emit = 0 // +0x48: the time it still gives off particles
+  pos!: PositionChunk // +0x20
+  visible = true // +0x40
+  emit = -1 // +0x48: the time it still gives off particles
+  em = new Emitter() // +0x4c
+  flip = false // +0x6bc (the emitter's)
   offX = 0 // +0x6c0
   offY = 0 // +0x6c4
-  flip = false // +0x6bc
   override init(l: SList) {
     for (let i = 1; i < l.length; i++) {
       const e = l[i]
-      if (Array.isArray(e) && e[0] === 'file') this.file = new Cur(e).str()
+      if (Array.isArray(e) && e[0] === 'file') loadEmitter(this.em, new Cur(e).str())
     }
   }
   override depend(c: Chunk) {
     if (c instanceof PositionChunk) this.pos = c
   }
+  update(dt: number) {
+    this.emit = f(this.emit - dt)
+    this.em.active = 0 <= this.emit
+    this.em.x = f(this.pos.x + this.offX)
+    this.em.flag = true
+    this.em.y = f(this.pos.y + this.offY)
+    this.em.flip = this.flip
+    this.em.update(dt)
+  }
 }
+/** ParticleRenderSystem (0x472450): its chunks update (0x4703f0), and are drawn after everything else (0x470810) */
 export class ParticleRenderSystem extends System {
   constructor() {
     super('PART', ['POSI'])
   }
   make() {
     return new ParticleChunk()
+  }
+  override update(dt: number) {
+    for (const c of this.chunks as ParticleChunk[]) c.update(dt)
+  }
+  override postDraw() {
+    for (const c of this.chunks as ParticleChunk[]) if (c.visible) c.em.draw()
   }
 }
 

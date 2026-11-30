@@ -172,3 +172,36 @@ export function stretch(
   g.drawImage(t.img, sx, sy, sw, sh, x, y, w, h)
   g.restore()
 }
+
+/** 0x412fb0 as the particles use it: a texture region (none: the vertex colour alone) over x, y, w, h, turned by
+    `rot` degrees about that corner, the colour (0xRRGGBB) times the texture, with the alpha */
+export function rect(
+  t: Tex | null,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rot: number,
+  alpha: number,
+  rgb = 0xffffff,
+  blend: Blend = 'normal',
+) {
+  if (w === 0 || h === 0 || alpha <= 0) return
+  g.save()
+  g.globalAlpha = Math.min(1, alpha)
+  if (blend === 'add') g.globalCompositeOperation = 'lighter'
+  g.translate(x, y)
+  if (rot) g.rotate((rot * Math.PI) / 180)
+  if (!t) {
+    g.fillStyle = '#' + rgb.toString(16).padStart(6, '0')
+    g.fillRect(0, 0, w, h)
+  } else if (sw > 0 && sh > 0) {
+    if (rgb === 0xffffff) g.drawImage(t.img, sx, sy, sw, sh, 0, 0, w, h)
+    else g.drawImage(tinted(t.img, sx, sy, sw, sh, rgb), 0, 0, sw, sh, 0, 0, w, h)
+  }
+  g.restore()
+}
