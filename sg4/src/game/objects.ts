@@ -26,7 +26,7 @@ import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 import { catIn, LevelSystem, lights, type ParticleChunk } from './levelsystem.ts'
 import { loadEmitter } from '../engine/particles.ts'
-import { theLevel } from './level.ts'
+import { currentLevel } from './current.ts'
 import { play as playSound, stop as stopSound, isPlaying } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
 import type { SList } from '../sexp.ts'
@@ -135,7 +135,7 @@ export class Land extends BaseCollidable {
         const p = this.chunk<ParticleChunk>('PART')
         if (p) {
           p.emit = 0.10000000149011612
-          const tex = theLevel()?.skin.tiles.get(l.code())
+          const tex = currentLevel()?.skin.tiles.get(l.code())
           p.em.tex = tex ?? null
           p.offY = v
         }

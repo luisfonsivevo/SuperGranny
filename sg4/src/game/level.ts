@@ -39,6 +39,7 @@ import { H, W, ctx } from '../engine/gfx.ts'
 import { mine, record, world } from '../progress.ts'
 import { tr } from '../engine/strings.ts'
 import { LevelResult, Vk } from './codes.ts'
+import { setCurrentLevel } from './current.ts'
 
 export type Skin = SpriteSkin & TileSet & { tileFiles: Map<string, string>; music: string[]; bonusMusic: string; loaded: boolean }
 
@@ -262,6 +263,7 @@ export class GameProc extends Process {
     this.edit = edit
     back ??= new UserInterface()
     level ??= new Level(back)
+    setCurrentLevel(level)
     level.result = LevelResult.None
     hud ??= new UserInterface()
     top ??= new UserInterface()
