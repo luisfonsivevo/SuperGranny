@@ -82,9 +82,9 @@ export class UIObject extends GameObject {
     return this.chunk<CollisionChunk>('COLI')
   }
   /** the manager's message system: events are posted to it and sent at its update */
-  post(to: UIReceiver | null, code: string) {
+  post(to: UIReceiver | null, code: string, param: unknown = 0) {
     if (!to || !code) return
-    this.man.system<MessageSystem>('MSGS')?.post(to, code, 0)
+    this.man.system<MessageSystem>('MSGS')?.post(to, code, param)
   }
 }
 

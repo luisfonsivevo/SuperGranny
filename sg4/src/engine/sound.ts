@@ -119,6 +119,26 @@ export function play(name: string, loop = false) {
   const ev = events.get(name)
   if (ev) playEvent(ev, loop)
 }
+/** 0x418e30 (0x417070): an event's sounds stopped */
+export function stop(name: string) {
+  const ev = events.get(name)
+  if (ev) stopEvent(ev)
+}
+export function stopEvent(ev: Event) {
+  for (const s of ev.samples)
+    for (const n of s.playing.splice(0))
+      try {
+        n.stop()
+      } catch {
+        /* not started */
+      }
+}
+/** 0x418ef0 (0x4170d0): one of an event's sounds is playing */
+export function isPlaying(name: string) {
+  const ev = events.get(name)
+  return !!ev && eventPlaying(ev)
+}
+export const eventPlaying = (ev: Event) => ev.samples.some(s => s.playing.length > 0)
 /** 0x417450 */
 export function playEvent(ev: Event, loop = false) {
   if (!ev.samples.length || !ac) return
@@ -135,7 +155,10 @@ export function playEvent(ev: Event, loop = false) {
           n.loop = loop
           n.connect(sfxGain)
           s.playing.push(n)
-          n.onended = () => s.playing.splice(s.playing.indexOf(n), 1)
+          n.onended = () => {
+            const i = s.playing.indexOf(n)
+            if (i >= 0) s.playing.splice(i, 1)
+          }
           n.start()
         }
         return

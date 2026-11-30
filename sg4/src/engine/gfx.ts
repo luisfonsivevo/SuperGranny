@@ -69,6 +69,18 @@ export function setContext(ctx: CanvasRenderingContext2D) {
 }
 export const ctx = () => g
 
+/** the device's view transform (D3DTS_VIEW): set by an update (UIMapZoomFX), used by the sprite systems' drawing,
+    which sets it back to the identity when it is done (0x470440). [a, b, c, d, e, f] as canvas takes it. */
+export const view = { m: [1, 0, 0, 1, 0, 0] }
+export function applyView() {
+  const [a, b, c, d, e, f] = view.m
+  g.setTransform(a, b, c, d, e, f)
+}
+export function resetView() {
+  view.m = [1, 0, 0, 1, 0, 0]
+  g.setTransform(1, 0, 0, 1, 0, 0)
+}
+
 /** colour as 0xRRGGBB; the tinted copies of a texture region are cached per colour */
 const tints = new Map<HTMLCanvasElement, Map<string, HTMLCanvasElement>>()
 function tinted(img: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: number, rgb: number) {
@@ -138,5 +150,25 @@ export function quad(
   const src = rgb === 0xffffff ? base : tinted(base, sx, sy, sw, sh, rgb)
   if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
   else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)
+  g.restore()
+}
+
+/** a texture region stretched over a rectangle (the quads of 0x412fb0 with their own width and height) */
+export function stretch(
+  t: Tex,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  alpha: number,
+) {
+  if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0 || alpha <= 0) return
+  g.save()
+  g.globalAlpha = Math.min(1, alpha)
+  g.drawImage(t.img, sx, sy, sw, sh, x, y, w, h)
   g.restore()
 }

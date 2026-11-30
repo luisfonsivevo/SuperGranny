@@ -6,7 +6,7 @@ import { Chunk, System, type GameObject } from './objects.ts'
 import { Cur, type SList } from '../sexp.ts'
 import { animSet, loadedSet, Player, type AnimSet } from './anim.ts'
 import { fonts, type Font } from './font.ts'
-import { quad } from './gfx.ts'
+import { quad, applyView, resetView, ctx } from './gfx.ts'
 import { down, keys, mouse, pressed } from './input.ts'
 import { tr } from './strings.ts'
 import { rand } from './sound.ts'
@@ -483,11 +483,15 @@ export class SpriteRenderSystem extends System {
   /** +8 (0x473ed0): the sprites sorted by zOrder (a stable merge sort), then the preRender ones drawn */
   preDraw() {
     sortZ(this.chunks as SpriteRenderChunk[], c => c.z)
+    applyView()
     for (const c of this.chunks as SpriteRenderChunk[]) if (c.visible && c.preRender) c.draw()
+    ctx().setTransform(1, 0, 0, 1, 0, 0)
   }
-  /** +0x10 (0x470440) */
+  /** +0x10 (0x470440): then the view transform back to the identity */
   override draw() {
+    applyView()
     for (const c of this.chunks as SpriteRenderChunk[]) if (c.visible && !c.preRender && !c.postRender) c.draw()
+    resetView()
   }
 }
 

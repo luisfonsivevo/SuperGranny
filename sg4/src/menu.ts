@@ -4,6 +4,7 @@
    screen (menus/splash/splash<n>.txt while there is one), then the main menu, or, with no profile, the name to enter.
    Each update the cursor is set to its arrow, the menu updates (0x45b000: the tooltip claim cleared, its time added, its
    systems and objects updated) and, when its result (+0x100) is set, the process ends with it. */
+import { MAP_CLASSES } from './mapui.ts'
 import { ObjectsManager, type GameObject } from './engine/objects.ts'
 import {
   CollisionsSystem,
@@ -21,6 +22,31 @@ import { parse, Cur } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
 import { Background } from './game/objects.ts'
+import {
+  adventures,
+  adventure,
+  advLevel,
+  record,
+  mine,
+  readAdventures,
+  loadProgress,
+  saveProgress,
+  resetProgress,
+  flairWon,
+  setWorld,
+  worldCollected,
+  worldCollectibles,
+} from './progress.ts'
+import { play as playSound } from './engine/sound.ts'
+
+/** the worlds and flairs the overmap shows (DAT_0053a244, DAT_0053a22c): the progress's, as the last fly-ins left them */
+const shown = { worlds: [true, false, false, false, false, false], flairs: Array<boolean>(24).fill(false) }
+/** DAT_00525a94: the world whose cutscene just ended, its next one to fly in after the flair (-1: none) */
+const cutWorld = { n: -1 }
+/** DAT_005304dc: the level played */
+export const levelNumber = { n: 1 }
+/** a cutscene's caption (UITutorial, a UIDecoredLabel) as SKIP sees it */
+type Caption = GameObject & { fadeOutStart: number; t: number; finish(): void }
 
 /** the messages' texts (DAT_00525aa0, DAT_00525abc, DAT_00525ad8): MSGT, MSG2, MSG3 */
 export const msg = { t: '', t2: '', t3: '' }
@@ -55,6 +81,7 @@ const fullscreen = () => !!document.fullscreenElement
 /** 0x45ce40 / 0x489a30: a manager's templates and systems; it is the first of its keyboard system's receivers */
 function setup(m: ObjectsManager & UIReceiver) {
   for (const [n, c] of Object.entries(UI_CLASSES)) m.register(n, c)
+  for (const [n, c] of Object.entries(MAP_CLASSES)) m.register(n, c)
   m.register('Background', Background)
   m.loadDefs('scripts/ui_objects.txt')
   const k = new KeyboardSystem()
@@ -172,6 +199,12 @@ export class Menu extends ObjectsManager implements UIReceiver {
   override add(o: GameObject) {
     super.add(o)
     receive(this, o, ['UITextButton', 'UIBitmapButton', 'UIFlash'])
+    if (o.name === 'UITutorial') this.captions.push(o as Caption)
+  }
+  override remove(o: GameObject) {
+    super.remove(o)
+    const i = this.captions.indexOf(o as Caption)
+    if (i >= 0) this.captions.splice(i, 1)
   }
   /** 0x45b000 */
   async step(dt: number) {
@@ -204,6 +237,78 @@ export class Menu extends ObjectsManager implements UIReceiver {
     }
   }
 
+  /** 0x45c0a0: the world map's arrow at its first level not done (else its first) */
+  arrowToFirst() {
+    const arrow = this.byId('ARRW') as (GameObject & { dots: Map<number, unknown>; setLevel(n: number): void }) | undefined
+    if (!arrow) return
+    const levels = [...arrow.dots.keys()].sort((a, b) => a - b)
+    let n = levels[0]
+    for (const l of levels)
+      if (!record(l).done) {
+        n = l
+        break
+      }
+    if (n !== undefined) arrow.setLevel(n)
+  }
+  /** 0x45bf30: a flair won: its sound, the overmap, the world zooming out of its map and the flair flying in */
+  async showFlair() {
+    const s = ['copperflair_unlock', 'silverflair_unlock', 'goldflair_unlock', 'platinumflair_unlock'][flairWon.flair]
+    if (s) playSound(s)
+    await this.load('menus/overmap.txt', true)
+    const fx = this.byId('FXW' + (flairWon.world + 1)) as (GameObject & { zoomOutEvent: string }) | undefined
+    if (fx) {
+      fx.zoomOutEvent = 'ZOF' + (flairWon.world + 1)
+      this.system<MessageSystem>('MSGS')!.post(fx, 'ZOO' + (flairWon.world + 1), 0)
+    }
+  }
+  /** STLV (0x45e190): level `n` played: the loading screen, its file into the level, the game; then by its result:
+      2 the main menu, 9 the map again, 10 the high scores, 3..8 the cutscene of the world it opened (2..7); else (the
+      game saved) the arrow off to the first level it unlocks, or the flair it won shown */
+  async playLevel(n: number) {
+    playSound('level_select')
+    await showModal('menus/loading.txt', '', true, true)
+    levelNumber.n = n
+    const a = adventures[adventure]
+    const l = advLevel(a, n)
+    const next = l.unlocks.length ? l.unlocks[0] : -1
+    const arrow = this.byId('ARRW') as (GameObject & { setLevel(n: number): void; walkTo(n: number): void }) | undefined
+    arrow?.setLevel(n)
+    const { playLevel, clearTop } = await import('./game/level.ts')
+    resetTimer()
+    const r = await playLevel('levels/' + l.file, n)
+    resetTimer()
+    clearTop()
+    if (r === 2) await this.load('menus/main_menu.txt', true)
+    else if (r === 9) {
+      /* the map again */
+    } else if (r === 10) await this.message('HIGH')
+    else if (r >= 3 && r <= 8) await this.load(`menus/cutscenes/cutscene_0${r - 1}.txt`, true)
+    else {
+      saveProgress()
+      if (flairWon.flair < 0) {
+        const ar = this.byId('ARRW') as (GameObject & { walkTo(n: number): void }) | undefined
+        if (ar && next >= 0) ar.walkTo(next)
+      } else await this.showFlair()
+    }
+  }
+  /** 0x45b180 (SKIP): a cutscene's captions past and the one showing done (its voice stopped), and every object
+      moved on to where that one fades out */
+  async skip() {
+    let fos = 0,
+      t = 0
+    do {
+      if (!this.captions.length) return
+      const c = this.captions.shift()!
+      fos = c.fadeOutStart
+      t = c.t
+      c.finish()
+    } while (fos <= t)
+    for (const o of [...this.objects]) {
+      const r = o.update(fos - t)
+      if (typeof r !== 'boolean') await r
+    }
+  }
+  captions: Caption[] = [] // +0x11c: the UITutorial labels, in the file's order
   /** 0x45d4b0 */
   value(code: string): string {
     if (code === 'CPLA') return prof.player ? prof.player.name : ''
@@ -218,6 +323,38 @@ export class Menu extends ObjectsManager implements UIReceiver {
     if (code === 'SVOL') return fmtFloat(prof.player?.sfx ?? 0)
     if (code === 'MVOL') return fmtFloat(prof.player?.music ?? 0)
     if (code === 'FULL') return tr(fullscreen() ? 'Switch to Windowed' : 'Switch to Fullscreen')
+    const wo = /^WOR([1-6])$/.exec(code)
+    if (wo) return shown.worlds[+wo[1] - 1] ? '1' : '0'
+    const fl = /^FL([1-6])([1-4])$/.exec(code)
+    if (fl) return shown.flairs[(+fl[1] - 1) * 4 + +fl[2] - 1] ? '1' : '0'
+    const ar = /^ARR([1-6])$/.exec(code)
+    if (ar) {
+      // the pointer at the last world open (none while its world's zoom runs)
+      const n = +ar[1] - 1
+      const fx = this.byId('FXW' + ar[1]) as (GameObject & { active?: boolean }) | undefined
+      if (fx && fx.active) return '0'
+      if (n === 5) return shown.worlds[5] ? '1' : '0'
+      return shown.worlds[n] && !shown.worlds[n + 1] ? '1' : '0'
+    }
+    const toc = /^TOC([1-6])$/.exec(code)
+    if (toc) return worldCollected(+toc[1] - 1) + '/' + worldCollectibles(+toc[1] - 1)
+    switch (code) {
+      case 'CTEN':
+        return record(1).done ? '1' : '0'
+      case 'TOTS':
+      case 'MP1T':
+        return String(mine().score)
+      case 'LIVE':
+        return String(mine().lives)
+      case 'PLLE':
+      case 'RPLE': {
+        const arrow = this.byId('ARRW') as (GameObject & { level: number }) | undefined
+        const done = record(arrow ? arrow.level : 0).done
+        return (code === 'RPLE') === done ? '1' : '0'
+      }
+      case 'LNAL':
+        return String(levelNumber.n)
+    }
     return ''
   }
 
@@ -233,7 +370,129 @@ export class Menu extends ObjectsManager implements UIReceiver {
 
   /** 0x45e190: the menu's events */
   async message(code: string, param?: unknown): Promise<void> {
+    const cut = /^CUT([1-6])$/.exec(code)
+    if (cut) {
+      // after a world's cutscene: the overmap, its world zooming out (then the next one flying in), or its flair
+      const n = +cut[1]
+      await this.load('menus/overmap.txt', true)
+      if (flairWon.flair < 0) await this.message('WOO' + n)
+      else {
+        await this.showFlair()
+        cutWorld.n = n - 1
+      }
+      return
+    }
+    const cu7 = /^CU7([1-4])$/.exec(code)
+    if (cu7) {
+      await this.load(`menus/cutscenes/cutscene_07_0${+cu7[1] + 1}.txt`, true)
+      return
+    }
+    const zow = /^ZOW([1-6])$/.exec(code)
+    if (zow) {
+      const fx = this.byId('FXW' + zow[1])
+      if (fx) this.system<MessageSystem>('MSGS')!.post(fx, code, 0)
+      return
+    }
+    const zoo = /^ZOO([1-6])$/.exec(code)
+    if (zoo) {
+      await this.load('menus/overmap.txt', true)
+      await this.byId('FXW' + zoo[1])?.message(code, 0)
+      return
+    }
+    const woo = /^WOO([1-6])$/.exec(code)
+    if (woo) {
+      await this.load('menus/overmap.txt', true)
+      const fx = this.byId('FXW' + woo[1]) as (GameObject & { zoomOutEvent: string }) | undefined
+      if (fx) {
+        fx.zoomOutEvent = 'ZOE' + (+woo[1] + 1)
+        await fx.message('ZOO' + woo[1], 0)
+      }
+      return
+    }
+    const zew = /^ZEW([1-6])$/.exec(code)
+    if (zew) {
+      await this.load(`menus/world_${zew[1]}.txt`, true)
+      resetTimer()
+      await this.step(0)
+      setWorld(+zew[1] - 1)
+      this.arrowToFirst()
+      return
+    }
+    const zoe = /^ZOE([1-6])$/.exec(code)
+    if (zoe) {
+      const n = +zoe[1] - 1
+      if (!shown.worlds[n]) {
+        const fx = this.byId('FXU' + zoe[1])
+        if (fx) this.system<MessageSystem>('MSGS')!.post(fx, code, 0)
+        shown.worlds[n] = true
+      }
+      return
+    }
+    const zof = /^ZOF([1-6])$/.exec(code)
+    if (zof) {
+      const fx = this.byId('FXU' + zof[1])
+      if (fx) {
+        this.system<MessageSystem>('MSGS')!.post(fx, 'ZOF' + (flairWon.flair + 1), 0)
+        flairWon.flair = -1
+        flairWon.world = -1
+        const r = fx.update(0)
+        if (typeof r !== 'boolean') await r
+      }
+      shown.flairs = [...mine().flairs]
+      return
+    }
     switch (code) {
+      case 'PLAY':
+        readAdventures()
+        loadProgress(prof.player!.slot)
+        await this.load('menus/play_menu.txt', false)
+        resetTimer()
+        return
+      case 'CUSC':
+        await this.message('CONT', param)
+        return
+      case 'STCO':
+        // a new game (TODO: the old game's score to the high scores first, 0x44a9a0 / 0x4498e0)
+        resetProgress()
+        saveProgress()
+        await this.load('menus/cutscenes/cutscene_start.txt', true)
+        return
+      case 'STRT':
+        if (!record(1).done) await this.message('STCO', param)
+        else {
+          this.onOk = 'STCO'
+          this.onCancel = 'PLAY'
+          await this.load('menus/start_new_game.txt', true)
+        }
+        return
+      case 'CONT':
+        await showModal('menus/loading.txt', '', true, true)
+        await this.load('menus/overmap.txt', true)
+        resetTimer()
+        shown.worlds = [...mine().worlds]
+        shown.flairs = [...mine().flairs]
+        return
+      case 'STLP': {
+        const arrow = this.byId('ARRW') as (GameObject & { level: number }) | undefined
+        await this.message('STLV', arrow?.level)
+        return
+      }
+      case 'STLV':
+        await this.playLevel(Number(param))
+        return
+      case 'ENDW':
+        await showModal('menus/world_unlocked.txt', '', true)
+        return
+      case 'ENDF':
+        await showModal('menus/flair_unlocked.txt', '', true)
+        if (cutWorld.n >= 0) {
+          await this.message('ZOE' + (cutWorld.n + 2))
+          cutWorld.n = -1
+        }
+        return
+      case 'SKIP':
+        await this.skip()
+        return
       case 'BACK':
         await this.load('menus/main_menu.txt', false)
         return

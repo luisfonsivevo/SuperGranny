@@ -1,0 +1,585 @@
+/* The maps' object classes: the overmap's zoom into a world (UIMapZoomFX) and its fly-ins of a world or a flair just
+   won (UIFlyInFX); a world map's level dots (UILevelDot, UIBigLevelDot its template), the arrow that walks between them
+   (UILevelArrow) and their fade-in (UIMapBlendFX). */
+import { GameObject } from './engine/objects.ts'
+import type { SList } from './sexp.ts'
+import { PositionChunk, SpriteRenderChunk, drawFrame } from './engine/systems.ts'
+import { Player, animSet } from './engine/anim.ts'
+import { view, ctx, texture, stretch, type Tex } from './engine/gfx.ts'
+import { fonts } from './engine/font.ts'
+import { mouse } from './engine/input.ts'
+import { play, stop, isPlaying, ownEvent, addSample, playEvent, stopEvent, type SoundEvent } from './engine/sound.ts'
+import { tr } from './engine/strings.ts'
+import { UIObject, UIStatic, UIBitmapButton, UILabel, data, code4, type UIReceiver } from './ui.ts'
+import { adventures, adventure, advLevel, record, world } from './progress.ts'
+
+const f = Math.fround
+
+/** the manager (its message receiver) an object posts its events to */
+const man = (o: GameObject) => o.man as unknown as UIReceiver
+
+/** UIMapZoomFX (ctor 0x487cd0, LoadData 0x484c00, update 0x484220, message 0x47d300): its trigger zooms the view in
+    on its target over a second (scale 1 to 4.25, the target drawn to the middle as t³) while its zoom object's sprite
+    fades in, then sends its event; its outTrigger zooms back out and sends its zoomOutEvent */
+export class UIMapZoomFX extends UIObject {
+  override readonly cls: string = 'UIMapZoomFX'
+  t = 0 // +0x48
+  active = false // +0x4c
+  trigger = '' // +0x50
+  outTrigger = '' // +0x54
+  event = '' // +0x58
+  base: GameObject | null = null // +0x5c
+  zoom: GameObject | null = null // +0x60
+  tx = 0 // +0x64
+  ty = 0 // +0x68
+  out = false // +0x6c
+  zoomOutEvent = '' // +0x70
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'trigger') this.trigger = code4(c.str())
+      else if (k === 'outTrigger') this.outTrigger = code4(c.str())
+      else if (k === 'target') {
+        this.tx = c.num()
+        this.ty = c.num()
+      } else if (k === 'base') this.base = this.man.byId(code4(c.str())) ?? null
+      else if (k === 'zoom') this.zoom = this.man.byId(code4(c.str())) ?? null
+      else if (k === 'event') this.event = code4(c.str())
+      else if (k === 'zoomOutEvent') this.zoomOutEvent = code4(c.str())
+    }
+  }
+  override message(code: string) {
+    if (code === this.trigger) {
+      this.t = 0
+      this.active = true
+      this.out = false
+      play('map_zoom')
+    } else if (code === this.outTrigger) {
+      this.t = 0
+      this.active = true
+      this.out = true
+    }
+  }
+  override update(dt: number) {
+    if (!this.active) return true
+    this.t = f(dt + this.t)
+    if (1 < this.t) {
+      this.t = 1
+      if (this.out) {
+        this.post(man(this), this.zoomOutEvent)
+        this.active = false
+        return true
+      }
+      this.post(man(this), this.event)
+    }
+    const s = this.zoom?.chunk<SpriteRenderChunk>('SPRT')
+    const scale = f(this.out ? 4.25 - this.t * 3.25 : this.t * 3.25 + 1)
+    const u = this.out ? f(1 - this.t) : this.t
+    const p = f(Math.pow(u, 3))
+    // T(-target) S(scale) T(target) T((400 - tx) p, (300 - ty) p)
+    const ex = f(f(f(400 - this.tx) * p) + f(this.tx - f(scale * this.tx)))
+    const ey = f(f(f(300 - this.ty) * p) + f(this.ty - f(scale * this.ty)))
+    view.m = [scale, 0, 0, scale, ex, ey]
+    if (s) s.alpha = u
+    return true
+  }
+}
+
+/** UIFlyInFX (ctor 0x423550, LoadData 0x486a90, update 0x484520, message 0x47d420): ZOEn flies its object in, ZOFn its
+    flair n: from its startPos, four times as big, unseen and over all (zOrder 50), each update a zoomSpeed * dt part
+    of the way to where it is, its size and its alpha; within 0.1 of it, or after 5 seconds, it is there, and its
+    event is sent (ENDW for an object, ENDF for a flair, without one) */
+export class UIFlyInFX extends UIObject {
+  override readonly cls: string = 'UIFlyInFX'
+  t = -1 // +0x48
+  objects: GameObject[] = [] // +0x4c
+  flairs: GameObject[] = [] // +0x5c
+  speed = 1.3 // +0x68
+  prepared = false // +0x6c
+  flair = -1 // +0x70
+  sx = 400 // +0x74
+  sy = 300 // +0x78
+  event = '' // +0x7c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'object') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) this.objects.push(o)
+      } else if (k === 'flair') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) this.flairs.push(o)
+      } else if (k === 'zoomSpeed') this.speed = c.num()
+      else if (k === 'startPos') {
+        this.sx = c.num()
+        this.sy = c.num()
+      } else if (k === 'event') this.event = code4(c.str())
+    }
+  }
+  override message(code: string) {
+    const n = /^ZOE([1-6])$/.exec(code)
+    if (n) {
+      this.flair = -1
+      this.t = 0
+      return
+    }
+    const fl = /^ZOF([1-4])$/.exec(code)
+    if (fl) {
+      this.t = 0
+      this.flair = +fl[1] - 1
+    }
+  }
+  private sprite1(o: GameObject) {
+    return o.chunk<SpriteRenderChunk>('SPRT', '   1') ?? o.chunk<SpriteRenderChunk>('SPRT')!
+  }
+  override update(dt: number) {
+    if (!(this.t >= 0)) return true
+    if (this.flair >= 0) this.objects = this.flairs[this.flair] ? [this.flairs[this.flair]] : []
+    if (!this.prepared) {
+      for (const o of this.objects) {
+        const p = o.chunk<PositionChunk>('POSI')!
+        const s = this.sprite1(o)
+        s.scale = 4
+        s.z = 50
+        s.alpha = 0
+        const fr = s.anim.anim()?.frames[0]
+        const w = fr ? Math.trunc(fr.w) : 0,
+          h = fr ? Math.trunc(fr.h) : 0
+        p.x = f(this.sx - w * 0.5 * 4)
+        p.y = f(this.sy - h * 0.5 * 4)
+      }
+      this.prepared = true
+    }
+    const first = this.objects[0]?.chunk<PositionChunk>('POSI')
+    const d = first ? f(Math.sqrt(f(f((first.x - first.x0) ** 2) + f((first.y - first.y0) ** 2)))) : 0
+    if (d < f(0.1) || 5 < this.t) {
+      for (const o of this.objects) {
+        const p = o.chunk<PositionChunk>('POSI')!
+        const s = this.sprite1(o)
+        s.alpha = 1
+        s.scale = 1
+        s.z = s.z0
+        p.x = p.x0
+        p.y = p.y0
+      }
+      this.post(man(this), this.event || (this.flair < 0 ? 'ENDW' : 'ENDF'))
+      this.prepared = false
+      this.t = -1
+      return true
+    }
+    for (const o of this.objects) {
+      const p = o.chunk<PositionChunk>('POSI')!
+      const s = this.sprite1(o)
+      const k = this.speed
+      p.x = f(f(dt * k * (p.x0 - p.x)) + p.x)
+      p.y = f(f(k * (p.y0 - p.y) * dt) + p.y)
+      s.scale = f((s.scale0 - s.scale) * k * dt + s.scale)
+      s.alpha = f((1 - s.alpha) * k * dt + s.alpha)
+    }
+    this.t = f(dt + this.t)
+    return true
+  }
+}
+
+/** UILevelArrow (ctor 0x422a20, LoadData 0x481dd0, update 0x485390): the world map's pointer at a level. The level
+    dots tell it where they are (+0x68) and who they are (+0x74); sent to a level it walks the levels' paths there
+    (0x4889c0: the shortest by the levels each unlocks or is unlocked by), a second a level; pathFile is the path's
+    texture, drawn by the dots */
+export class UILevelArrow extends UIStatic {
+  override readonly cls: string = 'UILevelArrow'
+  level = 1 // +0x60: where it is going
+  at = 1 // +0x64: the level it last set out for
+  positions = new Map<number, { x: number; y: number }>() // +0x68
+  dots = new Map<number, GameObject>() // +0x74
+  path: number[] = [] // +0x80
+  queue: number[] = [] // +0x8c
+  timer = -1 // +0x98
+  step = 1 // +0x9c
+  fx = 0 // +0xa0
+  fy = 0 // +0xa4
+  tox = 0 // +0xa8
+  toy = 0 // +0xac
+  pathTex: Tex | null = null // +0xb0
+  pending: Promise<unknown>[] = []
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    this.level = 1
+    this.at = 1
+    for (const [k, c] of data(l))
+      if (k === 'pathFile') {
+        const file = c.str()
+        this.pending.push(texture(file).then(t => (this.pathTex = t)))
+      }
+  }
+  /** 0x4849a0: a level's place, made (0, 0) when missing */
+  place(n: number) {
+    let p = this.positions.get(n)
+    if (!p) this.positions.set(n, (p = { x: 0, y: 0 }))
+    return p
+  }
+  /** 0x4852e0: at level `n` at once */
+  setLevel(n: number) {
+    this.level = n
+    this.at = n
+    const p = this.pos()!
+    const q = this.place(n)
+    p.x = q.x
+    p.y = q.y
+    this.tox = this.fx = q.x
+    this.toy = this.fy = q.y
+    this.timer = -1
+    this.queue = []
+  }
+  /** 0x489330: off to level `n` when there is a way */
+  walkTo(n: number) {
+    if (!this.findPath(this.at, n)) return
+    this.level = n
+    this.queue = [...this.path]
+  }
+  /** 0x4889c0: breadth first from `from` (each level's unlocks, then the levels unlocking it) to `to`: the path
+      (`to` last, `from` not in it) */
+  findPath(from: number, to: number) {
+    if (from === to) {
+      this.path = []
+      return true
+    }
+    const a = adventures[adventure]
+    const came = new Map<number, number>()
+    const q: [number, number][] = [[from, -1]]
+    while (q.length) {
+      const [n, by] = q.shift()!
+      if (came.has(n)) continue
+      came.set(n, by)
+      if (n === to) {
+        const path: number[] = []
+        for (let k = to; k !== from; k = came.get(k)!) path.unshift(k)
+        this.path = path
+        return true
+      }
+      const l = advLevel(a, n)
+      for (const u of l.unlocks) q.push([u, n])
+      for (const u of l.unlockedBy) q.push([u, n])
+    }
+    return false
+  }
+  override update(dt: number) {
+    const p = this.pos()!
+    this.timer = f(this.timer - dt)
+    if (this.timer < 0 && this.queue.length) {
+      this.fx = p.x
+      this.fy = p.y
+      this.at = this.queue[0]
+      const q = this.place(this.queue[0])
+      this.tox = q.x
+      this.toy = q.y
+      this.queue.shift()
+      this.timer = this.step
+      return true
+    }
+    if (this.timer <= 0) stop('pathicon_move')
+    else {
+      const k = f(1 - this.timer / this.step)
+      p.x = f(k * (this.tox - this.fx) + this.fx)
+      p.y = f(k * (this.toy - this.fy) + this.fy)
+      if (!isPlaying('pathicon_move')) play('pathicon_move')
+    }
+    return true
+  }
+}
+
+/** UILevelDot (ctor 0x4227a0, LoadData 0x481c40, update 0x487e80, its paths 0x488620, its window 0x47e9f0, message
+    0x489380): a level on the world map: (l n) its level, (start) the first (its level opened, the arrow there).
+    Locked, unlocked or completed (its animations); with the mouse over it, a window of the level's name, state, best
+    score and souvenirs. A click on an open level sends the arrow there, or, with the arrow there, STLV. */
+export class UILevelDot extends UIBitmapButton {
+  override readonly cls: string = 'UILevelDot'
+  level = 0 // +0x2ec
+  start = false // +0x2f0
+  over = false // +0x2f1
+  lines: string[] = [] // +0x2f4
+  stat = new Player() // +0x1ec: gfx/interface/maps/stat_window.ani
+  icon = new Player() // +0x26c: gfx/interface/hud_ico.ani
+  pending: Promise<unknown>[] = [
+    animSet('gfx/interface/maps/stat_window.ani').then(s => this.stat.setFile(s)),
+    animSet('gfx/interface/hud_ico.ani').then(s => this.icon.setFile(s)),
+  ]
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    for (const [k, c] of data(l)) {
+      if (k === 'l') this.level = Math.trunc(c.num())
+      else if (k === 'start') {
+        record(this.level).open = true
+        this.start = true
+      }
+    }
+  }
+  private arrow() {
+    return (this.man.byId('ARRW') as UILevelArrow | undefined) ?? null
+  }
+  override update(dt: number) {
+    const arrow = this.arrow()
+    const p = this.pos()!
+    if (arrow) {
+      const q = arrow.place(this.level)
+      q.x = p.x
+      q.y = p.y
+      if (arrow.dots.get(this.level) !== this) {
+        arrow.dots.set(this.level, this)
+        if (this.start) arrow.setLevel(this.level)
+      }
+    }
+    this.icon.play('colectible_' + world, true, true)
+    const adv = advLevel(adventures[adventure], this.level)
+    let fresh = false
+    if (!this.coli()!.contains(mouse.x, mouse.y)) this.over = false
+    else {
+      if (!this.over) {
+        this.lines = [adv.name]
+        fresh = true
+      }
+      this.over = true
+    }
+    const s = this.sprite()!
+    const r = record(this.level)
+    const state = r.done ? 'completed' : r.open ? 'unlocked' : 'locked'
+    s.anim.play(state, true, true)
+    if (fresh) {
+      this.lines.push(tr(r.done ? 'Completed' : r.open ? 'Unlocked' : 'Locked'))
+      this.lines.push(tr('Best score: ') + (r.bonus + r.points))
+      this.lines.push(tr('Souvenirs: ') + r.collectibles + '/' + adv.collectibles)
+    }
+    return super.update(dt)
+  }
+  /** 0x488620: the paths to the levels it unlocks, under the sprites */
+  override preDraw() {
+    const arrow = this.arrow()
+    if (!arrow) return
+    const me = arrow.place(this.level)
+    const alpha = this.sprite()!.alpha
+    for (const u of advLevel(adventures[adventure], this.level).unlocks) {
+      const o = arrow.positions.get(u)
+      if (!o || !arrow.pathTex) continue
+      const dx = f(o.x - me.x),
+        dy = f(o.y - me.y)
+      const len = f(Math.sqrt(f(dx * dx + dy * dy)))
+      strip(arrow.pathTex, f((o.x + me.x) * 0.5), f(0.5 * (o.y + me.y)), len, Math.atan2(dy, dx), alpha)
+    }
+    this.icon.play('colectible_0' + (world + 1), true, true)
+    this.icon.update(0)
+  }
+  /** 0x47e9f0: the window, at the mouse (kept on the screen) */
+  override draw() {
+    if (!this.over) return
+    let x = mouse.x,
+      y = mouse.y
+    if (800 < x + 200) x -= 200
+    if (600 < y + 113) y -= 113
+    drawFrame(this.stat, x, y, 0, 1, 1, 1, 0, 0xffffff)
+    const font = fonts.main
+    this.lines.forEach((t, i) => {
+      const off = i === this.lines.length - 1 ? 60 : Math.floor((166 - font.width(t, 1)) * 0.5 + 34)
+      font.draw(t, off + x, i * 20 + y + 32, 1, 0xffffff, 1)
+    })
+    drawFrame(this.icon, x + 28, (this.lines.length - 1) * 16 + y + 35, 0, 1, 1, 1, 0, 0xffffff)
+  }
+  override message(code: string, param: unknown) {
+    if (code !== 'LMBD' || param !== 'PRES') return
+    const arrow = this.arrow()
+    if (!arrow) return
+    if (!this.coli()!.contains(mouse.x, mouse.y) || !record(this.level).open) return
+    if (arrow.level === this.level) this.post(man(this), 'STLV', this.level)
+    else arrow.walkTo(this.level)
+  }
+}
+
+/** the path texture along a segment, its middle at (x, y), 32 high, a texture's width every 128 (0x412fb0) */
+function strip(t: Tex, x: number, y: number, len: number, rot: number, alpha: number) {
+  if (len === 0 || alpha <= 0) return
+  const g = ctx()
+  const pat = g.createPattern(t.img, 'repeat-x')
+  if (!pat) return
+  g.save()
+  g.globalAlpha = Math.min(1, alpha)
+  g.translate(x, y)
+  g.rotate(rot)
+  g.translate(-len * 0.5, -16)
+  g.scale(128 / t.w, 32 / t.h)
+  g.fillStyle = pat
+  g.fillRect(0, 0, (len * t.w) / 128, t.h)
+  g.restore()
+}
+
+/** UIMapBlendFX (ctor 0x487db0, update 0x4851d0): the arrow and the dots faded in over a quarter second, then gone */
+export class UIMapBlendFX extends UIObject {
+  override readonly cls: string = 'UIMapBlendFX'
+  t = 0.25 // +0x48
+  override update(dt: number) {
+    this.t = f(this.t - dt)
+    const arrow = this.man.byId('ARRW') as UILevelArrow | undefined
+    const a = f(1 - this.t * 4)
+    if (arrow) {
+      const s = arrow.chunk<SpriteRenderChunk>('SPRT')!
+      s.alpha = Math.min(a, 1)
+      for (const d of arrow.dots.values()) d.chunk<SpriteRenderChunk>('SPRT')!.alpha = Math.min(a, 1)
+    }
+    return !(this.t <= 0)
+  }
+}
+
+/** UIDecoredLabel (ctor 0x422130, LoadData 0x481710, update 0x47f8b0, draw 0x47cfa0; UITutorial and UICutscene its
+    templates): a fading label in gfx/interface/cutscene_frame.jpg's frame (24 a side), drawn first. The frame comes
+    0.3 seconds before the text, from a fifth of its width to all of it, and goes 0.3 seconds after it; its
+    soundFile starts when the text has faded in. SKIP finishes it (its sound stopped, never to start). */
+export class UIDecoredLabel extends UILabel {
+  override readonly cls: string = 'UIDecoredLabel'
+  frame: Tex | null = null // +0x68
+  voice: SoundEvent = ownEvent() // +0x74
+  done = false // +0x8c
+  pending: Promise<unknown>[] = [texture('gfx/interface/cutscene_frame.jpg').then(t => (this.frame = t))]
+  constructor() {
+    super()
+    this.drawFirst = true
+  }
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    for (const [k, c] of data(l)) if (k === 'soundFile') this.pending.push(addSample(this.voice, c.str(), 1))
+  }
+  override update(dt: number) {
+    const before = this.t
+    const r = super.update(dt)
+    const shown = this.fadeInTime + this.fadeInStart
+    if (before <= shown && shown < this.t && !this.done) playEvent(this.voice)
+    return r
+  }
+  /** 0x47d200 */
+  finish() {
+    stopEvent(this.voice)
+    this.done = true
+  }
+  /** the frame's alpha: rising over the 0.3 seconds before the fade in, 1 through the fades, falling over the 0.3
+      after the fade out, else the text's (`exact`: the second test's 0.3 as a double) */
+  private frameAlpha(textAlpha: number, exact: boolean) {
+    const t = this.t,
+      fis = this.fadeInStart,
+      fos = this.fadeOutStart
+    const k = 0.30000001192092896
+    const a = fis - k
+    if (a < t && t < fis) return f((t - a) / k)
+    if ((fis <= t && t <= this.fadeInTime + fis) || (fos <= t && t <= this.fadeOutTime + fos)) return 1
+    const b = this.fadeOutTime + fos
+    if (!(t < b) && t <= b + (exact ? 0.3 : k)) return f(1 - (t - b) / k)
+    return textAlpha
+  }
+  override draw() {
+    const tx = this.text()!,
+      p = this.pos()!
+    if (!this.frame) return
+    const a1 = this.frameAlpha(tx.alpha, false)
+    const a2 = this.frameAlpha(tx.alpha, true)
+    const w = tx.width
+    const h = tx.lines().length * tx.scale * tx.font.height
+    const x = f(f(p.x - 24) + f(f(w * 0.4) * f(1 - a1)))
+    const y = f(p.y - 24)
+    const cw = f(f(f(w * 0.2) + f(f(w * 0.8) * a1)) + 24)
+    nineSlice(this.frame, x, y, cw, h, a2)
+  }
+}
+
+/** 0x413c40: a 64 x 64 texture's corners (24) at their size, its edges and middle stretched round a w x h middle */
+function nineSlice(t: Tex, x: number, y: number, w: number, h: number, alpha: number) {
+  const xs = [x, x + 24, x + 24 + w],
+    ws = [24, w, 24],
+    ys = [y, y + 24, y + 24 + h],
+    hs = [24, h, 24]
+  const ss = [0, 24, 40],
+    sl = [24, 16, 24]
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++) stretch(t, ss[c], ss[r], sl[c], sl[r], xs[c], ys[r], ws[c], hs[r], alpha)
+}
+
+/** UIBonusFX (ctor 0x4236d0, LoadData 0x486f60, update 0x47ef80): its objects pulse once over its time, their alpha
+    4k(1 - k) and their size from minScale towards maxScale by it; then it is gone */
+export class UIBonusFX extends UIObject {
+  override readonly cls: string = 'UIBonusFX'
+  started = false // +0x48
+  t = 0 // +0x4c
+  objects: GameObject[] = [] // +0x50
+  minScale = 0.9 // +0x5c
+  maxScale = 1.1 // +0x60
+  time = 2 // +0x64
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'object') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) this.objects.push(o)
+      } else if (k === 'minScale') this.minScale = c.num()
+      else if (k === 'maxScale') this.maxScale = c.num()
+      else if (k === 'time') this.time = c.num()
+    }
+  }
+  override update(dt: number) {
+    if (this.time < this.t) return false
+    if (!this.started) {
+      for (const o of this.objects) {
+        const s = o.chunk<SpriteRenderChunk>('SPRT')!
+        s.scale = this.minScale
+        s.alpha = 0
+      }
+      this.started = true
+    }
+    const k = f(this.t / this.time)
+    const a = f(f(k * 4) * f(1 - k))
+    for (const o of this.objects) {
+      const s = o.chunk<SpriteRenderChunk>('SPRT')!
+      s.alpha = a
+      s.scale = f((this.maxScale - this.minScale) * a + this.minScale)
+    }
+    this.t = f(dt + this.t)
+    return true
+  }
+}
+
+/** UIShiftBkgFX (LoadData 0x4866c0, update 0x47eef0): its backObj starts 800 to the right and slides back, each
+    update five times the time of the way; after 5 seconds it is gone. TODO: its @panelObj */
+export class UIShiftBkgFX extends UIObject {
+  override readonly cls: string = 'UIShiftBkgFX'
+  t = 0 // +0x48
+  objects: GameObject[] = [] // +0x4c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l))
+      if (k === 'backObj') {
+        const o = this.man.byId(code4(c.str()))
+        if (o) {
+          this.objects.push(o)
+          const p = o.chunk<PositionChunk>('POSI')!
+          p.x = f(p.x + 800)
+        }
+      }
+  }
+  override update(dt: number) {
+    if (5 < this.t) return false
+    for (const o of this.objects) {
+      const p = o.chunk<PositionChunk>('POSI')!
+      p.x = f(f((p.x0 - p.x) * 5 * dt) + p.x)
+    }
+    this.t = f(dt + this.t)
+    return true
+  }
+}
+
+/** UIFireworksFX (LoadData 0x47d8a0, update 0x47dd30, draw 0x47d460). TODO: its fireworks (particles, and the
+    rand() calls they make) */
+export class UIFireworksFX extends UIObject {
+  override readonly cls: string = 'UIFireworksFX'
+  override loadData() {}
+}
+
+export const MAP_CLASSES: Record<string, new () => GameObject> = {
+  UIMapZoomFX,
+  UIFlyInFX,
+  UILevelArrow,
+  UILevelDot,
+  UIMapBlendFX,
+  UIDecoredLabel,
+  UIBonusFX,
+  UIShiftBkgFX,
+  UIFireworksFX,
+}
