@@ -27,6 +27,7 @@ export async function loadCursor() {
   cursor.setFile(await animSet('gfx/interface/mouse.ani'))
 }
 export function drawCursor() {
+  if (!mouse.over) return
   drawFrame(cursor, mouse.x, mouse.y, 0, 1, 1, 1, 0, 0xffffff)
 }
 

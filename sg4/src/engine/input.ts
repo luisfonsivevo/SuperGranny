@@ -18,6 +18,9 @@ export const keys = new Uint8Array(256)
 export const mouse = {
   x: 0,
   y: 0,
+  /** the pointer has moved over the canvas and not left it (the browser's; the game's cursor is drawn only then, as in
+      the other games: a page has no mouse position until the mouse moves) */
+  over: false,
   lDown: false, // +0x14
   rDown: false, // +0x15
   lUp: false, // +0x16
@@ -60,8 +63,11 @@ export function listen(canvas: HTMLCanvasElement, onGesture: () => void) {
     mouse.y = Math.floor(((e.clientY - r.top) / r.height) * H)
   }
   window.addEventListener('mousemove', pos)
+  canvas.addEventListener('mousemove', () => (mouse.over = true))
+  canvas.addEventListener('mouseleave', () => (mouse.over = false))
   canvas.addEventListener('mousedown', e => {
     pos(e)
+    mouse.over = true
     onGesture()
     if (e.button === 0) lHeld = true
     if (e.button === 2) rHeld = true
