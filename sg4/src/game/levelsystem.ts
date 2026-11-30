@@ -6,6 +6,7 @@ import { PositionChunk, KeyboardChunk, CollisionChunk } from '../engine/systems.
 import { LandRenderChunk } from './land.ts'
 import type { GameObject } from '../engine/objects.ts'
 import { player } from '../profiles.ts'
+import { addScore, saveScores } from '../highscores.ts'
 import { MessageSystem, SpriteRenderChunk, type Receiver } from '../engine/systems.ts'
 import { NewtonChunk, AIChunk } from './physics.ts'
 import { play as playSound } from '../engine/sound.ts'
@@ -428,7 +429,9 @@ export class LevelSystem extends System {
     const p = mine()
     const n = p.lives
     if (n === 0) {
-      // TODO: the high score sent (0x44a9a0, 0x4498e0)
+      // the score to the high scores
+      if (player) addScore(player.name, p.score)
+      saveScores()
       const r = await showModal('menus/game_over.txt', '', true)
       if (r === 3) L.result = 2
       else if (r === 2) L.result = 9

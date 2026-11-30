@@ -22,6 +22,10 @@ import { parse, Cur } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
 import { KeyBinder } from './keys.ts'
+import { loadScores, saveScores, addScore, scoreName, scoreOf } from './highscores.ts'
+
+/** DAT_0053a254: the high scores table shown (0 the local one) */
+const scoreSet = { n: 0 }
 import { Background } from './game/objects.ts'
 import {
   adventures,
@@ -228,6 +232,9 @@ export class Menu extends ObjectsManager implements UIReceiver {
   onCancel = '' // +0x14: and its cancel (INCA)
   newSlot = 0 // DAT_0053a24c: the profile slot a name entered goes to
   keys = new KeyBinder(f => this.load(f, false)) // +0x12c
+  page = 0 // +0x108: a list's page (the high scores')
+  perPage = 0 // +0x10c
+  lastPage = 0 // +0x110
   constructor() {
     super()
     setup(this)
@@ -390,7 +397,19 @@ export class Menu extends ObjectsManager implements UIReceiver {
       }
       case 'LNAL':
         return String(levelNumber.n)
+      case 'PAGE':
+        return 'Page ' + (this.page + 1) + '/' + (this.lastPage + 1)
+      case 'NEPE':
+        return this.page < this.lastPage ? '1' : '0'
+      case 'PRPE':
+        return 0 < this.page ? '1' : '0'
+      case 'HSLC':
+        return '0'
     }
+    const id = /^ID0(\d)$/.exec(code)
+    if (id) return scoreName(scoreSet.n, this.perPage * this.page + +id[1])
+    const hs = /^HS0(\d)$/.exec(code)
+    if (hs) return String(scoreOf(scoreSet.n, this.perPage * this.page + +hs[1]))
     // the keys' texts (blinking: on the first half of each second, 0x45b000)
     return this.keys.value(code, this.t % 1 < 0.5) ?? ''
   }
@@ -479,6 +498,36 @@ export class Menu extends ObjectsManager implements UIReceiver {
       return
     }
     switch (code) {
+      case 'HIGH':
+        this.page = 0
+        this.perPage = 10
+        this.lastPage = 9
+        loadScores()
+        await this.load('menus/highscores.txt', false)
+        return
+      case 'SS01':
+      case 'SS02':
+      case 'SS03':
+      case 'SS04':
+      case 'SS05':
+        scoreSet.n = +code[3] - 1
+        return
+      case 'NEXT':
+        this.page = Math.min(this.page + 1, this.lastPage)
+        return
+      case 'PREV':
+        this.page = Math.max(this.page - 1, 0)
+        return
+      case 'WINN':
+        // the game won: its score in; the first time the winner's screen, after that the menu
+        if (prof.player) addScore(prof.player.name, mine().score)
+        saveScores()
+        if (!mine().b42) {
+          mine().b42 = 1
+          saveProgress()
+          await this.load('menus/winner.txt', true)
+        } else await this.load('menus/main_menu.txt', true)
+        return
       case 'KEYS':
         this.onOk = 'OPTS'
         msg.t = tr('Back to Options')
@@ -494,7 +543,9 @@ export class Menu extends ObjectsManager implements UIReceiver {
         await this.message('CONT', param)
         return
       case 'STCO':
-        // a new game (TODO: the old game's score to the high scores first, 0x44a9a0 / 0x4498e0)
+        // a new game: the old game's score to the high scores first (with the online tables: asked to post it)
+        if (prof.player) addScore(prof.player.name, mine().score)
+        saveScores()
         resetProgress()
         saveProgress()
         await this.load('menus/cutscenes/cutscene_start.txt', true)
