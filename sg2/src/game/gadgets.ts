@@ -15,6 +15,7 @@ import { ftol, randUnit, single } from './float.ts'
 import { MapObject, type Effect, type GameMap } from './map.ts'
 import { FromTo } from './effects.ts'
 import type { Img } from '../archive.ts'
+import { CrumbleState, GrannyState, Item, PlayMode, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 /** what the gadgets do to Granny */
@@ -23,9 +24,9 @@ export type GadgetGranny = {
   y: number
   z: number
   /** +0xd74 */
-  state: number
-  /** +0xd78: what she carries (2 the umbrella) */
-  item: number
+  state: GrannyState
+  /** +0xd78: what she carries */
+  item: Item
   /** +0xd84 */
   arrowT: number
   /** 0x419e70: still (state 1, standing, her idle) */
@@ -86,7 +87,7 @@ abstract class PlatformCell extends MapObject {
 }
 
 export class MovingPlatform extends PlatformCell {
-  type = 0x1e
+  type = TileType.Track
   /** 0x43b190: tiles 63 and 64 end a track */
   async init(n: XNode) {
     this.type = n.tag === '63' ? 0x3f : n.tag === '64' ? 0x40 : 0x1e
@@ -106,8 +107,10 @@ export class MovingPlatform extends PlatformCell {
     const l = map.cell(this.col - 1, this.row),
       r = map.cell(this.col + 1, this.row)
     if (!left) {
-      if (r && this.type !== 0x40 && r.typeId() === 0x1e) (r as MovingPlatform).joinAcross(map, base, false)
-    } else if (l && this.type !== 0x3f && l.typeId() === 0x1e) (l as MovingPlatform).joinAcross(map, base, true)
+      if (r && this.type !== TileType.TrackEnd && r.typeId() === TileType.Track)
+        (r as MovingPlatform).joinAcross(map, base, false)
+    } else if (l && this.type !== TileType.TrackStart && l.typeId() === TileType.Track)
+      (l as MovingPlatform).joinAcross(map, base, true)
     this.start(map, this.col, this.row)
   }
   /** 0x43ab10: the same up and down (the row below the top one has nothing above it) */
@@ -119,18 +122,20 @@ export class MovingPlatform extends PlatformCell {
     const u = this.row === 1 ? null : map.cell(this.col, this.row - 1),
       d = map.cell(this.col, this.row + 1)
     if (!up) {
-      if (d && this.type !== 0x40 && d.typeId() === 0x1e) (d as MovingPlatform).joinUpDown(map, base, false)
-    } else if (u && this.type !== 0x3f && u.typeId() === 0x1e) (u as MovingPlatform).joinUpDown(map, base, true)
+      if (d && this.type !== TileType.TrackEnd && d.typeId() === TileType.Track)
+        (d as MovingPlatform).joinUpDown(map, base, false)
+    } else if (u && this.type !== TileType.TrackStart && u.typeId() === TileType.Track)
+      (u as MovingPlatform).joinUpDown(map, base, true)
     this.start(map, this.col, this.row)
   }
   /** slot 24 0x43b200: 0x1e for every track tile, its ends too (so a track runs on into its end tile) */
   typeId() {
-    return 0x1e
+    return TileType.Track
   }
 }
 
 export class MovingPlatformBase extends PlatformCell {
-  type = 0x20
+  type = TileType.PlatformAcross
   across = true // +0x64
   p: V3 = [0, 0, 0] // +0x20
   minX = 0 // +0x2c
@@ -156,7 +161,7 @@ export class MovingPlatformBase extends PlatformCell {
     this.type = this.across ? 0x20 : 0x21
     this.wait = 15
     this.anim = await animOf(n)
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
     return true
   }
   /** 0x43ac70: at its cell, its bounds its own; its step its speed times the way it last went (+0x50 as it was left:
@@ -175,15 +180,17 @@ export class MovingPlatformBase extends PlatformCell {
       u = map.cell(col, row - 1),
       d = map.cell(col, row + 1)
     if (this.across) {
-      if (l && (l.type === 0x1e || l.type === 0x3f)) (l as MovingPlatform).joinAcross(map, this, true)
-      if (r && (r.typeId() === 0x1e || r.type === 0x40)) {
+      if (l && (l.type === TileType.Track || l.type === TileType.TrackStart)) (l as MovingPlatform).joinAcross(map, this, true)
+      if (r && (r.typeId() === TileType.Track || r.type === TileType.TrackEnd)) {
         ;(r as MovingPlatform).joinAcross(map, this, false)
         this.dir = 1
         return
       }
     } else {
-      if (u && (u.typeId() === 0x1e || u.typeId() === 0x3f)) (u as MovingPlatform).joinUpDown(map, this, true)
-      if (d && (d.typeId() === 0x1e || d.typeId() === 0x40)) (d as MovingPlatform).joinUpDown(map, this, false)
+      if (u && (u.typeId() === TileType.Track || u.typeId() === TileType.TrackStart))
+        (u as MovingPlatform).joinUpDown(map, this, true)
+      if (d && (d.typeId() === TileType.Track || d.typeId() === TileType.TrackEnd))
+        (d as MovingPlatform).joinUpDown(map, this, false)
     }
     this.dir = 1
   }
@@ -221,7 +228,7 @@ export class MovingPlatformBase extends PlatformCell {
   }
   /** 0x43b240 */
   typeId() {
-    return 0x1f
+    return TileType.PlatformBase
   }
 }
 
@@ -240,7 +247,7 @@ export class Teleport extends MapObject {
     if (this.landing < 0 || 9 < this.landing) return false
     this.anim = await animOf(n)
     this.busy = 0
-    this.type = this.landing + 0x22
+    this.type = TileType.Teleport + this.landing
     return true
   }
   /** 0x4466c0 */
@@ -248,8 +255,8 @@ export class Teleport extends MapObject {
     this.row = row
     this.col = col
     this.busy = 0
-    this.anim.play('idle', 1)
-    this.type = this.landing + 0x22
+    this.anim.play('idle', PlayMode.Once)
+    this.type = TileType.Teleport + this.landing
   }
   /** 0x446710 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
@@ -257,7 +264,7 @@ export class Teleport extends MapObject {
       this.t = single(this.t - dt)
       if (!this.anim.advance(dt, false)) {
         this.busy = 0
-        this.anim.play('idle', 1)
+        this.anim.play('idle', PlayMode.Once)
       }
     } else this.anim.advance(dt, false)
     at(this, this.anim, g)
@@ -265,14 +272,14 @@ export class Teleport extends MapObject {
   /** 0x4467a0: Granny on it: she goes (her state 0x13), the target of its landing teleporting too (and her arrow shown,
       0x419ec0); 40 white sparks fly from this cell to that one. (Without a target the original reads through null.) */
   touched(gr?: GadgetGranny) {
-    this.anim.play('teleport', 1)
+    this.anim.play('teleport', PlayMode.Once)
     this.t = 10
     this.busy = 1
-    gr!.state = 0x13
+    gr!.state = GrannyState.Gone
     const to = this.game.map.targets[this.landing] as TeleportTarget | null
     if (!to) return
     to.busy = 1
-    to.anim.play('teleport', 1)
+    to.anim.play('teleport', PlayMode.Once)
     to.t = 10
     if (this.game.granny) this.game.granny.arrowT = 90
     for (let i = 0; i < 40; i++) {
@@ -288,7 +295,7 @@ export class Teleport extends MapObject {
   }
   /** 0x4477a0 */
   typeId() {
-    return 0x22
+    return TileType.Teleport
   }
 }
 
@@ -304,10 +311,10 @@ export class TeleportTarget extends MapObject {
   async init(n: XNode) {
     this.landing = parseInt(n.attrs.landing ?? '0', 10) | 0
     if (this.landing < 0 || 9 < this.landing) return false
-    this.type = this.landing + 0x2c
+    this.type = TileType.TeleportTarget + this.landing
     this.anim = await animOf(n)
     this.busy = 0
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
     return true
   }
   /** 0x446c70: the map's target of its landing (0x436da0) */
@@ -315,7 +322,7 @@ export class TeleportTarget extends MapObject {
     super.start(map, col, row)
     map.targets[this.landing] = this
     this.busy = 0
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
   }
   /** 0x446cc0: while it teleports, Granny is held here (her state 0x13); when it is done she is let go */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
@@ -324,11 +331,11 @@ export class TeleportTarget extends MapObject {
       const gr = this.game.granny
       if (!this.anim.advance(dt, false)) {
         this.busy = 0
-        this.anim.play('idle', 1)
+        this.anim.play('idle', PlayMode.Once)
         gr?.stand()
       } else if (gr) {
         gr.stand()
-        gr.state = 0x13
+        gr.state = GrannyState.Gone
         gr.x = single(this.col * 32 + 16)
         gr.y = single((this.row + 1) * 32)
         gr.z = 0
@@ -338,16 +345,15 @@ export class TeleportTarget extends MapObject {
   }
   /** 0x4477b0 */
   typeId() {
-    return 0x2c
+    return TileType.TeleportTarget
   }
 }
 
 /* ---- the crumbling tile ---- */
 export class CrumblingTile extends MapObject {
-  type = 0x36
+  type = TileType.Crumbling
   private anim: Animator | null = null // +0x1c
-  /** +0x20: 0 whole, 1 crumbling, 2 crumbled, 3 coming back */
-  private state = 0
+  private state = CrumbleState.Whole // +0x20
   private t = 0 // +0x24
   private crumbled = 0 // +0x28
   private respawning = 0 // +0x2c
@@ -355,7 +361,7 @@ export class CrumblingTile extends MapObject {
   async init(n: XNode) {
     this.respawning = single(parseFloat(n.attrs.respawning_time ?? '0') || 0)
     this.crumbled = single(parseFloat(n.attrs.crumbled_time ?? '0') || 0)
-    this.state = 0
+    this.state = CrumbleState.Whole
     return true
   }
   /** 0x4471c0: a new animator of the skin's <crumbling>, whole */
@@ -363,51 +369,51 @@ export class CrumblingTile extends MapObject {
     super.start(map, col, row)
     const n = map.skin.crumbling!
     this.anim = await animOf(n)
-    this.state = 0
-    this.anim.play('idle', 1)
+    this.state = CrumbleState.Whole
+    this.anim.play('idle', PlayMode.Once)
   }
   /** 0x4470b0 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     const a = this.anim!
     this.t = single(this.t - dt)
-    if (this.state === 2) {
+    if (this.state === CrumbleState.Crumbled) {
       if (this.t <= 0) {
-        this.state = 3
+        this.state = CrumbleState.Returning
         this.t = this.respawning
       }
-    } else if (this.state === 3 && this.t <= 0) {
-      this.state = 0
-      a.play('idle', 1)
+    } else if (this.state === CrumbleState.Returning && this.t <= 0) {
+      this.state = CrumbleState.Whole
+      a.play('idle', PlayMode.Once)
     }
-    if (!a.advance(dt, false) && this.state === 1) {
-      this.state = 2
+    if (!a.advance(dt, false) && this.state === CrumbleState.Crumbling) {
+      this.state = CrumbleState.Crumbled
       this.t = this.crumbled
-      a.play('crumbled', 1)
+      a.play('crumbled', PlayMode.Once)
     }
     at(this, a, g)
   }
   /** 0x4471a0 */
   solid() {
-    return this.state === 0 || this.state === 1
+    return this.state === CrumbleState.Whole || this.state === CrumbleState.Crumbling
   }
   /** slot 13 (0x447070): stood on, it starts crumbling */
   stoodOn() {
-    if (this.state !== 0) return
-    this.state = 1
-    this.anim!.play('crumbling', 1)
+    if (this.state !== CrumbleState.Whole) return
+    this.state = CrumbleState.Crumbling
+    this.anim!.play('crumbling', PlayMode.Once)
   }
 }
 
 /* ---- the air jets ---- */
 export class AirJetBase extends MapObject {
-  type = 0x3d
+  type = TileType.AirJetBase
   private on = false // +0x1c
   private touchedNow = false // +0x1d
   private anim!: Animator // +0x20
   /** 0x4474e0 */
   async init(n: XNode) {
     this.anim = await animOf(n)
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
     this.on = false
     return true
   }
@@ -418,7 +424,7 @@ export class AirJetBase extends MapObject {
     this.blasted = false
     this.on = false
     this.touchedNow = false
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
   }
   /** 0x447710: off again once Granny is not on it */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
@@ -429,15 +435,15 @@ export class AirJetBase extends MapObject {
   }
   /** 0x447640: Granny on it: with her umbrella (item 2) it blows ("blow"), without it says so ("noumbrella") */
   touched(gr?: GadgetGranny) {
-    if (!this.on && gr!.item === 2) {
+    if (!this.on && gr!.item === Item.Umbrella) {
       this.anim.sfx('blow')
       this.on = true
-    } else if (!this.on && gr!.item !== 2) this.anim.sfx('noumbrella')
+    } else if (!this.on && gr!.item !== Item.Umbrella) this.anim.sfx('noumbrella')
     this.touchedNow = true
   }
   /** 0x4477d0 */
   typeId() {
-    return 0x3e
+    return TileType.AirJet
   }
   /** slot 25 (0x447700): a jet */
   jet() {
@@ -446,7 +452,7 @@ export class AirJetBase extends MapObject {
 }
 
 export class AirJet extends MapObject {
-  type = 0x3e
+  type = TileType.AirJet
   /** 0x447370 */
   start(_map: GameMap, col: number, row: number) {
     this.col = col
@@ -455,7 +461,7 @@ export class AirJet extends MapObject {
   }
   /** 0x4477d0 */
   typeId() {
-    return 0x3e
+    return TileType.AirJet
   }
   /** slot 25 (0x447390) */
   jet() {

@@ -15,6 +15,7 @@ import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { ftol, single } from './float.ts'
 import type { LevelSkin } from './skin.ts'
+import { TileType } from './codes.ts'
 
 export const COLS = 20
 export const ROWS = 14
@@ -26,7 +27,7 @@ export type Stander = { onIce: boolean; inWater: boolean }
 export abstract class MapObject {
   node: XNode | null = null // its /tiles/<n> node
   blasted = false // +0xc: blown up by a bomb (slot 22)
-  type = 0 // +0x10
+  type: TileType = TileType.None // +0x10
   col = 0 // +0x14
   row = 0 // +0x18
   /** slot 0: made from its node */
@@ -99,7 +100,7 @@ export abstract class MapObject {
     return false
   }
   /** slot 24 */
-  typeId() {
+  typeId(): TileType {
     return this.type
   }
   /** 0x403db0: the point an actor made here stands on: the cell's middle, its bottom row of pixels */
@@ -190,20 +191,20 @@ export class GameMap {
         const o = this.grid[r + c * ROWS] as Kept | null
         if (!o) continue
         const t = o.typeId()
-        const grown = t === 0x12 && !!o.done?.()
-        if (t === 0x14) afterTrap = true
-        const vineGrown = t === 0x13 && !!o.done?.()
-        if (t === 0x13 && (!vineGrown || !restart)) afterTrap = true
-        const doorOpen = t === 0x11 && !!o.done?.()
-        if (t === 0x11 && (!doorOpen || !restart)) afterDoor = true
-        if (t === 0xf) {
+        const grown = t === TileType.BonusFlower && !!o.done?.()
+        if (t === TileType.AgentTrap) afterTrap = true
+        const vineGrown = t === TileType.VineBase && !!o.done?.()
+        if (t === TileType.VineBase && (!vineGrown || !restart)) afterTrap = true
+        const doorOpen = t === TileType.LockedDoor && !!o.done?.()
+        if (t === TileType.LockedDoor && (!doorOpen || !restart)) afterDoor = true
+        if (t === TileType.Exit) {
           exit = o
           exitWasOpen = !!o.isOpen?.()
         }
-        const sbA = t === 0x15 && !!o.isOpen?.(),
-          sbB = t === 0x15 && !!o.isOpen2?.()
-        if (this.tutorial && t === 9) o.tutorialSpawn?.()
-        if (o.type !== 0x16 && o.type !== 0x1a) await o.start(this, c, r)
+        const sbA = t === TileType.SuperBonusFlower && !!o.isOpen?.(),
+          sbB = t === TileType.SuperBonusFlower && !!o.isOpen2?.()
+        if (this.tutorial && t === TileType.CatSpawn) o.tutorialSpawn?.()
+        if (o.type !== TileType.WateringCanSpawn && o.type !== TileType.KeySpawn) await o.start(this, c, r)
         if (restart) {
           if (grown || vineGrown || doorOpen) o.redo?.()
           if (sbA) o.reshow?.(true)
@@ -214,7 +215,12 @@ export class GameMap {
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
         if (!o) continue
-        if (o.typeId() === 0x1f || (o.type === 0x1a && afterDoor) || (o.type === 0x16 && afterTrap)) await o.start(this, c, r)
+        if (
+          o.typeId() === TileType.PlatformBase ||
+          (o.type === TileType.KeySpawn && afterDoor) ||
+          (o.type === TileType.WateringCanSpawn && afterTrap)
+        )
+          await o.start(this, c, r)
       }
     if (!this.tutorial && !game.editing) {
       const n = this.cats.length
@@ -243,14 +249,14 @@ export class GameMap {
         const o = this.grid[r + c * ROWS]
         if (!o) continue
         const t = o.typeId()
-        if (t !== 7 && t !== 0x1f && t !== 0xf) o.draw(this, g, dt)
+        if (t !== TileType.Lava && t !== TileType.PlatformBase && t !== TileType.Exit) o.draw(this, g, dt)
       }
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
         if (!o) continue
-        if (o.type === 6 || o.type === 0x3b) o.drawAgain(this, g, dt)
-        else if (o.typeId() === 0xf || o.typeId() === 0x1f) o.draw(this, g, dt)
+        if (o.type === TileType.FakeGrass || o.type === TileType.FakeRock) o.drawAgain(this, g, dt)
+        else if (o.typeId() === TileType.Exit || o.typeId() === TileType.PlatformBase) o.draw(this, g, dt)
       }
   }
 }

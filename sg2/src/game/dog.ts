@@ -15,6 +15,7 @@ import type { Effect, MapObject } from './map.ts'
 import { Sparkle } from './effects.ts'
 import type { LandTile } from './tiles.ts'
 import type { ActorGame } from './agent.ts'
+import { ActorKind, DogState, GrannyState, PlayMode, TileType } from './codes.ts'
 
 const CAUGHT = 'That nasty doggie put an early end to your vacation!'
 const dist = (vx: number, vy: number, vz: number) => Math.sqrt(vz * vz + vy * vy + vx * vx)
@@ -27,7 +28,7 @@ export type DogGame = ActorGame & {
 export class Dog extends Body {
   left!: Animator // +0xd64
   rightAnim!: Animator // +0xd68
-  state = 0 // +0xd6c
+  state = DogState.WarpIn // +0xd6c
   private spawn!: MapObject // +0xd70
   private spotted = false // +0xd74
   private wanderT = 0 // +0xd78
@@ -50,8 +51,8 @@ export class Dog extends Body {
     d.left = await Animator.make(child(an, 'art_left')!, child(an, 'animations')!, child(n, 'sfx'), true)
     d.rightAnim = await Animator.make(child(an, 'art_right')!, child(an, 'animations')!, null, false)
     d.right = 0.5 < randUnit()
-    d.state = 0
-    d.setAnim('warpin', 1)
+    d.state = DogState.WarpIn
+    d.setAnim('warpin', PlayMode.Once)
     ;[d.x, d.y, d.z] = spawn.spawnPoint()
     d.vx = d.vy = d.vz = 0
     d.onGround = d.ground(0, true)
@@ -64,13 +65,13 @@ export class Dog extends Body {
   }
   /** 0x408a30 */
   kind() {
-    return 2
+    return ActorKind.Dog
   }
   private get cur() {
     return this.right ? this.rightAnim : this.left
   }
   /** 0x407780 */
-  setAnim(name: string, mode: 0 | 1 | 2) {
+  setAnim(name: string, mode: PlayMode) {
     this.left.play(name, mode)
     this.rightAnim.play(name, mode)
     return this.cur
@@ -105,7 +106,7 @@ export class Dog extends Body {
     let sink = 0
     // a bomb: gone below the screen, back after its animation and 300 ticks
     if (this.blasted) {
-      this.state = 7
+      this.state = DogState.PurseHit
       this.blasted = false
       this.y = 500
       return true
@@ -125,8 +126,8 @@ export class Dog extends Body {
       this.ax = this.ay = this.az = 0
       this.vx = this.vy = this.vz = 0
       ;[this.x, this.y, this.z] = (sp ?? this.spawn).spawnPoint()
-      this.state = 0
-      this.setAnim('warpin', 1)
+      this.state = DogState.WarpIn
+      this.setAnim('warpin', PlayMode.Once)
       this.onGround = this.ground(0, true)
     }
     this.ax = this.ay = this.az = 0
@@ -138,28 +139,28 @@ export class Dog extends Body {
     this.inWater = false
     under?.stoodOn(this)
     if (this.inWater) sink = 3
-    if (this.state !== 6 && this.state !== 9) {
+    if (this.state !== DogState.InHole && this.state !== DogState.Unused9) {
       if (cell && cell.solid(null, false)) {
         this.y = single((cellOf(ftol(this.y)) - 1) * 32)
         return this.update(g, dt)
       }
-      if (this.state === 4 && cell && (cell.typeId() === 100 || cell.typeId() === 0x68)) {
+      if (this.state === DogState.Fall && cell && (cell.typeId() === TileType.DugGrass || cell.typeId() === TileType.DugWater)) {
         this.hole = cell as LandTile
         this.hole.setDog(this)
-        this.state = 6
+        this.state = DogState.InHole
         this.holeT = 100
         this.y = single((cellOf(ftol(this.y)) + 1) * 32)
-        this.setAnim('hold', 1)
+        this.setAnim('hold', PlayMode.Once)
       }
     }
     const s0 = this.state
-    if (s0 === 1 || s0 === 2 || s0 === 3 || s0 === 6) this.chase(gx, gy)
+    if (s0 === DogState.Idle || s0 === DogState.Walk || s0 === DogState.Run || s0 === DogState.InHole) this.chase(gx, gy)
     const st = this.state
-    if (st === 6) {
+    if (st === DogState.InHole) {
       this.vx = this.vy = this.vz = 0
       this.ax = this.ay = this.az = 0
       this.x = single(this.mid)
-    } else if (st === 7 || st === 0xc || st === 0xd) {
+    } else if (st === DogState.PurseHit || st === DogState.Attack || st === DogState.Unused13) {
       const b = this.below()
       this.ax = this.ay = this.az = 0
       this.slow(dt, b)
@@ -180,33 +181,33 @@ export class Dog extends Body {
     if (500 < this.y) {
       this.y = 500
       this.vy = 0
-      this.state = 7
+      this.state = DogState.PurseHit
       this.right = false
     }
     let a = this.cur
     switch (this.state) {
-      case 0:
+      case DogState.WarpIn:
         if (!a.advance(dt, false)) {
-          this.state = 1
-          a = this.setAnim('idle', 1)
+          this.state = DogState.Idle
+          a = this.setAnim('idle', PlayMode.Once)
         }
         break
-      case 1:
-      case 2:
-      case 3:
-      case 4:
-      case 6:
+      case DogState.Idle:
+      case DogState.Walk:
+      case DogState.Run:
+      case DogState.Fall:
+      case DogState.InHole:
         a.advance(dt, true)
         break
-      case 5:
-      case 0xc:
+      case DogState.Land:
+      case DogState.Attack:
         if (!a.advance(dt, false)) {
-          a = this.setAnim('idle', 1)
-          this.state = 1
+          a = this.setAnim('idle', PlayMode.Once)
+          this.state = DogState.Idle
         }
         break
-      case 7:
-      case 9:
+      case DogState.PurseHit:
+      case DogState.Unused9:
         if (!a.advance(dt, false)) this.respawnT = 300
     }
     // in water, bubbles as it moves
@@ -238,45 +239,47 @@ export class Dog extends Body {
   /* along its level, after Granny once she is on it: at her within 16 (she is caught), away from her purse */
   private chase(gx: number, gy: number) {
     const gr = this.game.granny!
-    const ground = (c: MapObject | null, n: number[]) =>
+    const ground = (c: MapObject | null, n: TileType[]) =>
       !!c && (c.solid(null, false) || n.includes(c.typeId()) || (n.length === 0 && c.ladder()))
     if (16 <= Math.abs(gy - this.y)) {
       // not on her level: on along its way while there is ground (or a ladder, or a hole) ahead, else it turns
       if (!this.right) {
         const l = this.leftOf(12),
           bl = this.belowLeft()
-        if ((!l || !l.solid(null, false)) && bl && (bl.solid(null, false) || bl.ladder() || bl.typeId() === 100))
+        if ((!l || !l.solid(null, false)) && bl && (bl.solid(null, false) || bl.ladder() || bl.typeId() === TileType.DugGrass))
           this.ax = single(this.ax - 0.5)
         else this.right = true
       } else {
         const r = this.rightOf(12),
           br = this.belowRight()
-        if ((!r || !r.solid(null, false)) && br && (br.solid(null, false) || br.ladder() || br.typeId() === 100))
+        if ((!r || !r.solid(null, false)) && br && (br.solid(null, false) || br.ladder() || br.typeId() === TileType.DugGrass))
           this.ax = single(this.ax + 0.5)
         else this.right = false
       }
       return
     }
-    if (gr.state !== 0x10) {
+    if (gr.state !== GrannyState.Caught) {
       if (gx < this.x) {
         this.right = false
         const l = this.leftOf(12),
           bl = this.belowLeft()
-        if (!(l && l.solid(null, false)) && ground(bl, [3, 100, 0x68, 0x1b])) this.ax = single(this.ax - single(0.9))
+        if (!(l && l.solid(null, false)) && ground(bl, [TileType.Ladder, TileType.DugGrass, TileType.DugWater, TileType.Vine]))
+          this.ax = single(this.ax - single(0.9))
       }
       if (this.x < gx) {
         this.right = true
         const r = this.rightOf(12),
           br = this.belowRight()
-        if (!(r && r.solid(null, false)) && ground(br, [3, 100, 0x68, 0x1b])) this.ax = single(this.ax + single(0.9))
+        if (!(r && r.solid(null, false)) && ground(br, [TileType.Ladder, TileType.DugGrass, TileType.DugWater, TileType.Vine]))
+          this.ax = single(this.ax + single(0.9))
       }
     }
     const d = Math.abs(gx - this.x)
-    if (32 <= d || gr.state !== 0xc) {
-      if (d < 16 && gr.state !== 0x10 && gr.state !== 0x11 && gr.onGround) {
-        if (this.state !== 6) {
-          this.state = 0xc
-          this.setAnim('attack', 1)
+    if (32 <= d || gr.state !== GrannyState.PurseSwing) {
+      if (d < 16 && gr.state !== GrannyState.Caught && gr.state !== GrannyState.Dead && gr.onGround) {
+        if (this.state !== DogState.InHole) {
+          this.state = DogState.Attack
+          this.setAnim('attack', PlayMode.Once)
           this.ax = this.ay = this.az = 0
         }
         gr.caught(this, CAUGHT, '', '')
@@ -285,8 +288,8 @@ export class Dog extends Body {
       // her purse
       this.ax = 0
       this.vx = gx <= this.x ? 10 : -10
-      this.state = 7
-      this.setAnim('die', 1)
+      this.state = DogState.PurseHit
+      this.setAnim('die', PlayMode.Once)
     }
   }
 
@@ -295,20 +298,20 @@ export class Dog extends Body {
     if (!this.onGround) {
       this.onGround = this.ground(dt, true)
       if (this.onGround) {
-        this.setAnim('land', 1)
-        this.state = 5
+        this.setAnim('land', PlayMode.Once)
+        this.state = DogState.Land
         this.vy = 0
         this.y = single((cellOf(ftol(this.y)) + 1) * 32)
       }
     } else {
       this.onGround = this.ground(dt, true)
       if (!this.onGround) {
-        this.state = 4
-        this.setAnim('fall', 1)
+        this.state = DogState.Fall
+        this.setAnim('fall', PlayMode.Once)
       }
     }
     if (!this.onGround) {
-      if (this.state === 4) {
+      if (this.state === DogState.Fall) {
         this.vx = 0
         this.ax = single(single(this.mid - this.x) * single(0.1))
       }
@@ -334,19 +337,19 @@ export class Dog extends Body {
     this.accel(dt)
     this.slow(dt, b)
     const s = this.state
-    if (s !== 1 && s !== 2 && s !== 3) return
+    if (s !== DogState.Idle && s !== DogState.Walk && s !== DogState.Run) return
     if (single(dt * single(0.3)) <= dist(this.vx, this.vy, this.vz)) {
       const dy = Math.abs(this.y - gy)
       if (16 <= dy) {
         if (32 < dy) this.spotted = false
-        if (s !== 2) {
-          this.state = 2
-          this.setAnim('walk', 1)
+        if (s !== DogState.Walk) {
+          this.state = DogState.Walk
+          this.setAnim('walk', PlayMode.Once)
         }
       } else {
-        if (s !== 3) {
-          this.state = 3
-          this.setAnim('run', 1)
+        if (s !== DogState.Run) {
+          this.state = DogState.Run
+          this.setAnim('run', PlayMode.Once)
         }
         if (!this.spotted) {
           this.left.sfx('spotgranny')
@@ -354,8 +357,8 @@ export class Dog extends Body {
         }
       }
     } else {
-      if (s !== 1) this.setAnim('idle', 1)
-      this.state = 1
+      if (s !== DogState.Idle) this.setAnim('idle', PlayMode.Once)
+      this.state = DogState.Idle
     }
     // a wall turns it back
     if (this.vx <= 0) {

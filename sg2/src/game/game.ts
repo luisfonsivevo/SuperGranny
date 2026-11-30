@@ -42,9 +42,10 @@ import { Cat, cats } from './cat.ts'
 import { Dog } from './dog.ts'
 import { Hud } from './hud.ts'
 import { Tips } from './tips.ts'
+import { ActorKind, CatState, Item, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
-type Actor = { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): number; dispose?(): void }
+type Actor = { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): ActorKind; dispose?(): void }
 
 export class Game implements ThrowGame {
   private node!: XNode // +8
@@ -399,7 +400,7 @@ export class Game implements ThrowGame {
     await this.map.start(restart, this)
     this.tips.closeAll(true)
     if (this.app.main && !this.editing) await this.tips.level(this.level + 1)
-    const i = this.actors.findIndex(a => a.kind() === 0)
+    const i = this.actors.findIndex(a => a.kind() === ActorKind.Granny)
     if (0 <= i) this.actors.push(...this.actors.splice(i, 1))
     this.busy = false
   }
@@ -422,7 +423,7 @@ export class Game implements ThrowGame {
         cat?: { state: number; x: number; y: number; z: number } | null
       }
       const cat = sp?.cat
-      if (!cat || cat.state !== 0) continue
+      if (!cat || cat.state !== CatState.Waiting) continue
       const p: V3 = [cat.x, cat.y, cat.z]
       const n = node('game/fx/shine')!
       void Animator.make(at(n, 'animator/art')!, at(n, 'animator/animations')!, child(n, 'sfx'), false).then(an => {
@@ -530,11 +531,11 @@ export class Game implements ThrowGame {
   addEffect(e: Effect) {
     this.behind.push(e)
   }
-  /** 0x415190: the dogs and agents (kinds 2, 3 and 4) within r of p are caught in a blast (+0x32) */
+  /** 0x415190: the dogs and agents within r of p are caught in a blast (+0x32) */
   blast(p: [number, number, number], r: number) {
     for (const a of this.actors) {
       const k = a.kind()
-      if (k !== 2 && k !== 3 && k !== 4) continue
+      if (k !== ActorKind.Dog && k !== ActorKind.Agent && k !== ActorKind.SuperAgent) continue
       const b = a as unknown as { x: number; y: number; z: number; blasted: boolean }
       const dz = p[2] - b.z
       if (Math.sqrt((p[0] - b.x) * (p[0] - b.x) + dz * dz + (p[1] - b.y) * (p[1] - b.y)) <= r) b.blasted = true
@@ -564,8 +565,8 @@ export class Game implements ThrowGame {
         const o = this.map.cell(c, r)
         if (!o) continue
         const t = o.typeId()
-        if (t === 0x13 && !(o as O.VineBase).watered) return true
-        if (t === 0x14 && !(o as O.AgentTrap).watered) return true
+        if (t === TileType.VineBase && !(o as O.VineBase).watered) return true
+        if (t === TileType.AgentTrap && !(o as O.AgentTrap).watered) return true
       }
     return false
   }
@@ -574,7 +575,7 @@ export class Game implements ThrowGame {
     for (let c = 0; c < 20; c++)
       for (let r = 0; r < 14; r++) {
         const o = this.map.cell(c, r)
-        if (o && o.typeId() === 0x11 && (o as O.LockedDoor).locked) return true
+        if (o && o.typeId() === TileType.LockedDoor && (o as O.LockedDoor).locked) return true
       }
     return false
   }
@@ -658,7 +659,7 @@ export class Game implements ThrowGame {
   died(a: string, b: string, c: string) {
     this.app.grannyDied(a, b, c)
   }
-  pickedUp(item: number) {
+  pickedUp(item: Item) {
     this.tips.pickedUp(item)
   }
   itemTimedOut() {

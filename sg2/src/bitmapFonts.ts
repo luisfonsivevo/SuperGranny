@@ -25,12 +25,38 @@ async function inflate(parts: Uint8Array[]): Promise<Uint8Array> {
   const s = new Blob(parts as BlobPart[]).stream().pipeThrough(new DecompressionStream('deflate'))
   return new Uint8Array(await new Response(s).arrayBuffer())
 }
+/** a PNG's colour type (IHDR byte 9) */
+enum PngColor {
+  Grey = 0,
+  Rgb = 2,
+  Palette = 3,
+  GreyAlpha = 4,
+  Rgba = 6,
+}
+/** a PNG row's filter (its first byte) */
+enum PngFilter {
+  None = 0,
+  Sub = 1,
+  Up = 2,
+  Average = 3,
+  Paeth = 4,
+}
+/** a TrueType simple glyph's point flags */
+enum GlyphFlag {
+  OnCurve = 0x01,
+  XShort = 0x02,
+  YShort = 0x04,
+  /** a short x is positive; a long one repeats the last */
+  XSame = 0x10,
+  /** a short y is positive; a long one repeats the last */
+  YSame = 0x20,
+}
 async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Uint8Array }> {
   let p = 8,
     w = 0,
     h = 0,
     depth = 0,
-    type = 0,
+    type: PngColor = PngColor.Grey,
     interlace = 0
   let pal: Uint8Array = new Uint8Array(0)
   const idat: Uint8Array[] = []
@@ -49,13 +75,21 @@ async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Ui
     else if (tag === 'IEND') break
     p += 12 + len
   }
-  const bpp = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[type]
+  const bpp = (
+    {
+      [PngColor.Grey]: 1,
+      [PngColor.Rgb]: 3,
+      [PngColor.Palette]: 1,
+      [PngColor.GreyAlpha]: 2,
+      [PngColor.Rgba]: 4,
+    } as Record<number, number>
+  )[type]
   if (depth !== 8 || !bpp || interlace) throw new Error(`unsupported PNG: depth ${depth} type ${type} interlace ${interlace}`)
   const raw = await inflate(idat),
     stride = w * bpp
   const px = new Uint8Array(stride * h)
   for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)],
+    const f: PngFilter = raw[y * (stride + 1)],
       src = y * (stride + 1) + 1,
       o = y * stride
     for (let x = 0; x < stride; x++) {
@@ -63,10 +97,10 @@ async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Ui
         up = y ? px[o - stride + x] : 0,
         c = x >= bpp && y ? px[o - stride + x - bpp] : 0
       let v = raw[src + x]
-      if (f === 1) v += a
-      else if (f === 2) v += up
-      else if (f === 3) v += (a + up) >> 1
-      else if (f === 4) {
+      if (f === PngFilter.Sub) v += a
+      else if (f === PngFilter.Up) v += up
+      else if (f === PngFilter.Average) v += (a + up) >> 1
+      else if (f === PngFilter.Paeth) {
         const q = a + up - c,
           pa = Math.abs(q - a),
           pb = Math.abs(q - up),
@@ -79,11 +113,11 @@ async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Ui
   const rgb = new Uint8Array(w * h * 3)
   for (let i = 0; i < w * h; i++) {
     const s = i * bpp
-    if (type === 3) {
+    if (type === PngColor.Palette) {
       rgb[i * 3] = pal[px[s] * 3]
       rgb[i * 3 + 1] = pal[px[s] * 3 + 1]
       rgb[i * 3 + 2] = pal[px[s] * 3 + 2]
-    } else if (type === 0 || type === 4) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = px[s]
+    } else if (type === PngColor.Grey || type === PngColor.GreyAlpha) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = px[s]
     else {
       rgb[i * 3] = px[s]
       rgb[i * 3 + 1] = px[s + 1]
@@ -182,17 +216,17 @@ function glyf(g: Glyph): { data: Uint8Array; xMin: number; yMin: number; xMax: n
   let px = 0,
     py = 0
   for (const [x, y] of pts) {
-    let f = 1 // on curve
+    let f: number = GlyphFlag.OnCurve
     const ax = x - px,
       ay = y - py
-    if (ax === 0) f |= 0x10
+    if (ax === 0) f |= GlyphFlag.XSame
     else if (Math.abs(ax) < 256) {
-      f |= 0x02 | (ax > 0 ? 0x10 : 0)
+      f |= GlyphFlag.XShort | (ax > 0 ? GlyphFlag.XSame : 0)
       dx.u8(Math.abs(ax))
     } else dx.i16(ax)
-    if (ay === 0) f |= 0x20
+    if (ay === 0) f |= GlyphFlag.YSame
     else if (Math.abs(ay) < 256) {
-      f |= 0x04 | (ay > 0 ? 0x20 : 0)
+      f |= GlyphFlag.YShort | (ay > 0 ? GlyphFlag.YSame : 0)
       dy.u8(Math.abs(ay))
     } else dy.i16(ay)
     flags.push(f)

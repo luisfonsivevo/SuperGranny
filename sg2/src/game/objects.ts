@@ -35,6 +35,7 @@ import { Debris, MapObject, type Effect, type GameMap } from './map.ts'
 import { AnimEffect, Sparkle, TextEffect, Thrown, type ThrowGame } from './effects.ts'
 import type { Granny } from './granny.ts'
 import { TRAP_EATS } from '../../../sg2.5/src/ww.ts'
+import { ActorKind, DoorState, ExitState, FlowerState, Item, PlayMode, SuperFlowerState, TileType, TrapState } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -84,7 +85,7 @@ const at = (o: MapObject, a: Animator, g: CanvasRenderingContext2D) => a.draw(g,
 
 /* ---- the spawns ---- */
 export class GrannySpawn extends MapObject {
-  type = 8
+  type = TileType.GrannySpawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -96,7 +97,7 @@ export class GrannySpawn extends MapObject {
   }
 }
 export class CatSpawn extends MapObject {
-  type = 9
+  type = TileType.CatSpawn
   occupied = true // +0x20: its cat is not saved yet (a cat saved stays saved over a restart, outside the tutorials)
   cat: unknown = null // +0x1c
   constructor(private game: ObjGame) {
@@ -119,7 +120,7 @@ export class CatSpawn extends MapObject {
   }
 }
 export class DogSpawn extends MapObject {
-  type = 10
+  type = TileType.DogSpawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -130,7 +131,7 @@ export class DogSpawn extends MapObject {
   }
 }
 export class AgentSpawn extends MapObject {
-  type = 11
+  type = TileType.AgentSpawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -141,7 +142,7 @@ export class AgentSpawn extends MapObject {
   }
 }
 export class AgentRespawn extends MapObject {
-  type = 12
+  type = TileType.AgentRespawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -152,7 +153,7 @@ export class AgentRespawn extends MapObject {
   }
 }
 export class SuperAgentSpawn extends MapObject {
-  type = 13
+  type = TileType.SuperAgentSpawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -164,7 +165,7 @@ export class SuperAgentSpawn extends MapObject {
   }
 }
 export class SuperAgentRespawn extends MapObject {
-  type = 14
+  type = TileType.SuperAgentRespawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -175,7 +176,7 @@ export class SuperAgentRespawn extends MapObject {
   }
 }
 export class HorizontalAgentRespawn extends MapObject {
-  type = 0x3a
+  type = TileType.HorizontalAgentRespawn
   constructor(private game: ObjGame) {
     super()
   }
@@ -188,9 +189,9 @@ export class HorizontalAgentRespawn extends MapObject {
 
 /* ---- the exit: a seed until the exit opens, grows, then waits for Granny ---- */
 export class Exit extends MapObject {
-  type = 15
+  type = TileType.Exit
   private anim!: Animator // +0x1c
-  private st = 0 // +0x28
+  private st = ExitState.Seed // +0x28
   private arrow!: Img // +0x24: <arrow>, blinking beside it once it has grown
   private t = 0 // +0x20
   constructor(private game: ObjGame) {
@@ -198,9 +199,9 @@ export class Exit extends MapObject {
   }
   /** 0x442eb0 */
   async init(n: XNode) {
-    this.st = 0
+    this.st = ExitState.Seed
     this.anim = await animOf(n)
-    this.anim.play('seed', 1)
+    this.anim.play('seed', PlayMode.Once)
     const a = await pic(child(n, 'arrow'))
     if (!a) return false
     this.arrow = a
@@ -209,8 +210,8 @@ export class Exit extends MapObject {
   /** 0x442e70 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.anim.play('seed', 1)
-    this.st = 0
+    this.anim.play('seed', PlayMode.Once)
+    this.st = ExitState.Seed
   }
   /** 0x443060: a seed until the exit opens; grows; open, the arrow beside it blinking (each odd tenth of its 90 ticks)
       while it counts down; once Granny has gone in, the level is done */
@@ -220,58 +221,58 @@ export class Exit extends MapObject {
       if (ftol(t * single(0.1)) % 2 !== 0) g.drawImage(this.arrow.el, (this.col + 1) * 32, this.row * 32 - 32)
     }
     switch (this.st) {
-      case 0:
+      case ExitState.Seed:
         a.advance(dt, true)
         if (this.game.exitOpen) {
-          a.play('grow', 1)
-          this.st = 1
+          a.play('grow', PlayMode.Once)
+          this.st = ExitState.Grow
         }
         break
-      case 1: {
+      case ExitState.Grow: {
         // (the count is set to 90 - dt each tick of the growing, so it starts from there)
         this.t = single(90 - dt)
         if (0 < this.t) blink(this.t)
         if (!a.advance(dt, false)) {
-          a.play('idle', 1)
-          this.st = 2
+          a.play('idle', PlayMode.Once)
+          this.st = ExitState.Open
         }
         break
       }
-      case 2:
+      case ExitState.Open:
         this.t = single(this.t - dt)
         if (0 < this.t) blink(this.t)
         a.advance(dt, true)
         break
-      case 3:
+      case ExitState.Entered:
         if (!a.advance(dt, false)) {
           this.game.levelDone()
-          a.play('idle', 1)
-          this.st = 2
+          a.play('idle', PlayMode.Once)
+          this.st = ExitState.Open
         }
     }
     at(this, a, g)
   }
-  /** 0x443010: Granny on it once it is open: she goes in (her state 0x13) */
+  /** 0x443010: Granny on it once it is open: she goes in (GrannyState.Gone) */
   touched() {
-    if (this.st !== 2) return
+    if (this.st !== ExitState.Open) return
     this.game.granny!.leave()
-    this.st = 3
-    this.anim.play('exit', 1)
+    this.st = ExitState.Entered
+    this.anim.play('exit', PlayMode.Once)
   }
   /** 0x434810: open at once (a restart of a level whose exit was open) */
   open() {
-    this.st = 2
-    this.anim.play('idle', 1)
+    this.st = ExitState.Open
+    this.anim.play('idle', PlayMode.Once)
   }
   /** 0x434840: growing or open */
   isOpen() {
-    return this.st === 1 || this.st === 2
+    return this.st === ExitState.Grow || this.st === ExitState.Open
   }
 }
 
 /* ---- the cat door: each cat through it scores 100 more than the one before, shown as a column of points ---- */
 export class CatDoor extends MapObject {
-  type = 16
+  type = TileType.CatDoor
   private anim!: Animator // +0x2c
   private font!: Font // +0x28
   private t = 0 // +0x20
@@ -333,39 +334,39 @@ function advanceOf(f: Font, s: string) {
 
 /* ---- the locked door: solid until Granny's key reaches it ---- */
 export class LockedDoor extends MapObject {
-  type = 17
+  type = TileType.LockedDoor
   private anim!: Animator // +0x1c
-  private state = 0 // +0x20: 0 locked, 1 unlocking, 2 open
+  private state = DoorState.Locked // +0x20
   async init(n: XNode) {
     this.anim = await animOf(n)
     return true
   }
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.state = 0
-    this.anim.play('locked', 1)
+    this.state = DoorState.Locked
+    this.anim.play('locked', PlayMode.Once)
   }
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
-    if (this.state === 0) this.anim.advance(dt, true)
-    else if (this.state === 1 && !this.anim.advance(dt, false)) this.state = 2
-    if (this.state !== 2) at(this, this.anim, g)
+    if (this.state === DoorState.Locked) this.anim.advance(dt, true)
+    else if (this.state === DoorState.Unlocking && !this.anim.advance(dt, false)) this.state = DoorState.Open
+    if (this.state !== DoorState.Open) at(this, this.anim, g)
   }
   solid() {
-    return this.state !== 2
+    return this.state !== DoorState.Open
   }
   /** 0x443800: the key reached it */
   reached() {
-    if (this.state !== 0) return
-    this.state = 1
-    this.anim.play('unlock', 1)
+    if (this.state !== DoorState.Locked) return
+    this.state = DoorState.Unlocking
+    this.anim.play('unlock', PlayMode.Once)
   }
   /** still locked (+0x20 0) */
   get locked() {
-    return this.state === 0
+    return this.state === DoorState.Locked
   }
   /** the map's start: unlocked before (+0x20 not 0) */
   done() {
-    return this.state !== 0
+    return this.state !== DoorState.Locked
   }
   /** a restart: it unlocks again (0x443800) */
   redo() {
@@ -375,13 +376,13 @@ export class LockedDoor extends MapObject {
 
 /* ---- the bonus flowers: Granny walking over a seed grows it into a flower ---- */
 export class BonusFlower extends MapObject {
-  type = 18
+  type = TileType.BonusFlower
   private alive = true // +0x1c (draw's result, not read)
   private first = true // +0x1d: the first time it flowers it gives a heart
   private anim!: Animator // +0x20
   private grownUp = false // +0x24
   private font!: Font // +0x28
-  private state = 0 // +0x2c: 0 seed, 1 growing, 2 flower, 3 trampled, 4 a trampled seed
+  private state = FlowerState.Seed // +0x2c
   private colour = 0 // +0x30: blue, pink, yellow
   private t = 0 // +0x34
   private map: GameMap | null = null
@@ -391,9 +392,9 @@ export class BonusFlower extends MapObject {
   /** 0x4439e0 */
   async init(n: XNode) {
     this.anim = await animOf(n)
-    this.anim.play('seed', 1)
+    this.anim.play('seed', PlayMode.Once)
     this.font = fontOf(child(n, 'font'))!
-    this.state = 0
+    this.state = FlowerState.Seed
     this.first = true
     this.alive = true
     this.grownUp = false
@@ -403,9 +404,9 @@ export class BonusFlower extends MapObject {
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.map = map
-    if (this.state === 0 || this.state === 4) {
-      this.anim.play('seed', 1)
-      this.state = 0
+    if (this.state === FlowerState.Seed || this.state === FlowerState.TrampledSeed) {
+      this.anim.play('seed', PlayMode.Once)
+      this.state = FlowerState.Seed
       this.first = true
       this.alive = true
       this.grownUp = false
@@ -414,29 +415,29 @@ export class BonusFlower extends MapObject {
   }
   /** the map's start: grown before */
   done() {
-    return this.state !== 0 && this.state !== 4
+    return this.state !== FlowerState.Seed && this.state !== FlowerState.TrampledSeed
   }
   /** 0x443b80: a restart: a flower of its colour again, silently */
   redo() {
     const name = ['blue', 'pink', 'yellow'][this.colour]
-    if (name) this.anim.play(name, 0)
-    this.state = 2
+    if (name) this.anim.play(name, PlayMode.Silent)
+    this.state = FlowerState.Flower
   }
   /** 0x443e70 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     const a = this.anim
     switch (this.state) {
-      case 0:
+      case FlowerState.Seed:
         a.advance(dt, true)
         at(this, a, g)
         return
-      case 1:
+      case FlowerState.Growing:
         if (!a.advance(dt, false)) {
           const sound: 0 | 1 = this.first ? 1 : 0
           this.colour = rand() % 3
           const name = ['blue', 'pink', 'yellow'][this.colour]
           if (name) a.play(name, sound)
-          this.state = 2
+          this.state = FlowerState.Flower
           if (this.first) {
             this.first = false
             const x = single(this.col * 32 + 16)
@@ -454,28 +455,28 @@ export class BonusFlower extends MapObject {
           }
         }
         break
-      case 2:
+      case FlowerState.Flower:
         a.advance(dt, true)
         break
-      case 3:
+      case FlowerState.Trampled:
         this.t = single(this.t - dt)
         if (this.t < 0) {
-          this.state = 1
-          a.play('grow', 1)
+          this.state = FlowerState.Growing
+          a.play('grow', PlayMode.Once)
         } else if (!a.advance(dt, false)) return
         break
-      case 4:
+      case FlowerState.TrampledSeed:
         this.t = single(this.t - dt)
-        if (this.t < 0) this.state = 0
+        if (this.t < 0) this.state = FlowerState.Seed
         return
     }
     at(this, a, g)
   }
   /** 0x443bf0: Granny on a seed: it grows (the map counts it); when the last one does, the super bonus wakes */
   touched() {
-    if (this.state !== 0 || !this.map) return
+    if (this.state !== FlowerState.Seed || !this.map) return
     const map = this.map
-    this.state = 1
+    this.state = FlowerState.Growing
     map.flowersGrown++
     if (map.flowersGrown === map.flowers.length) wakeSuperBonus(map)
     this.grownUp = true
@@ -490,19 +491,19 @@ export class BonusFlower extends MapObject {
         this.game.texts,
       ),
     )
-    this.anim.play('grow', 1)
+    this.anim.play('grow', PlayMode.Once)
   }
   /** dug beside (300 ticks): a flower dies back to a seed for that long, a seed is gone for it; -1 for good */
   trample(t: number) {
     if (t === -1) this.alive = false
     this.t = t
     if (!this.grownUp) {
-      this.state = 4
+      this.state = FlowerState.TrampledSeed
       return
     }
     const name = ['blue_die', 'pink_die', 'yellow_die'][this.colour]
-    if (name) this.anim.play(name, 1)
-    this.state = 3
+    if (name) this.anim.play(name, PlayMode.Once)
+    this.state = FlowerState.Trampled
   }
 }
 /** 0x4146c0: every super bonus flower on the map wakes */
@@ -510,13 +511,13 @@ function wakeSuperBonus(map: GameMap) {
   for (let c = 0; c < 20; c++)
     for (let r = 0; r < 14; r++) {
       const o = map.cell(c, r)
-      if (o && o.typeId() === 0x15) (o as SuperBonusFlower).wake()
+      if (o && o.typeId() === TileType.SuperBonusFlower) (o as SuperBonusFlower).wake()
     }
 }
 
 /* ---- the vine: a base Granny's watering can grows into a vine to climb, up through the Vine cells above it ---- */
 export class VineBase extends MapObject {
-  type = 19
+  type = TileType.VineBase
   private base!: Animator // +0x1c
   private grow!: Animator // +0x20
   watered = false // +0x24
@@ -531,7 +532,7 @@ export class VineBase extends MapObject {
     this.base = await animOf(n)
     this.grow = await animOf(n)
     this.water = await animOf(n, 'wateranim', false)
-    this.base.play('idle', 1)
+    this.base.play('idle', PlayMode.Once)
     this.base.advance(single(randUnit() * this.base.length), true)
     return true
   }
@@ -544,7 +545,7 @@ export class VineBase extends MapObject {
     const gr = this.game.granny!
     if (!this.watered) {
       // Granny with the watering can within 48 of it: she throws it
-      if (gr.item === 3 && !this.thrown) {
+      if (gr.item === Item.WateringCan && !this.thrown) {
         const dx = gr.x - single(this.col * 32 + 16),
           dy = single(gr.y - 16) - single(this.row * 32),
           dz = gr.z
@@ -591,16 +592,16 @@ export class VineBase extends MapObject {
   reached() {
     if (!this.watered) {
       this.watered = true
-      this.grow.play('grow_top', 1)
+      this.grow.play('grow_top', PlayMode.Once)
       this.growing = true
       this.game.tip('vine')
       this.base.sfx('activate')
       return
     }
     const up = this.game.map.cell(this.col, this.row - 1)
-    if (up && up.typeId() === 0x1b) {
+    if (up && up.typeId() === TileType.Vine) {
       this.growing = (up as Vine).growUp()
-      if (this.growing) this.grow.play('grow_mid', 1)
+      if (this.growing) this.grow.play('grow_mid', PlayMode.Once)
     }
   }
   get thirsty() {
@@ -616,7 +617,7 @@ export class VineBase extends MapObject {
   }
 }
 export class Vine extends MapObject {
-  type = 0x1b
+  type = TileType.Vine
   private anim!: Animator // +0x1c
   private grown = false // +0x20
   private growing = false // +0x21
@@ -643,14 +644,14 @@ export class Vine extends MapObject {
   growUp(): boolean {
     if (!this.grown) {
       this.grown = true
-      this.anim.play('grow_top', 1)
+      this.anim.play('grow_top', PlayMode.Once)
       this.growing = true
     } else if (0 < this.row) {
       const up = this.game.map.cell(this.col, this.row - 1)
-      if (up && up.typeId() === 0x1b) {
+      if (up && up.typeId() === TileType.Vine) {
         this.growing = (up as Vine).growUp()
         if (this.growing) {
-          this.anim.play('grow_mid', 1)
+          this.anim.play('grow_mid', PlayMode.Once)
           return this.growing
         }
       }
@@ -661,14 +662,14 @@ export class Vine extends MapObject {
 
 /* ---- the agent trap: a seed Granny waters into a flower that eats an agent ---- */
 /** the agent trap's full state, after its eating ones */
-const FULL = 3 + TRAP_EATS.length
+const FULL = TrapState.Eating + TRAP_EATS.length
 export class AgentTrap extends MapObject {
-  type = 20
+  type = TileType.AgentTrap
   private anim!: Animator // +0x1c
   private water!: Animator // +0x20
-  /** +0x24: 0 seed, 1 growing, 2 open, 3.. eating one of TRAP_EATS (a gorilla, a tiki man, a robocat; ww.ts: a gnome),
-      then full (6; Winter Wonderland: 7) */
-  private state = 0
+  /** +0x24: TrapState, Eating + n eating TRAP_EATS[n] (a gorilla, a tiki man, a robocat; ww.ts: a gnome), then FULL (6;
+      Winter Wonderland: 7) */
+  private state: number = TrapState.Seed
   watered = false // +0x28
   private thrown = false // +0x29
   private pointT = 0 // +0x2c
@@ -684,9 +685,9 @@ export class AgentTrap extends MapObject {
   /** 0x444ca0 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.state = 0
+    this.state = TrapState.Seed
     this.watered = false
-    this.anim.play('seed', 1)
+    this.anim.play('seed', PlayMode.Once)
     this.pointT = 0
     this.thrown = false
   }
@@ -695,20 +696,20 @@ export class AgentTrap extends MapObject {
     const a = this.anim
     this.pointT = single(this.pointT - dt)
     switch (this.state) {
-      case 0:
-      case 2:
+      case TrapState.Seed:
+      case TrapState.Open:
       case FULL:
         a.advance(dt, true)
         break
-      case 1:
+      case TrapState.Growing:
         if (!a.advance(dt, false)) {
-          this.state = 2
-          a.play('idle', 1)
+          this.state = TrapState.Open
+          a.play('idle', PlayMode.Once)
         }
         break
       default:
         if (!a.advance(dt, false)) {
-          a.play('caught_idle_' + TRAP_EATS[this.state - 3], 1)
+          a.play('caught_idle_' + TRAP_EATS[this.state - TrapState.Eating], PlayMode.Once)
           this.state = FULL
         }
         break
@@ -720,7 +721,7 @@ export class AgentTrap extends MapObject {
   touched() {
     if (this.watered || this.thrown) return
     const gr = this.game.granny!
-    if (gr.item === 3) {
+    if (gr.item === Item.WateringCan) {
       const dx = gr.x - single(this.col * 32 + 16),
         dy = single(gr.y - 16) - single(this.row * 32),
         dz = gr.z
@@ -750,15 +751,15 @@ export class AgentTrap extends MapObject {
   /** the water reached it */
   reached() {
     this.watered = true
-    this.state = 1
-    this.anim.play('grow', 1)
+    this.state = TrapState.Growing
+    this.anim.play('grow', PlayMode.Once)
   }
   /** 0x444fe0: an agent (by its name) in it: eaten if it is open, "eat_<name>" */
   eat(name: string) {
-    if (this.state !== 2) return false
+    if (this.state !== TrapState.Open) return false
     const i = TRAP_EATS.indexOf(name)
-    if (i >= 0) this.state = 3 + i
-    this.anim.play('eat_' + name, 1)
+    if (i >= 0) this.state = TrapState.Eating + i
+    this.anim.play('eat_' + name, PlayMode.Once)
     return true
   }
   get thirsty() {
@@ -768,11 +769,11 @@ export class AgentTrap extends MapObject {
 
 /* ---- the super bonus flower: wakes when every bonus flower has grown; Granny on it sends up three bursts of hearts ---- */
 export class SuperBonusFlower extends MapObject {
-  type = 21
+  type = TileType.SuperBonusFlower
   private active = false // +0x1c
   private pointT = 0 // +0x20
   private anim!: Animator // +0x24
-  private state = 0 // +0x28: 0 seed, 1 growing, 2 flower
+  private state = SuperFlowerState.Seed // +0x28
   private bursts = 0 // +0x2c
   private burstT = 0 // +0x30
   private font!: Font // +0x34
@@ -782,8 +783,8 @@ export class SuperBonusFlower extends MapObject {
   async init(n: XNode) {
     this.font = fontOf(child(n, 'font'))!
     this.anim = await animOf(n)
-    this.anim.play('seed', 1)
-    this.state = 0
+    this.anim.play('seed', PlayMode.Once)
+    this.state = SuperFlowerState.Seed
     this.anim.advance(single(randUnit() * this.anim.length), true)
     this.active = false
     return true
@@ -791,24 +792,24 @@ export class SuperBonusFlower extends MapObject {
   /** 0x445320: a seed, asleep */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.anim.play('seed', 1)
+    this.anim.play('seed', PlayMode.Once)
     this.active = false
-    this.state = 0
+    this.state = SuperFlowerState.Seed
   }
   /** 0x4455d0 */
   draw(_m: GameMap, g: CanvasRenderingContext2D, dt: number) {
     const a = this.anim
     const x = single(this.col * 32 + 16)
-    if (this.state === 0) {
+    if (this.state === SuperFlowerState.Seed) {
       this.pointT = single(this.pointT - dt)
       if (this.active && this.pointT < 0) {
         this.pointT = 30
         this.game.animEffect(false, 'bonus_point', [x, single(this.row * 32 + 24), 0], [0, 0, 0], [0, single(0.02), 0])
       }
-    } else if (this.state === 1) {
+    } else if (this.state === SuperFlowerState.Growing) {
       if (!a.advance(dt, false)) {
-        a.play('idle', 1)
-        this.state = 2
+        a.play('idle', PlayMode.Once)
+        this.state = SuperFlowerState.Flower
         if (!this.game.tournament) {
           this.game.addFlowerPower(0x14)
           this.bursts = 0
@@ -825,7 +826,7 @@ export class SuperBonusFlower extends MapObject {
       }
       at(this, a, g)
       return
-    } else if (this.state === 2) {
+    } else if (this.state === SuperFlowerState.Flower) {
       // (a tick, not dt, a frame)
       this.burstT = single(this.burstT - 1)
       if (this.burstT < 0 && this.bursts < 3) {
@@ -858,13 +859,13 @@ export class SuperBonusFlower extends MapObject {
     at(this, a, g)
   }
   touched() {
-    if (!this.active || this.state !== 0) return
-    this.state = 1
-    this.anim.play('grow', 1)
+    if (!this.active || this.state !== SuperFlowerState.Seed) return
+    this.state = SuperFlowerState.Growing
+    this.anim.play('grow', PlayMode.Once)
   }
   /** 0x434de0: the map's start: it has grown (or is growing) */
   isOpen() {
-    return this.state !== 0
+    return this.state !== SuperFlowerState.Seed
   }
   /** 0x434df0: awake */
   isOpen2() {
@@ -873,8 +874,8 @@ export class SuperBonusFlower extends MapObject {
   /** a restart: grown before, a flower again at once; awake before, it wakes again */
   reshow(grown: boolean) {
     if (grown) {
-      this.state = 2
-      this.anim.play('idle', 1)
+      this.state = SuperFlowerState.Flower
+      this.anim.play('idle', PlayMode.Once)
     } else this.wake()
   }
   /** 0x445370 */
@@ -889,10 +890,17 @@ export class SuperBonusFlower extends MapObject {
 
 /* ---- the powerups ---- */
 /** spawn/id to the tile it stands for (0x445b40) */
-const POWERUP_TILE: Record<number, number> = { 1: 0x1a, 2: 0x19, 3: 0x16, 4: 0x17, 5: 0x18, 6: 0x39 }
+const POWERUP_TILE: Record<number, TileType> = {
+  [Item.Key]: TileType.KeySpawn,
+  [Item.Umbrella]: TileType.UmbrellaSpawn,
+  [Item.WateringCan]: TileType.WateringCanSpawn,
+  [Item.Jackhammer]: TileType.JackhammerSpawn,
+  [Item.Purse]: TileType.PurseSpawn,
+  [Item.Bomb]: TileType.BombSpawn,
+}
 export class PowerupSpawn extends MapObject {
   private spawnNode!: XNode // +0x1c
-  private id = 0 // +0x20
+  private id: Item = Item.None // +0x20
   constructor(private game: ObjGame) {
     super()
   }
@@ -912,7 +920,7 @@ export class PowerupSpawn extends MapObject {
   }
   /** 0x434eb0 */
   typeId() {
-    return 0
+    return TileType.None
   }
   /** slot 25 (0x445c00): a Powerup of its <spawn>, into the actors */
   respawn() {
@@ -922,7 +930,7 @@ export class PowerupSpawn extends MapObject {
 /** Powerup (vtable 0x487704, init 0x447830, update 0x447aa0, kind 5): an item Granny picks up; with id 7, the lit bomb
     she drops (made from the bomb spawn's <bomb>), which counts down, blows up and is gone 2 ticks after */
 export class Powerup {
-  private id = 0 // +4
+  private id: Item = Item.None // +4
   private time = 0 // +8
   p: V3 = [0, 0, 0] // +0xc
   private spawn: PowerupSpawn | null = null // +0x18
@@ -937,12 +945,12 @@ export class Powerup {
   static async make(game: ObjGame, n: XNode, spawn: PowerupSpawn | null) {
     const p = new Powerup(game)
     p.anim = await animOf(n)
-    p.anim.play('idle', 1)
+    p.anim.play('idle', PlayMode.Once)
     p.id = parseInt(n.attrs.id ?? '0', 10) | 0
     p.spawn = spawn
     if (spawn) p.p = spawn.spawnPoint()
     p.time = p.total = single(parseFloat(n.attrs.time ?? '0') || 0)
-    if (p.id === 7) {
+    if (p.id === Item.LitBomb) {
       p.font = fontOf(child(n, 'font'))
       const b = node('animations/bomb_blow_animation')!
       p.smoke = new AnimEffect(await animOf(b))
@@ -952,7 +960,7 @@ export class Powerup {
   }
   /** 0x419ef0 */
   kind() {
-    return 5
+    return ActorKind.Powerup
   }
   /** 0x447aa0: gone without Granny; she takes it within 16 (not the lit bomb) */
   update(g: CanvasRenderingContext2D, dt: number) {
@@ -961,8 +969,9 @@ export class Powerup {
     const dz = gr.z - this.p[2],
       dy = gr.y - this.p[1],
       dx = gr.x - this.p[0]
-    if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 16 && this.id !== 7 && gr.pickUp(this.id, this.spawn, this.time)) return false
-    if (this.id === 7) {
+    if (Math.sqrt(dx * dx + dy * dy + dz * dz) < 16 && this.id !== Item.LitBomb && gr.pickUp(this.id, this.spawn, this.time))
+      return false
+    if (this.id === Item.LitBomb) {
       this.time = single(this.time - dt)
       if (this.time < -2) {
         this.spawn!.respawn()
@@ -996,8 +1005,8 @@ export class Powerup {
         const t = map.cell(cx + i, cy + j) as (MapObject & { intact?(): boolean }) | null
         if (!t) continue
         let im: Img | null = null
-        if (t.type === 1 && t.intact?.()) im = map.skin.dirtBlown
-        else if (t.type === 2 && t.intact?.()) im = map.skin.rockBlown
+        if (t.type === TileType.Grass && t.intact?.()) im = map.skin.dirtBlown
+        else if (t.type === TileType.Rock && t.intact?.()) im = map.skin.rockBlown
         t.blast()
         if (!im) continue
         for (let k = 0; k < 4; k++) {
@@ -1027,7 +1036,7 @@ export class Powerup {
 /* ---- the bonus level's hearts ---- */
 /** Pirate (vtable 0x4882e4, type 0x1c): a heart of the bonus level; the last one taken ends the level */
 export class Pirate extends MapObject {
-  type = 0x1c
+  type = TileType.Pirate
   private anim!: Animator // +0x1c
   private taken = false // +0x20
   constructor(private game: ObjGame) {
@@ -1036,16 +1045,16 @@ export class Pirate extends MapObject {
   /** 0x445c70 (its <font>, +0x24, is never drawn) */
   async init(n: XNode) {
     this.anim = await animOf(n)
-    this.anim.play('pirate', 1)
+    this.anim.play('pirate', PlayMode.Once)
     this.taken = false
-    this.type = 0x1c
+    this.type = TileType.Pirate
     return true
   }
   /** 0x445dd0: into the map's hearts (0x436e20, once) */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.type = 0x1c
-    this.anim.play('pirate', 1)
+    this.type = TileType.Pirate
+    this.anim.play('pirate', PlayMode.Once)
     this.taken = false
     if (!map.pirates.includes(this)) map.pirates.push(this)
   }
@@ -1070,7 +1079,7 @@ export class Pirate extends MapObject {
     map.hearts++
     this.game.addScore(100)
     if (map.hearts === map.pirates.length) this.game.levelDone()
-    this.anim.play('heart', 1)
+    this.anim.play('heart', PlayMode.Once)
   }
 }
 
@@ -1098,7 +1107,7 @@ export class LightSwitch extends MapObject {
   }
   /** 0x446220 */
   start(map: GameMap, col: number, row: number) {
-    this.anim.play('on', 1)
+    this.anim.play('on', PlayMode.Once)
     this.lit = true
     this.pressed = false
     super.start(map, col, row)

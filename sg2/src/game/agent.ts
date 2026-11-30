@@ -18,6 +18,7 @@ import type { Effect, GameMap, MapObject } from './map.ts'
 import type { Granny } from './granny.ts'
 import type { LandTile } from './tiles.ts'
 import { Sparkle } from './effects.ts'
+import { ActorKind, AgentState, GrannyState, Move, PlayMode, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -49,7 +50,7 @@ export class Agent extends Body {
   private spotT = 450 // +0xd68: counts down while it does not see Granny on its level
   left!: Animator // +0xd6c
   rightAnim!: Animator // +0xd70
-  state = 0 // +0xd74
+  state = AgentState.WarpIn // +0xd74
   /** +0xd78: behind it the way is blocked, or there is no floor (left as the allocation finds it: taken as false) */
   private edge = false
   private wanderT = 0 // +0xd7c
@@ -68,7 +69,7 @@ export class Agent extends Body {
   private spawn!: MapObject // +0xdbc (a super agent's +0xdc0)
   /** +0x33: another agent got to its cell first this frame */
   blocked = false
-  /** 0x442770 / 0x441e60: per cell, how it is reached (0 not yet, 1 walking, 2 falling, 3 a ladder, 4 the bars) and from
+  /** 0x442770 / 0x441e60: per cell, how it is reached (a Move) and from
       where (after the search, along the way found: where to go next) */
   private mode = new Int32Array(280)
   private link = new Int32Array(560).fill(-1)
@@ -92,9 +93,9 @@ export class Agent extends Body {
     a.rightAnim = await Animator.make(child(an, 'art_right')!, child(an, 'animations')!, null, false)
     a.name = n.attrs.name ?? textOf(child(n, 'name'))
     a.right = 0.5 < randUnit()
-    a.state = 0
+    a.state = AgentState.WarpIn
     a.spotT = 450
-    a.setAnim('warpin', 0)
+    a.setAnim('warpin', PlayMode.Silent)
     ;[a.x, a.y, a.z] = spawn.spawnPoint()
     a.vx = a.vy = a.vz = 0
     a.onGround = a.ground(0, true)
@@ -109,7 +110,7 @@ export class Agent extends Body {
   }
   /** 0x403e70 / 0x4477e0 */
   kind() {
-    return this.superAgent ? 4 : 3
+    return this.superAgent ? ActorKind.SuperAgent : ActorKind.Agent
   }
   /** slot 3 (0x403e40 / 0x4477f0): takes the monkey bars */
   private get bars() {
@@ -119,7 +120,7 @@ export class Agent extends Body {
     return this.right ? this.rightAnim : this.left
   }
   /** 0x4014d0: plays an animation on both sides */
-  setAnim(name: string, mode: 0 | 1 | 2) {
+  setAnim(name: string, mode: PlayMode) {
     this.left.play(name, mode)
     this.rightAnim.play(name, mode)
     this.anim = name
@@ -127,9 +128,9 @@ export class Agent extends Body {
   }
   /** 0x4015e0: the hole it was held in filled in */
   squish() {
-    if (this.state !== 0xb) {
-      this.state = 0xb
-      this.setAnim('squished', 1)
+    if (this.state !== AgentState.Squished) {
+      this.state = AgentState.Squished
+      this.setAnim('squished', PlayMode.Once)
     }
   }
   /** slot 4 (0x401620 / 0x448ab0): still, at a random respawn point of its kind (rand() % n), or its own spawn */
@@ -176,9 +177,9 @@ export class Agent extends Body {
 
   /** 0x441e60: a breadth-first search through the cells from its own to (tx, ty)'s, walking (left, right, off an edge),
       falling, on ladders (up, down) and, for a super agent, along the bars. Found: each cell on the way links to the next. */
-  private pathTo(tx: number, ty: number, start: number) {
+  private pathTo(tx: number, ty: number, start: Move) {
     const map = this.map
-    this.mode.fill(0)
+    this.mode.fill(Move.None)
     this.link.fill(-1)
     const sc = cellOf(ftol(this.x)),
       sr = cellOf(ftol(this.y - 16)),
@@ -186,15 +187,15 @@ export class Agent extends Body {
       tr = cellOf(ftol(ty - 16))
     if (sc < 0 || tc < 0 || sr < 0 || tr < 0 || 19 < sc || 19 < tc || 13 < sr || 13 < tr) return false
     const empty = (o: MapObject | null) => !o || (!o.solid(null, false) && !o.ladder())
-    const isBars = (o: MapObject | null) => !!o && o.typeId() === 5
+    const isBars = (o: MapObject | null) => !!o && o.typeId() === TileType.MonkeyBars
     const dn = map.cell(sc, sr + 1),
       hr = map.cell(sc, sr)
     const hereEmpty = empty(hr),
       downEmpty = empty(dn)
     let m = start
-    if (hereEmpty && downEmpty) m = 2
-    else if (m === 3 && ((dn && dn.solid(null, false)) || hereEmpty)) m = 1
-    if (this.bars && isBars(hr)) m = 4
+    if (hereEmpty && downEmpty) m = Move.Fall
+    else if (m === Move.Ladder && ((dn && dn.solid(null, false)) || hereEmpty)) m = Move.Walk
+    if (this.bars && isBars(hr)) m = Move.Bars
     const idx = (c: number, r: number) => r + c * 14
     const set = (i: number, c: number, r: number) => {
       this.link[i * 2] = c
@@ -222,60 +223,81 @@ export class Agent extends Body {
       q.splice(0, 2)
       const i = idx(c, r)
       const mi = this.mode[i]
-      if (mi === 1 || mi === 3 || mi === 4) {
+      if (mi === Move.Walk || mi === Move.Ladder || mi === Move.Bars) {
         // sideways: onto ground (1), off an edge (2), onto the bars (4)
         const side = (n: number, S: MapObject | null, DS: MapObject | null) => {
           const j = i + n * 14
           q.push(c + n, r)
           const noFloor =
-            !DS || (!DS.solidish() && !DS.ladder() && (this.bars || sr !== tr || DS.typeId() !== 7 || !S || S.typeId() !== 5))
-          if (noFloor) this.mode[j] = this.bars && S && S.typeId() === 5 ? 4 : 2
-          else this.mode[j] = 1
+            !DS ||
+            (!DS.solidish() &&
+              !DS.ladder() &&
+              (this.bars || sr !== tr || DS.typeId() !== TileType.Lava || !S || S.typeId() !== TileType.MonkeyBars))
+          if (noFloor) this.mode[j] = this.bars && S && S.typeId() === TileType.MonkeyBars ? Move.Bars : Move.Fall
+          else this.mode[j] = Move.Walk
           set(j, c, r)
         }
-        if (0 <= c - 1 && this.mode[i - 14] === 0 && (!L || !L.solid(null, false) || (this.bars && L.typeId() === 5)))
+        if (
+          0 <= c - 1 &&
+          this.mode[i - 14] === Move.None &&
+          (!L || !L.solid(null, false) || (this.bars && L.typeId() === TileType.MonkeyBars))
+        )
           side(-1, L, DL)
-        if (c + 1 < 20 && this.mode[i + 14] === 0 && (!R || !R.solid(null, false) || (this.bars && R.typeId() === 5)))
+        if (
+          c + 1 < 20 &&
+          this.mode[i + 14] === Move.None &&
+          (!R || !R.solid(null, false) || (this.bars && R.typeId() === TileType.MonkeyBars))
+        )
           side(1, R, DR)
       }
       const mi2 = this.mode[i]
-      if (mi2 === 1 || mi2 === 3) {
+      if (mi2 === Move.Walk || mi2 === Move.Ladder) {
         // up a ladder
-        if (0 <= r - 1 && this.mode[i - 1] === 0 && H && H.ladder()) {
+        if (0 <= r - 1 && this.mode[i - 1] === Move.None && H && H.ladder()) {
           q.push(c, r - 1)
-          if (!U || (!U.solid(null, false) && !U.ladder())) this.mode[i - 1] = 1
-          else if (U.ladder()) this.mode[i - 1] = 3
+          if (!U || (!U.solid(null, false) && !U.ladder())) this.mode[i - 1] = Move.Walk
+          else if (U.ladder()) this.mode[i - 1] = Move.Ladder
           set(i - 1, c, r)
         }
         // down a ladder
-        if (r + 1 < 14 && this.mode[i + 1] === 0 && ((H && H.ladder()) || (D && D.ladder())) && (!D || !D.solid(null, false))) {
-          if (!DD || (!DD.solid(null, false) && !DD.ladder())) this.mode[i + 1] = 2
-          else this.mode[i + 1] = DD.solid(null, false) ? 1 : 3
-          if (this.mode[i + 1] !== 0) {
+        if (
+          r + 1 < 14 &&
+          this.mode[i + 1] === Move.None &&
+          ((H && H.ladder()) || (D && D.ladder())) &&
+          (!D || !D.solid(null, false))
+        ) {
+          if (!DD || (!DD.solid(null, false) && !DD.ladder())) this.mode[i + 1] = Move.Fall
+          else this.mode[i + 1] = DD.solid(null, false) ? Move.Walk : Move.Ladder
+          if (this.mode[i + 1] !== Move.None) {
             q.push(c, r + 1)
             set(i + 1, c, r)
           }
         }
       }
       // off the bars, down
-      if (this.mode[i] === 4 && r + 1 < 14 && this.mode[i + 1] === 0) {
-        if (D && D.typeId() === 5) this.mode[i + 1] = 4
-        else if (D && D.ladder()) this.mode[i + 1] = 3
+      if (this.mode[i] === Move.Bars && r + 1 < 14 && this.mode[i + 1] === Move.None) {
+        if (D && D.typeId() === TileType.MonkeyBars) this.mode[i + 1] = Move.Bars
+        else if (D && D.ladder()) this.mode[i + 1] = Move.Ladder
         else if (!DD || (!DD.solid(null, false) && !DD.ladder())) {
-          if (!D || (!D.solid(null, false) && !D.ladder())) this.mode[i + 1] = 2
-        } else this.mode[i + 1] = 1
-        if (this.mode[i + 1] !== 0) {
+          if (!D || (!D.solid(null, false) && !D.ladder())) this.mode[i + 1] = Move.Fall
+        } else this.mode[i + 1] = Move.Walk
+        if (this.mode[i + 1] !== Move.None) {
           q.push(c, r + 1)
           set(i + 1, c, r)
         }
       }
       // falling
-      if (this.mode[i] === 2 && r + 1 < 14 && this.mode[i + 1] === 0 && (!D || (!D.solid(null, false) && !D.ladder()))) {
+      if (
+        this.mode[i] === Move.Fall &&
+        r + 1 < 14 &&
+        this.mode[i + 1] === Move.None &&
+        (!D || (!D.solid(null, false) && !D.ladder()))
+      ) {
         q.push(c, r + 1)
-        if (this.bars && D && D.typeId() === 5) this.mode[i + 1] = 4
-        else if (!DD) this.mode[i + 1] = 2
-        else if (DD.solid(null, false)) this.mode[i + 1] = 1
-        else this.mode[i + 1] = DD.ladder() ? 3 : 2
+        if (this.bars && D && D.typeId() === TileType.MonkeyBars) this.mode[i + 1] = Move.Bars
+        else if (!DD) this.mode[i + 1] = Move.Fall
+        else if (DD.solid(null, false)) this.mode[i + 1] = Move.Walk
+        else this.mode[i + 1] = DD.ladder() ? Move.Ladder : Move.Fall
         set(i + 1, c, r)
       }
     }
@@ -305,7 +327,7 @@ export class Agent extends Body {
     const gr = this.game.granny
     if (!gr) return false
     if (this.blasted) {
-      this.state = 9
+      this.state = AgentState.PurseHit
       this.y = 500
       this.blasted = false
       return true
@@ -316,8 +338,8 @@ export class Agent extends Body {
       if (!this.game.frozen) this.respawnT = single(this.respawnT - dt)
       if (!(this.respawnT < 0)) return true
       this.respawn()
-      this.state = 0
-      this.setAnim('warpin', 1)
+      this.state = AgentState.WarpIn
+      this.setAnim('warpin', PlayMode.Once)
       this.onGround = this.ground(0, true)
     }
     this.spotT = single(this.spotT - dt)
@@ -330,25 +352,25 @@ export class Agent extends Body {
     under?.stoodOn(this)
     if (this.inWater) sink = 3
     const st0 = this.state
-    if (st0 !== 7 && st0 !== 8 && st0 !== 0xb) {
+    if (st0 !== AgentState.InHole && st0 !== AgentState.ClimbOut && st0 !== AgentState.Squished) {
       if (cell && cell.solid(null, false)) {
         this.y = single(cell.row << 5)
         return this.update(g, dt)
       }
-      if (this.state === 3 && cell) {
+      if (this.state === AgentState.Fall && cell) {
         const t = cell.typeId()
-        if ((t === 100 || t === 0x68) && 32 < dist3(G, this.pos)) {
+        if ((t === TileType.DugGrass || t === TileType.DugWater) && 32 < dist3(G, this.pos)) {
           this.hole = cell as LandTile
           this.hole.setAgent(this)
-          this.state = 7
+          this.state = AgentState.InHole
           this.holeT = 120
           this.y = single((this.hole.row + 1) * 32)
-          this.setAnim('hold', 1)
+          this.setAnim('hold', PlayMode.Once)
         }
       }
-      if (cell && cell.typeId() === 0x14 && (cell as TrapCell).eat(this.name)) return false
+      if (cell && cell.typeId() === TileType.AgentTrap && (cell as TrapCell).eat(this.name)) return false
     }
-    const found = this.pathTo(gr.x, gr.y, this.state === 5 ? 3 : 1)
+    const found = this.pathTo(gr.x, gr.y, this.state === AgentState.Ladder ? Move.Ladder : Move.Walk)
     let tx = 0,
       ty = 0
     if (found) {
@@ -357,44 +379,54 @@ export class Agent extends Body {
       ty = single(single(this.link[i * 2 + 1] + 1) * 32)
     }
     const s1 = this.state
-    if (s1 === 1 || s1 === 2 || s1 === 0x11 || s1 === 0x12) {
+    if (s1 === AgentState.Idle || s1 === AgentState.Walk || s1 === AgentState.BarsIdle || s1 === AgentState.BarsWalk) {
       cell = this.chase(dt, gr, G, found, tx, ty, cell)
     }
     // the bog
-    if (this.state !== 0x10) {
-      if (!(this.bars && cell && cell.typeId() === 5) && this.lavaAhead(dt)) {
-        this.state = 0x10
+    if (this.state !== AgentState.Bog) {
+      if (!(this.bars && cell && cell.typeId() === TileType.MonkeyBars) && this.lavaAhead(dt)) {
+        this.state = AgentState.Bog
         this.vy = 0
         this.y = single((cellOf(ftol(this.y - 16)) + 1) * 32)
-        this.setAnim('bog_die', 1)
+        this.setAnim('bog_die', PlayMode.Once)
       }
       cell = this.here()
-      if (cell && cell.typeId() === 7) {
-        this.state = 0x10
+      if (cell && cell.typeId() === TileType.Lava) {
+        this.state = AgentState.Bog
         this.vy = 0
         this.y = single(cell.row << 5)
-        this.setAnim('bog_die', 1)
+        this.setAnim('bog_die', PlayMode.Once)
       }
     }
     // her purse, on a ladder
-    if ((this.state === 5 || this.state === 6) && dist3(this.pos, G) < 32 && gr.state === 0xc) {
+    if (
+      (this.state === AgentState.Ladder || this.state === AgentState.LadderOff) &&
+      dist3(this.pos, G) < 32 &&
+      gr.state === GrannyState.PurseSwing
+    ) {
       this.ax = 0
       this.vx = 0
-      this.state = 9
-      this.setAnim('die', 1)
+      this.state = AgentState.PurseHit
+      this.setAnim('die', PlayMode.Once)
       this.puffs(G[0])
     }
-    if (this.state === 5) this.onLadder(dt, gr, G, found, tx, ty)
+    if (this.state === AgentState.Ladder) this.onLadder(dt, gr, G, found, tx, ty)
     if (this.game.frozen) this.ax = this.ay = this.az = 0
     this.physics(dt, gr, G, cell, () => (sink = 0))
     // another agent got to its cell first: it stops
     if (this.blocked) {
       const s = this.state
-      if (s === 1 || s === 2 || s === 0x11 || s === 0x12 || s === 5) {
+      if (
+        s === AgentState.Idle ||
+        s === AgentState.Walk ||
+        s === AgentState.BarsIdle ||
+        s === AgentState.BarsWalk ||
+        s === AgentState.Ladder
+      ) {
         this.vx = this.vy = 0
         this.ax = this.ay = 0
-        this.state = 1
-        this.setAnim('idle', 1)
+        this.state = AgentState.Idle
+        this.setAnim('idle', PlayMode.Once)
       }
     }
     this.x = single(dt * this.vx + this.x)
@@ -413,7 +445,7 @@ export class Agent extends Body {
     if (500 < this.y) {
       this.y = 500
       this.vy = 0
-      this.state = 9
+      this.state = AgentState.PurseHit
     }
     const a = this.animate(dt)
     // the cells: the first agent in each this frame; one walking or climbing into it after is stopped next frame
@@ -425,7 +457,14 @@ export class Agent extends Body {
       if (!first) this.game.cells[i] = this
       else {
         const s = this.state
-        if (s === 1 || s === 2 || s === 0x11 || s === 0x12 || s === 5) first.blocked = true
+        if (
+          s === AgentState.Idle ||
+          s === AgentState.Walk ||
+          s === AgentState.BarsIdle ||
+          s === AgentState.BarsWalk ||
+          s === AgentState.Ladder
+        )
+          first.blocked = true
       }
     }
     this.blocked = false
@@ -461,46 +500,48 @@ export class Agent extends Body {
     this.thinkT = single(single(randUnit() * 300) + 100)
     const L = this.leftOf(0xc),
       R = this.rightOf(0xc)
-    if (found && gr.state !== 0x10) {
+    if (found && gr.state !== GrannyState.Caught) {
       if (tx < this.x) {
         this.right = false
-        if (!(L && L.solid(null, false) && (!this.bars || L.typeId() !== 5))) this.ax = single(this.ax - this.pace)
+        if (!(L && L.solid(null, false) && (!this.bars || L.typeId() !== TileType.MonkeyBars)))
+          this.ax = single(this.ax - this.pace)
       }
       if (this.x < tx) {
         this.right = true
-        if (!(R && R.solid(null, false) && (!this.bars || R.typeId() !== 5))) this.ax = single(this.pace + this.ax)
+        if (!(R && R.solid(null, false) && (!this.bars || R.typeId() !== TileType.MonkeyBars)))
+          this.ax = single(this.pace + this.ax)
       }
-      if ((this.state === 0x11 || this.state === 0x12) && this.y < ty) {
+      if ((this.state === AgentState.BarsIdle || this.state === AgentState.BarsWalk) && this.y < ty) {
         // off the bars, down
         const b = this.below()
-        if (b && b.ladder()) this.state = 5
+        if (b && b.ladder()) this.state = AgentState.Ladder
         else if (!b || (!b.solid(null, false) && !b.ladder())) {
-          this.state = 3
+          this.state = AgentState.Fall
           this.onGround = false
           this.vx = 0
-          this.setAnim('fall', 1)
+          this.setAnim('fall', PlayMode.Once)
         }
         this.lastBars = this.here()
       }
       if (single(this.y + 8) < ty && this.ladderBelow()) {
         this.centre(4)
-        this.state = 5
+        this.state = AgentState.Ladder
       }
       if (ty < single(this.y - 8) && cell && cell.ladder()) {
         this.centre(4)
-        this.state = 5
+        this.state = AgentState.Ladder
       }
     }
     if (Math.abs(G[1] - this.y) < 32) {
       const d = Math.abs(G[0] - this.x)
-      if (32 <= d || gr.state !== 0xc) {
+      if (32 <= d || gr.state !== GrannyState.PurseSwing) {
         if (d < 16) {
-          if (gr.state === 0x11) {
-            this.state = 0xf
-            this.setAnim('kick', 1)
-          } else if (gr.state !== 0x10 && gr.onGround) {
-            this.state = 0xe
-            this.setAnim('shove', 1)
+          if (gr.state === GrannyState.Dead) {
+            this.state = AgentState.Kick
+            this.setAnim('kick', PlayMode.Once)
+          } else if (gr.state !== GrannyState.Caught && gr.onGround) {
+            this.state = AgentState.Shove
+            this.setAnim('shove', PlayMode.Once)
             this.ax = this.ay = this.az = 0
             this.catchHer(gr)
           }
@@ -509,8 +550,8 @@ export class Agent extends Body {
         // her purse
         this.ax = 0
         this.vx = G[0] <= this.x ? 10 : -10
-        this.state = 9
-        this.setAnim('die', 1)
+        this.state = AgentState.PurseHit
+        this.setAnim('die', PlayMode.Once)
         this.puffs(G[0])
       }
       if (!this.spotted) {
@@ -540,14 +581,15 @@ export class Agent extends Body {
       this.edge = !!(behind && behind.solid(null, false)) || !(behindLow && behindLow.solid(null, false))
       if (b.ladder()) return move()
     }
-    if ((below2 && below2.typeId() !== 7) || (this.bars && side && side.typeId() === 5)) return move()
+    if ((below2 && below2.typeId() !== TileType.Lava) || (this.bars && side && side.typeId() === TileType.MonkeyBars))
+      return move()
     if (!this.edge) {
       this.right = !this.right
       return move()
     }
-    if (this.state === 1) return move()
-    this.state = 1
-    this.setAnim('idle', 1)
+    if (this.state === AgentState.Idle) return move()
+    this.state = AgentState.Idle
+    this.setAnim('idle', PlayMode.Once)
   }
 
   /* on a ladder: up or down the way found, off its side at the right height; shoving her over on it */
@@ -555,15 +597,15 @@ export class Agent extends Body {
     if (found) {
       if (single(this.y + 5) < ty) {
         this.ay = single(this.ay + 0.75)
-        if (this.anim !== 'down_ladder') this.setAnim('down_ladder', 1)
+        if (this.anim !== 'down_ladder') this.setAnim('down_ladder', PlayMode.Once)
       }
       if (ty < single(this.y - 5)) {
         this.ay = single(this.ay - 0.5)
-        if (this.anim !== 'up_ladder') this.setAnim('up_ladder', 1)
+        if (this.anim !== 'up_ladder') this.setAnim('up_ladder', PlayMode.Once)
       }
       const b = this.below(),
         h = this.here()
-      if (b && b.solid(this.pos, false) && b.typeId() !== 3) {
+      if (b && b.solid(this.pos, false) && b.typeId() !== TileType.Ladder) {
         if (this.y < ty) this.ay = single(0.75)
       } else if (h && (h.ladder() || h.solid(null, false))) {
         const tcol = ftol(tx * single(0.03125)),
@@ -576,16 +618,16 @@ export class Agent extends Body {
           this.right = toRight
           if (a && a.solid(null, false)) return
           this.onGround = this.ground(dt, false)
-          this.state = 6
-          this.setAnim('ladder_side', 1)
+          this.state = AgentState.LadderOff
+          this.setAnim('ladder_side', PlayMode.Once)
         }
         if (tcol < col) side(false)
         if (ftol(this.x * single(0.03125)) < tcol) side(true)
       } else if (ty < this.y) this.ay = single(-0.5)
     }
-    if (dist3(this.pos, G) < 16 && gr.state !== 0x10 && gr.state === 0xe) {
-      this.state = 0xe
-      this.setAnim('shove', 1)
+    if (dist3(this.pos, G) < 16 && gr.state !== GrannyState.Caught && gr.state === GrannyState.Ladder) {
+      this.state = AgentState.Shove
+      this.setAnim('shove', PlayMode.Once)
       this.ax = this.ay = this.az = 0
       this.catchHer(gr)
     }
@@ -593,7 +635,7 @@ export class Agent extends Body {
 
   private physics(dt: number, gr: Granny, G: V3, cell: MapObject | null, dry: () => void) {
     const st = this.state
-    if (st === 7) {
+    if (st === AgentState.InHole) {
       // held in a hole: past the 21st level it climbs out (not with Granny standing over it), unless both sides above
       // are solid (then it is squashed)
       this.holeT = single(this.holeT - dt)
@@ -607,13 +649,13 @@ export class Agent extends Body {
         this.hole?.setAgent(null)
         this.hole = null
         if (ul && ul.solid(null, false) && ur && ur.solid(null, false)) {
-          if (this.state !== 0xb) {
-            this.state = 0xb
-            this.setAnim('squished', 1)
+          if (this.state !== AgentState.Squished) {
+            this.state = AgentState.Squished
+            this.setAnim('squished', PlayMode.Once)
           }
         } else {
-          this.state = 8
-          this.setAnim('climb_out', 1)
+          this.state = AgentState.ClimbOut
+          this.setAnim('climb_out', PlayMode.Once)
         }
       }
       this.vx = this.vy = this.vz = 0
@@ -621,44 +663,44 @@ export class Agent extends Body {
       this.x = single(this.mid)
       return
     }
-    if (st === 9 || st === 0xe || st === 0xf || st === 0xb) {
+    if (st === AgentState.PurseHit || st === AgentState.Shove || st === AgentState.Kick || st === AgentState.Squished) {
       this.ax = this.ay = this.az = 0
       this.slow(dt, this.below())
-      if (this.state === 0xf && gr.state !== 0x11) {
-        this.state = 1
-        this.setAnim('idle', 1)
+      if (this.state === AgentState.Kick && gr.state !== GrannyState.Dead) {
+        this.state = AgentState.Idle
+        this.setAnim('idle', PlayMode.Once)
       }
       return
     }
-    if (st === 0x10) {
+    if (st === AgentState.Bog) {
       this.vy = 0
       this.ax = this.ay = this.az = 0
       this.slow(dt, null, -0.15)
       return
     }
-    if (st === 6 || st === 8) {
+    if (st === AgentState.LadderOff || st === AgentState.ClimbOut) {
       this.vx = this.vy = this.vz = 0
       this.ax = this.ay = this.az = 0
       this.x = single(this.mid)
       return
     }
-    if (st === 5) return this.climb(dt)
+    if (st === AgentState.Ladder) return this.climb(dt)
     // walking, falling, the bars
     let onBars = false
-    if (!this.bars || !cell || cell.typeId() !== 5 || cell === this.lastBars) {
+    if (!this.bars || !cell || cell.typeId() !== TileType.MonkeyBars || cell === this.lastBars) {
       if (!this.onGround) {
         this.onGround = this.ground(dt, true)
         if (this.onGround) {
-          this.setAnim('land', 1)
-          this.state = 4
+          this.setAnim('land', PlayMode.Once)
+          this.state = AgentState.Land
           this.vy = 0
           this.y = single((cellOf(ftol(this.y)) + 1) * 32)
         }
       } else {
         this.onGround = this.ground(dt, true)
         if (!this.onGround) {
-          this.state = 3
-          this.setAnim('fall', 1)
+          this.state = AgentState.Fall
+          this.setAnim('fall', PlayMode.Once)
         }
       }
     } else {
@@ -667,7 +709,7 @@ export class Agent extends Body {
       dry()
     }
     if (!this.onGround) {
-      if (this.state === 3) {
+      if (this.state === AgentState.Fall) {
         this.vx = 0
         this.ax = single(single(this.mid - this.x) * single(0.1))
       }
@@ -694,30 +736,37 @@ export class Agent extends Body {
     this.slow(dt, onBars ? null : b)
     if (b && b.solid(null, false)) this.y = single(b.row * 32)
     const s = this.state
-    if (s !== 1 && s !== 2 && s !== 0x11 && s !== 0x12 && s !== 3) return
+    if (
+      s !== AgentState.Idle &&
+      s !== AgentState.Walk &&
+      s !== AgentState.BarsIdle &&
+      s !== AgentState.BarsWalk &&
+      s !== AgentState.Fall
+    )
+      return
     const f = b ? b.friction() : single(0.3)
     let speed = speedOf(this)
-    if (!(this.bars && cell && cell.typeId() === 5)) {
+    if (!(this.bars && cell && cell.typeId() === TileType.MonkeyBars)) {
       if (single(f * dt) <= speed) {
-        if (s !== 2) this.setAnim('walk', 1)
-        this.state = 2
+        if (s !== AgentState.Walk) this.setAnim('walk', PlayMode.Once)
+        this.state = AgentState.Walk
       } else {
-        if (s !== 1) this.setAnim('idle', 1)
-        this.state = 1
+        if (s !== AgentState.Idle) this.setAnim('idle', PlayMode.Once)
+        this.state = AgentState.Idle
       }
     } else {
-      if (s === 3) {
+      if (s === AgentState.Fall) {
         this.vy = 0
         speed = 0
         this.y = single(single(cell.row + 1) * 32)
       }
       if (speed < single(cell.friction() * dt)) {
-        if (this.state !== 0x11) this.setAnim('bars_idle', 1)
+        if (this.state !== AgentState.BarsIdle) this.setAnim('bars_idle', PlayMode.Once)
         this.y = single(single(cell.row + 1) * 32)
-        this.state = 0x11
-      } else if (this.state !== 0x12) {
-        this.setAnim('bars_walk', 1)
-        this.state = 0x12
+        this.state = AgentState.BarsIdle
+      } else if (this.state !== AgentState.BarsWalk) {
+        this.setAnim('bars_walk', PlayMode.Once)
+        this.state = AgentState.BarsWalk
         this.y = single(single(cell.row + 1) * 32)
       }
     }
@@ -751,22 +800,22 @@ export class Agent extends Body {
     if (0 < this.vy) {
       // down: onto the ground, or off its end
       if (this.ground(dt, false)) {
-        this.state = 1
-        this.setAnim('idle', 1)
+        this.state = AgentState.Idle
+        this.setAnim('idle', PlayMode.Once)
         this.vy = 0
         this.y = single(single(single(cellOf(ftol(this.y - 16)) + 1) * 32) - 1)
       }
       const h = this.here(),
         b = this.below()
       if ((!h || !h.ladder()) && (!b || !b.ladder())) {
-        this.state = 3
-        this.setAnim('fall', 1)
+        this.state = AgentState.Fall
+        this.setAnim('fall', PlayMode.Once)
       }
     } else if (0 <= this.vy) {
       this.vy = 1
       if (this.ground(dt, false)) {
-        this.state = 1
-        this.setAnim('idle', 1)
+        this.state = AgentState.Idle
+        this.setAnim('idle', PlayMode.Once)
         this.y = single(single(cellOf(ftol(this.y - 16)) + 1) * 32)
       }
       this.vy = 0
@@ -780,8 +829,8 @@ export class Agent extends Body {
         return
       }
       if (!h || !h.ladder()) {
-        this.setAnim('idle', 1)
-        this.state = 1
+        this.setAnim('idle', PlayMode.Once)
+        this.state = AgentState.Idle
         this.onGround = true
       }
       const b = this.below()
@@ -801,38 +850,38 @@ export class Agent extends Body {
   private animate(dt: number) {
     let a = this.cur
     switch (this.state) {
-      case 0:
+      case AgentState.WarpIn:
         if (!a.advance(dt, false)) {
           this.onGround = this.ground(0, true)
           if (!this.onGround) {
-            this.state = 3
-            a = this.setAnim('fall', 1)
+            this.state = AgentState.Fall
+            a = this.setAnim('fall', PlayMode.Once)
           } else {
-            this.state = 1
-            a = this.setAnim('idle', 1)
+            this.state = AgentState.Idle
+            a = this.setAnim('idle', PlayMode.Once)
           }
         }
         break
-      case 1:
-      case 2:
-      case 3:
-      case 7:
-      case 0xf:
-      case 0x11:
-      case 0x12:
+      case AgentState.Idle:
+      case AgentState.Walk:
+      case AgentState.Fall:
+      case AgentState.InHole:
+      case AgentState.Kick:
+      case AgentState.BarsIdle:
+      case AgentState.BarsWalk:
         a.advance(dt, true)
         break
-      case 4:
-      case 0xe:
+      case AgentState.Land:
+      case AgentState.Shove:
         if (!a.advance(dt, false)) {
-          a = this.setAnim('idle', 1)
-          this.state = 1
+          a = this.setAnim('idle', PlayMode.Once)
+          this.state = AgentState.Idle
         }
         break
-      case 5:
+      case AgentState.Ladder:
         if (single(0.1) < speedOf(this)) a.advance(dt, true)
         break
-      case 6:
+      case AgentState.LadderOff:
         if (!a.advance(dt, false)) {
           this.x = single(this.right ? this.x + 32 : this.x - 32)
           const h = this.here(),
@@ -840,33 +889,33 @@ export class Agent extends Body {
           if (!h || !h.ladder()) {
             if (b && b.solid(null, false)) {
               this.y = single(b.row * 32)
-              a = this.setAnim('idle', 1)
-              this.state = 1
+              a = this.setAnim('idle', PlayMode.Once)
+              this.state = AgentState.Idle
               this.vy = 0
               this.onGround = true
               break
             }
-            this.state = 3
-            a = this.setAnim('fall', 1)
+            this.state = AgentState.Fall
+            a = this.setAnim('fall', PlayMode.Once)
             this.vy = single(dt + dt)
           } else {
-            this.state = 5
-            a = this.setAnim('up_ladder', 1)
+            this.state = AgentState.Ladder
+            a = this.setAnim('up_ladder', PlayMode.Once)
           }
         }
         break
-      case 8:
+      case AgentState.ClimbOut:
         if (!a.advance(dt, false)) {
-          this.state = 1
-          a = this.setAnim('idle', 1)
+          this.state = AgentState.Idle
+          a = this.setAnim('idle', PlayMode.Once)
           this.onGround = true
           this.x = single(this.x + (this.right ? 32 : -32))
           this.y = single(this.y - 32)
         }
         break
-      case 9:
-      case 0xb:
-      case 0x10:
+      case AgentState.PurseHit:
+      case AgentState.Squished:
+      case AgentState.Bog:
         if (!a.advance(dt, false)) this.respawnT = 300
     }
     return a

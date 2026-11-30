@@ -48,6 +48,15 @@ export function fontOf(n: XNode | null): Font | null {
   return f
 }
 
+/** the JPEG markers its size is looked for among: a start of frame is one of Sof0..Sof15 that is not one of the others */
+enum JpegMarker {
+  Sof0 = 0xc0,
+  Dht = 0xc4,
+  Jpg = 0xc8,
+  Dac = 0xcc,
+  Sof15 = 0xcf,
+}
+
 /** a PNG's or JPEG's size, from its header */
 export function imageSize(path: string): { w: number; h: number } {
   const b = bytes(path)
@@ -63,7 +72,7 @@ export function imageSize(path: string): { w: number; h: number } {
     }
     const m = b[i + 1],
       len = (b[i + 2] << 8) | b[i + 3]
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc)
+    if (m >= JpegMarker.Sof0 && m <= JpegMarker.Sof15 && m !== JpegMarker.Dht && m !== JpegMarker.Jpg && m !== JpegMarker.Dac)
       return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] }
     i += 2 + len
   }

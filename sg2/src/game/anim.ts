@@ -7,6 +7,7 @@ import { val } from '../db.ts'
 import type { XNode } from '../xml.ts'
 import { play, volumes, type Channel } from '../audio.ts'
 import { rand } from './float.ts'
+import { PlayMode, SoundKind } from './codes.ts'
 
 type Frame = { img: Img; sx: number; sy: number; sw: number; sh: number; ax: number; ay: number; dur: number }
 
@@ -53,7 +54,7 @@ class Animation {
 }
 
 /* ---- sounds ---- */
-type Entry = { kind: 0 | 1 | 2; file: string } // 0 voice, 1 music, 2 sfx
+type Entry = { kind: SoundKind; file: string }
 /** the voice lines already spoken in this level (DAT_004a96f8; emptied as a level loads, 0x448740) */
 export const spoken = new Set<string>()
 /** the voice playing (DAT_004a96f0), and the tutorial's narration (DAT_004a9710) */
@@ -67,7 +68,7 @@ export class SoundList {
   constructor(n: XNode) {
     this.list = n.kids.map(k => {
       const t = val(k, 'type') ?? ''
-      return { kind: t === 'sfx' ? 2 : t === 'music' ? 1 : 0, file: val(k, 'file') ?? '' }
+      return { kind: t === 'sfx' ? SoundKind.Sfx : t === 'music' ? SoundKind.Music : SoundKind.Voice, file: val(k, 'file') ?? '' }
     })
   }
   /** 0x448590: entry `at`, or (at < 0) a random one (rand() % count); a voice line is picked again at random (up to 10
@@ -80,10 +81,10 @@ export class SoundList {
     const tut = voice.inTutorial
     const blocked = () => (tut && !!voice.tutorial?.playing) || !!voice.now?.playing || spoken.has(e.file) || tut
     let e = at < 0 ? pick() : this.list[at]
-    for (let i = 0; e.kind === 0 && blocked() && i < 10; i++) e = pick()
-    if (e.kind === 0 && blocked()) return
-    if (e.kind === 2) play(e.file, volumes.sfx)
-    else if (e.kind === 0) {
+    for (let i = 0; e.kind === SoundKind.Voice && blocked() && i < 10; i++) e = pick()
+    if (e.kind === SoundKind.Voice && blocked()) return
+    if (e.kind === SoundKind.Sfx) play(e.file, volumes.sfx)
+    else if (e.kind === SoundKind.Voice) {
       voice.now = play(e.file, volumes.voice)
       spoken.add(e.file)
     } else play(e.file, 1)
@@ -115,18 +116,18 @@ export class Animator {
     for (const k of sfx?.kids ?? []) a.sounds.set(k.tag, new SoundList(k))
     return a
   }
-  /** 0x4048a0: mode 0 silent, 1 its sound once, 2 its sound again each time it loops; `at`: which entry of the sound
+  /** 0x4048a0: `mode` says when its sound plays; `at`: which entry of the sound
       list (-1: a random one) */
-  play(name: string, mode: 0 | 1 | 2 = 1, at = -1) {
+  play(name: string, mode: PlayMode = PlayMode.Once, at = -1) {
     const an = this.anims.get(name) ?? null
     this.cur = an
     this.name = name
     if (an) {
-      an.owner = mode === 2 ? this : null
+      an.owner = mode === PlayMode.Loop ? this : null
       an.frame = 0
       an.timer = an.frames[0].dur
     }
-    if (mode === 0) this.sound = null
+    if (mode === PlayMode.Silent) this.sound = null
     else {
       this.sound = this.sounds.get(name) ?? null
       this.sound?.play(at)

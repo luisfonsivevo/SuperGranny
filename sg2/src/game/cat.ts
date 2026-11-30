@@ -14,6 +14,7 @@ import { ftol, cellOf, randUnit, single } from './float.ts'
 import type { Effect, GameMap, MapObject } from './map.ts'
 import type { Granny } from './granny.ts'
 import { Sparkle } from './effects.ts'
+import { ActorKind, CatState, PlayMode, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -49,7 +50,7 @@ export class Cat extends Body {
   private retargetT = 0 // +0xd84
   private unknownD94 = 0 // +0xd94 (0 to 5000, not read)
   private spawn!: CatSpawnCell // +0xd98
-  state = 0 // +0xd9c
+  state = CatState.Waiting // +0xd9c
   private near = false // +0xda0: it was on her level
   private bubbleT = 0 // +0xda4
   private gone = false
@@ -65,7 +66,7 @@ export class Cat extends Body {
     if (this.gone) return
     this.gone = true
     cats.alive--
-    if (this.state === 0 || this.state === 1) cats.lost = 0
+    if (this.state === CatState.Waiting || this.state === CatState.Unused1) cats.lost = 0
   }
 
   /** 0x4053c0 */
@@ -80,8 +81,8 @@ export class Cat extends Body {
     c.off = [single(single(randUnit() * 32) - 16), 0, 0]
     c.retargetT = 0
     cats.lost++
-    c.state = 0
-    c.setAnim('idle', 0)
+    c.state = CatState.Waiting
+    c.setAnim('idle', PlayMode.Silent)
     // a random way into its idle
     let a = c.leftAnim
     a.advance(single(randUnit() * a.length), true)
@@ -96,20 +97,20 @@ export class Cat extends Body {
   }
   /** 0x4073b0 */
   kind() {
-    return 1
+    return ActorKind.Cat
   }
   private get cur() {
     return this.right ? this.leftAnim : this.rightAnim
   }
   /** 0x4056f0 */
-  setAnim(name: string, mode: 0 | 1 | 2) {
+  setAnim(name: string, mode: PlayMode) {
     this.leftAnim.play(name, mode)
     this.rightAnim.play(name, mode)
     return this.cur
   }
   private toSpawn() {
-    this.state = 2
-    this.setAnim('spawn_in', 1)
+    this.state = CatState.WarpBack
+    this.setAnim('spawn_in', PlayMode.Once)
     this.vx = this.vy = this.vz = 0
     ;[this.x, this.y, this.z] = this.spawn.spawnPoint()
   }
@@ -142,7 +143,7 @@ export class Cat extends Body {
       return this.update(g, dt)
     }
     this.inWater = false
-    if (this.state === 0 || this.state === 1) return this.waiting(g, dt, gr)
+    if (this.state === CatState.Waiting || this.state === CatState.Unused1) return this.waiting(g, dt, gr)
     let sink = 0
     let carry: V3 = [0, 0, 0]
     const under = this.map.cell(cellOf(ftol(this.x)), cellOf(ftol(this.y) - 0x1f) + 1)
@@ -161,26 +162,26 @@ export class Cat extends Body {
       ty = single(gr.y + this.off[1])
     if (here) {
       here.slot12()
-      if (here.typeId() === 0x10 && this.state !== 10) {
+      if (here.typeId() === TileType.CatDoor && this.state !== CatState.GoingOut) {
         // the cat door: to its middle, then out
         const mid = this.mid
         if (2 <= Math.abs(mid - this.x)) {
           tx = mid
           ty = this.y
         } else {
-          this.state = 10
+          this.state = CatState.GoingOut
           ;(here as CatDoorCell).enter()
-          this.setAnim('out_door', 1)
+          this.setAnim('out_door', PlayMode.Once)
         }
       }
     }
-    if (this.state === 3 || this.state === 4) this.follow(tx, ty, here, gr)
-    if (this.state !== 9 && this.lavaAhead(dt)) {
-      this.setAnim('spawn_out', 1)
-      this.state = 9
+    if (this.state === CatState.Standing || this.state === CatState.Follow) this.follow(tx, ty, here, gr)
+    if (this.state !== CatState.WarpOut && this.lavaAhead(dt)) {
+      this.setAnim('spawn_out', PlayMode.Once)
+      this.state = CatState.WarpOut
       this.vy = single(0.2)
     }
-    if (this.state === 7) this.climb(tx, ty)
+    if (this.state === CatState.Ladder) this.climb(tx, ty)
     carry = this.physics(dt, gr)
     const h = this.here()
     if (h && h.platform() && h.solid(this.pos, true)) this.y = h.top()
@@ -204,18 +205,18 @@ export class Cat extends Body {
   /* waiting at its spawn: found when Granny comes within 16; the last one cries */
   private waiting(g: CanvasRenderingContext2D, dt: number, gr: Granny) {
     const a = this.cur
-    if (this.state === 0) a.advance(dt, true)
+    if (this.state === CatState.Waiting) a.advance(dt, true)
     const dz = this.z - gr.z,
       dy = this.y - gr.y,
       dx = this.x - gr.x
     if (Math.sqrt(dz * dz + dy * dy + dx * dx) < 16) {
-      this.state = 3
-      this.setAnim('found', 1)
-      this.setAnim('idle', 1)
+      this.state = CatState.Standing
+      this.setAnim('found', PlayMode.Once)
+      this.setAnim('idle', PlayMode.Once)
       cats.lost--
       this.game.catFound()
     }
-    if (cats.lost === 1 && this.state === 0) {
+    if (cats.lost === 1 && this.state === CatState.Waiting) {
       this.cryT = single(this.cryT - dt)
       if (this.cryT < 0) {
         this.cryT = 400
@@ -273,12 +274,12 @@ export class Cat extends Body {
     if (1 < single(ty - this.y)) {
       const b = this.below()
       if (this.ladderBelow() || (b && b.ladder())) {
-        this.state = 7
+        this.state = CatState.Ladder
         this.vy = 0
       }
     }
     if (single(ty - this.y) < -1 && here && here.ladder()) {
-      this.state = 7
+      this.state = CatState.Ladder
       this.vy = 0
     }
   }
@@ -287,11 +288,11 @@ export class Cat extends Body {
   private climb(tx: number, ty: number) {
     const down = () => {
       this.ay = single(this.climbA + this.ay)
-      if (this.vy <= single(0.1)) this.setAnim('down_ladder', 1)
+      if (this.vy <= single(0.1)) this.setAnim('down_ladder', PlayMode.Once)
     }
     const up = () => {
       this.ay = single(this.ay - this.climbA)
-      if (single(-0.1) <= this.vy) this.setAnim('up_ladder', 1)
+      if (single(-0.1) <= this.vy) this.setAnim('up_ladder', PlayMode.Once)
     }
     if (32 <= Math.abs(tx - this.x)) {
       if (0 < this.vy || this.y < ty) down()
@@ -312,8 +313,8 @@ export class Cat extends Body {
           if (a !== f && a) return
           this.right = toRight
           if (a && a.solid(null, false)) return
-          this.state = 4
-          this.setAnim('walk', 1)
+          this.state = CatState.Follow
+          this.setAnim('walk', PlayMode.Once)
           this.y = single(this.y - 2)
           this.onGround = true
           this.ax = this.ay = this.az = 0
@@ -327,7 +328,7 @@ export class Cat extends Body {
   private physics(dt: number, gr: Granny): V3 {
     let carry: V3 = [0, 0, 0]
     const st = this.state
-    if (st === 8 || st === 10) {
+    if (st === CatState.Unused8 || st === CatState.GoingOut) {
       const b = this.below()
       this.vx = this.vy = this.vz = 0
       this.ax = single(single(this.mid - this.x) * single(0.05))
@@ -335,7 +336,7 @@ export class Cat extends Body {
       this.slow(dt, b)
       return carry
     }
-    if (st === 7) {
+    if (st === CatState.Ladder) {
       this.accel(dt)
       this.slow(dt, null)
       if (this.vy < 0) {
@@ -348,8 +349,8 @@ export class Cat extends Body {
           return carry
         }
         if (!c || !c.ladder()) {
-          this.setAnim('idle', 1)
-          this.state = 3
+          this.setAnim('idle', PlayMode.Once)
+          this.state = CatState.Standing
           this.onGround = true
         }
         const b = this.below()
@@ -364,23 +365,23 @@ export class Cat extends Body {
           }
         }
       } else if (0 < this.vy && this.ground(dt, false)) {
-        this.state = 3
-        this.setAnim('idle', 1)
+        this.state = CatState.Standing
+        this.setAnim('idle', PlayMode.Once)
         this.onGround = true
         this.vy = 0
         this.y = single(single(cellOf(ftol(this.y - 16)) + 1) * 32)
       }
       return carry
     }
-    if (st === 9 || st === 2) {
+    if (st === CatState.WarpOut || st === CatState.WarpBack) {
       this.slow(dt, this.below())
       return carry
     }
     if (!this.onGround) {
       this.onGround = this.ground(dt, true)
       if (this.onGround) {
-        this.setAnim('land', 1)
-        this.state = 6
+        this.setAnim('land', PlayMode.Once)
+        this.state = CatState.Land
         this.right = this.x < gr.x
         this.ax = this.ay = this.az = 0
         this.vx = this.vy = this.vz = 0
@@ -388,12 +389,12 @@ export class Cat extends Body {
     } else {
       this.onGround = this.ground(dt, true)
       if (!this.onGround) {
-        this.state = 5
-        this.setAnim('fall', 1)
+        this.state = CatState.Fall
+        this.setAnim('fall', PlayMode.Once)
       }
     }
     if (!this.onGround) {
-      if (this.state === 5) {
+      if (this.state === CatState.Fall) {
         this.vx = 0
         this.ax = single(single(this.mid - this.x) * single(0.1))
       }
@@ -409,14 +410,14 @@ export class Cat extends Body {
     if (h && h.platform() && h.solid(this.pos, true)) this.y = h.top()
     else if (b && b.solid(this.pos, true)) this.y = b.top()
     const s = this.state
-    if (s !== 3 && s !== 4) return carry
+    if (s !== CatState.Standing && s !== CatState.Follow) return carry
     const f = b ? b.friction() : single(0.3)
     if (single(f * dt) <= dist(this.vx, this.vy, this.vz)) {
-      if (s !== 4) this.setAnim('walk', 1)
-      this.state = 4
+      if (s !== CatState.Follow) this.setAnim('walk', PlayMode.Once)
+      this.state = CatState.Follow
     } else {
-      if (s !== 3) this.setAnim('idle', 1)
-      this.state = 3
+      if (s !== CatState.Standing) this.setAnim('idle', PlayMode.Once)
+      this.state = CatState.Standing
     }
     const under = this.below()
     if (under && under.platform()) {
@@ -447,11 +448,11 @@ export class Cat extends Body {
   private animate(g: CanvasRenderingContext2D, dt: number, sink: number): boolean {
     let a = this.cur
     switch (this.state) {
-      case 2:
+      case CatState.WarpBack:
         if (!a.advance(dt, false)) {
-          this.state = 0
+          this.state = CatState.Waiting
           cats.lost++
-          a = this.setAnim('idle', 0)
+          a = this.setAnim('idle', PlayMode.Silent)
         } else if (0.9 < randUnit()) {
           const p = this.spawn.spawnPoint()
           p[0] = single(single(single(randUnit() * 32) - 16) + p[0])
@@ -459,21 +460,21 @@ export class Cat extends Body {
           this.game.animEffect(false, 'smoke_up', p, [0, -0.5, 0], [0, ay, 0])
         }
         break
-      case 3:
-      case 4:
-      case 5:
+      case CatState.Standing:
+      case CatState.Follow:
+      case CatState.Fall:
         a.advance(dt, true)
         break
-      case 6:
+      case CatState.Land:
         if (!a.advance(dt, false)) {
-          a = this.setAnim('idle', 1)
-          this.state = 3
+          a = this.setAnim('idle', PlayMode.Once)
+          this.state = CatState.Standing
         }
         break
-      case 7:
+      case CatState.Ladder:
         if (single(0.1) < dist(this.vx, this.vy, this.vz)) a.advance(dt, true)
         break
-      case 8:
+      case CatState.Unused8:
         if (a.advance(dt, false)) break
         this.x = single(this.right ? this.x + 32 : this.x - 32)
         {
@@ -481,27 +482,27 @@ export class Cat extends Body {
           if (!c || !c.ladder()) {
             this.onGround = this.ground(dt, true)
             if (!this.onGround) {
-              this.state = 5
-              a = this.setAnim('fall', 1)
+              this.state = CatState.Fall
+              a = this.setAnim('fall', PlayMode.Once)
             } else {
-              this.state = 3
-              a = this.setAnim('idle', 1)
+              this.state = CatState.Standing
+              a = this.setAnim('idle', PlayMode.Once)
               this.vy = 0
               this.y = single((cellOf(ftol(this.y)) + 1) * 32)
             }
           } else {
-            this.state = 7
-            a = this.setAnim('up_ladder', 1)
+            this.state = CatState.Ladder
+            a = this.setAnim('up_ladder', PlayMode.Once)
           }
         }
         break
-      case 9:
+      case CatState.WarpOut:
         if (!a.advance(dt, false)) {
           this.toSpawn()
           a = this.cur
         }
         break
-      case 10:
+      case CatState.GoingOut:
         if (!a.advance(dt, false)) {
           this.spawn.occupied = false
           this.game.catSaved(cats.alive === 1)
@@ -531,7 +532,7 @@ export class Cat extends Body {
       const r = randUnit()
       this.bubbleT = single(r + r)
     }
-    a.draw(g, ftol(this.x), this.state === 7 ? ftol(this.y) + 8 : ftol(this.y) + sink)
+    a.draw(g, ftol(this.x), this.state === CatState.Ladder ? ftol(this.y) + 8 : ftol(this.y) + sink)
     return true
   }
 }

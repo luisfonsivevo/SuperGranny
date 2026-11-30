@@ -14,6 +14,7 @@
    +0x2c a dog in it, +0x30 the hole's clock, +0x34 dug (a hole; rock: broken), +0x38 the dig's stage (1..3). */
 import { drawFakeTile, drawTile, Debris, MapObject, type Effect, type GameMap, type Lava, type Stander } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
+import { TileType } from './codes.ts'
 
 /** what the tiles need of the game */
 export type TileGame = {
@@ -128,7 +129,7 @@ export abstract class LandTile extends MapObject {
   solidish() {
     if (this.solid()) return true
     const t = this.typeId()
-    return t === 100 || t === 0x68 || t === 0x65
+    return t === TileType.DugGrass || t === TileType.DugWater || t === TileType.BrokenRock
   }
   /** slot 22 (0x4394f0): blown up; what was in it is let go */
   blast() {
@@ -215,11 +216,11 @@ export abstract class LandTile extends MapObject {
 }
 
 export class Grass extends LandTile {
-  type = 1
+  type = TileType.Grass
   /** 0x439520 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.type = 1
+    this.type = TileType.Grass
   }
   /** 0x439400: dirt; a hole counts down to filling back in */
   draw(map: GameMap, g: CanvasRenderingContext2D, dt: number) {
@@ -243,7 +244,7 @@ export class Grass extends LandTile {
   }
   /** 0x439500: 102 blown open, 100 a hole */
   typeId() {
-    return this.blasted ? 102 : this.dug ? 100 : 1
+    return this.blasted ? TileType.BlastedGrass : this.dug ? TileType.DugGrass : TileType.Grass
   }
 }
 
@@ -253,7 +254,7 @@ export class FakeGrass extends Grass {
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.found = false
-    this.type = 6
+    this.type = TileType.FakeGrass
   }
   /** 0x439930: always as dirt */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
@@ -284,7 +285,7 @@ export class FakeGrass extends Grass {
 }
 
 export class Rock extends LandTile {
-  type = 2
+  type = TileType.Rock
   /** 0x439e80 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
@@ -303,19 +304,19 @@ export class Rock extends LandTile {
     return 0 < n && this.intact()
   }
   /** 0x435720: 103 blown up, 101 broken */
-  typeId(): number {
-    return this.blasted ? 0x67 : this.dug ? 0x65 : 2
+  typeId(): TileType {
+    return this.blasted ? TileType.BlastedRock : this.dug ? TileType.BrokenRock : TileType.Rock
   }
 }
 
 export class FakeRock extends Rock {
-  type = 0x3b
+  type = TileType.FakeRock
   private found = false // +0x40
   /** 0x435850 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
     this.found = false
-    this.type = 0x3b
+    this.type = TileType.FakeRock
   }
   /** 0x439be0: always as rock */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
@@ -345,12 +346,12 @@ export class FakeRock extends Rock {
   }
   /** 0x4358c0 */
   typeId() {
-    return 0x3b
+    return TileType.FakeRock
   }
 }
 
 export class SuperRock extends LandTile {
-  type = 0x3c
+  type = TileType.SuperRock
   /** 0x439f10 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     this.tile(map, g, map.skin.superRock)
@@ -362,7 +363,7 @@ export class SuperRock extends LandTile {
 }
 
 export class Ladder extends LandTile {
-  type = 3
+  type = TileType.Ladder
   /** 0x439f40 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     this.tile(map, g, map.skin.ladder)
@@ -374,7 +375,7 @@ export class Ladder extends LandTile {
 }
 
 export class HiddenLadder extends LandTile {
-  type = 4
+  type = TileType.HiddenLadder
   private shown = false // +0x3c
   /** 0x439f70 */
   start(map: GameMap, col: number, row: number) {
@@ -397,7 +398,7 @@ export class HiddenLadder extends LandTile {
 }
 
 export class MonkeyBars extends LandTile {
-  type = 5
+  type = TileType.MonkeyBars
   /** 0x43a060 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     this.tile(map, g, map.skin.bars)
@@ -405,11 +406,11 @@ export class MonkeyBars extends LandTile {
 }
 
 export class Water extends LandTile {
-  type = 0x37
+  type = TileType.Water
   /** 0x43a540 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.type = 0x37
+    this.type = TileType.Water
   }
   /** 0x43a580: water; dug, it counts down to filling back in (blown up, its clock is where it was left) */
   draw(map: GameMap, g: CanvasRenderingContext2D, dt: number) {
@@ -435,16 +436,16 @@ export class Water extends LandTile {
   }
   /** 0x435be0: 105 blown up, 104 dug */
   typeId() {
-    return this.blasted ? 0x69 : this.dug ? 0x68 : 0x37
+    return this.blasted ? TileType.BlastedWater : this.dug ? TileType.DugWater : TileType.Water
   }
 }
 
 export class Icy extends LandTile {
-  type = 0x38
+  type = TileType.Icy
   /** 0x43a660 */
   start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    this.type = 0x38
+    this.type = TileType.Icy
   }
   /** 0x43a6a0 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
@@ -479,7 +480,7 @@ type Bubble = {
   sy: number
 }
 export class LavaTile extends LandTile implements Lava {
-  type = 7
+  type = TileType.Lava
   private bubbles: Bubble[] = [] // +0x40
   private wait = 0 // +0x4c
   constructor(

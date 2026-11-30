@@ -4,6 +4,7 @@
    (+0x44 .. +0xd63 is a table per cell that nothing here reads.) */
 import { ftol, cellOf, single } from './float.ts'
 import type { GameMap, MapObject } from './map.ts'
+import { TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -95,7 +96,7 @@ export abstract class Body {
   /** 0x4418f0: lava where it will be this frame */
   protected lavaAhead(dt: number) {
     const c = this.map.cell(ftol(this.x * 0.03125), cellOf(ftol(dt * this.vy + this.y)))
-    return !!c && c.typeId() === 7
+    return !!c && c.typeId() === TileType.Lava
   }
   /** 0x441460: ground under its feet. On a moving platform's cell (the one it is in, or else the one below it), going up
       and down: within 7 of the platform's top; across: the cells below x - 10 or x + 10 solid for the feet, once it reaches

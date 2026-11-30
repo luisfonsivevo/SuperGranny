@@ -14,6 +14,7 @@ import { voice } from './anim.ts'
 import { pic } from './skin.ts'
 import { widthOf } from './hud.ts'
 import { ftol, single } from './float.ts'
+import { Item } from './codes.ts'
 
 const num = (n: XNode | null, k: string) => parseInt(n?.attrs[k] ?? '0', 10) | 0
 
@@ -233,12 +234,12 @@ export class Tips {
       void this.open(p)
   }
   /** 0x4255d0: an item was picked up (after its timing out in the third tutorial, the tip that was up comes back) */
-  pickedUp(item: number) {
+  pickedUp(item: Item) {
     if (this.timedOut) {
       this.timedOut = false
       void this.open(this.afterTimeout)
     }
-    if (item === 3) this.when('/tips/tutorial/3_2')
+    if (item === Item.WateringCan) this.when('/tips/tutorial/3_2')
   }
   /** 0x425650: a vine grew */
   vine() {

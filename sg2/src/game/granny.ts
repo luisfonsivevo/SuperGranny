@@ -22,12 +22,7 @@ import { fontOf, type Font } from '../ui.ts'
 import { pic } from './skin.ts'
 import { widthOf } from './hud.ts'
 import type { Text } from '../menu.ts'
-
-export const KEY_L = 1,
-  KEY_R = 2,
-  KEY_U = 4,
-  KEY_D = 8,
-  KEY_DIG = 0x10
+import { ActorKind, GrannyState, Item, Key, PlayMode, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -40,14 +35,14 @@ export type GrannyGame = ThrowGame & {
   /** 0x412b70: she may dig (Game+0x495 unset and no menu up) */
   canDig(): boolean
   /** 0x413420: into the actors (her bomb) */
-  addActor(a: { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): number }): void
+  addActor(a: { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): ActorKind }): void
   addEffect(e: Effect): void
   /** 0x4147a0: an fx animation, behind the actors (back) or in front */
   animEffect(back: boolean, name: string, p: V3, v: V3, a: V3): void
   /** 0x422310: she died: a page says how (unless a menu is up) */
   died(msg1: string, msg2: string, msg3: string): void
   /** 0x4255d0: an item picked up (the tutorial's tips); 0x425690: her item ran out */
-  pickedUp(item: number): void
+  pickedUp(item: Item): void
   itemTimedOut(): void
   /** the screen's words this frame */
   texts: Text[]
@@ -77,8 +72,8 @@ export class Granny extends Body {
   override right = true
   left!: Animator // +0xd6c
   rightAnim!: Animator // +0xd70
-  state = 0 // +0xd74
-  item = 0 // +0xd78
+  state = GrannyState.WarpIn // +0xd74
+  item = Item.None // +0xd78
   spawn!: MapObject // +0xd7c
   private arrow!: Img // +0xd80
   arrowT = 90 // +0xd84
@@ -116,9 +111,9 @@ export class Granny extends Body {
     const ka = child(n, 'keyanim')!
     g.keyAnim = await Animator.make(child(ka, 'art')!, child(ka, 'animations')!, null, false)
     g.right = true
-    g.item = 0
-    g.state = 0
-    g.setAnim('warpin', 1, at)
+    g.item = Item.None
+    g.state = GrannyState.WarpIn
+    g.setAnim('warpin', PlayMode.Once, at)
     g.jackT = 0
     ;[g.x, g.y, g.z] = spawn.spawnPoint()
     g.vx = g.vy = g.vz = 0
@@ -145,10 +140,10 @@ export class Granny extends Body {
   }
   /** 0x415b80: plays an animation on both sides. With an item, idle, walk and the ladders take its variant (key_ ... bomb_;
       not the key's on a ladder); a variant ladder animation already playing is not started again. */
-  setAnim(name: string, mode: 0 | 1 | 2, at = -1) {
+  setAnim(name: string, mode: PlayMode, at = -1) {
     let n = name
     const varies = name === 'idle' || name === 'walk' || name === 'up_ladder' || name === 'down_ladder'
-    if (this.item !== 0 && varies && !(this.item === 1 && (name === 'up_ladder' || name === 'down_ladder')))
+    if (this.item !== Item.None && varies && !(this.item === Item.Key && (name === 'up_ladder' || name === 'down_ladder')))
       n = (ITEM_PREFIX[this.item] ?? '') + name
     const ladder = name === 'up_ladder' || name === 'down_ladder'
     if (!(ladder && LADDERS.includes(n) && this.anim === n)) {
@@ -164,19 +159,19 @@ export class Granny extends Body {
     switch (code) {
       case 'Enter':
       case 'Space':
-        bit(KEY_DIG, down && this.game.canDig())
+        bit(Key.Dig, down && this.game.canDig())
         return
       case 'ArrowLeft':
-        bit(KEY_L, down && !this.game.cantMove)
+        bit(Key.L, down && !this.game.cantMove)
         return
       case 'ArrowUp':
-        bit(KEY_U, down && !this.game.cantMove)
+        bit(Key.U, down && !this.game.cantMove)
         return
       case 'ArrowRight':
-        bit(KEY_R, down && !this.game.cantMove)
+        bit(Key.R, down && !this.game.cantMove)
         return
       case 'ArrowDown':
-        bit(KEY_D, down && !this.game.cantMove)
+        bit(Key.D, down && !this.game.cantMove)
         return
     }
   }
@@ -186,8 +181,8 @@ export class Granny extends Body {
   }
 
   /** 0x4167e0: picks up an item (from `spawn`, for `time` ticks), dropping the one she has; always taken */
-  pickUp(item: number, spawn: ItemSpawn | null, time: number) {
-    if (this.item !== 0) this.drop(true)
+  pickUp(item: Item, spawn: ItemSpawn | null, time: number) {
+    if (this.item !== Item.None) this.drop(true)
     this.item = item
     this.itemSpawn = spawn
     this.itemTime = time
@@ -196,48 +191,48 @@ export class Granny extends Body {
       item
     ]
     if (name) this.left.sfx(name)
-    if (this.state === 1) {
-      this.setAnim('item_disappear', 1)
-      this.state = 0x12
-    } else if (this.state === 2 || this.state === 5) this.setAnim('walk', 2)
+    if (this.state === GrannyState.Idle) {
+      this.setAnim('item_disappear', PlayMode.Once)
+      this.state = GrannyState.ItemVanish
+    } else if (this.state === GrannyState.Walk || this.state === GrannyState.Slide) this.setAnim('walk', PlayMode.Loop)
     return true
   }
   /** 0x4169f0: drops her item; with `back`, its spawn makes it again */
   drop(back: boolean) {
-    if (this.item === 0) return
-    this.item = 0
+    if (this.item === Item.None) return
+    this.item = Item.None
     if (back) this.itemSpawn?.respawn()
-    if (this.state === 1) this.setAnim('idle', 1)
-    else if (this.state === 2 || this.state === 5) this.setAnim('walk', 2)
-    else if (this.state === 10) {
-      this.setAnim('fall', 1)
-      this.state = 6
+    if (this.state === GrannyState.Idle) this.setAnim('idle', PlayMode.Once)
+    else if (this.state === GrannyState.Walk || this.state === GrannyState.Slide) this.setAnim('walk', PlayMode.Loop)
+    else if (this.state === GrannyState.UmbrellaFloat) {
+      this.setAnim('fall', PlayMode.Once)
+      this.state = GrannyState.Fall
       this.vx = 0
     }
   }
   /** 0x416b60: caught by `by` (an agent or dog): she turns to it and dies, the page to say `msgs` */
   caught(by: { x: number }, m1: string, m2: string, m3: string) {
-    if (this.state === 0x10 || this.state === 0x13) return
+    if (this.state === GrannyState.Caught || this.state === GrannyState.Gone) return
     this.right = this.x < by.x
-    this.state = 0x10
-    this.setAnim('die', 1)
+    this.state = GrannyState.Caught
+    this.setAnim('die', PlayMode.Once)
     this.msg = [m1, m2, m3]
   }
   /** the exit or a teleport takes her (state 19) */
   leave() {
-    this.state = 0x13
+    this.state = GrannyState.Gone
   }
   /** 0x419e70: still and standing, idle */
   stand() {
-    this.state = 1
+    this.state = GrannyState.Idle
     this.vx = this.vy = this.vz = 0
     this.ax = this.ay = this.az = 0
     this.onGround = true
-    this.setAnim('idle', 1)
+    this.setAnim('idle', PlayMode.Once)
   }
   /** 0x45afb0 */
   kind() {
-    return 0
+    return ActorKind.Granny
   }
   /** she has an item and where it came from */
   get itemFrom() {
@@ -251,7 +246,7 @@ export class Granny extends Body {
     let carry: V3 = [0, 0, 0] // the platform under her
     this.digCool = single(this.digCool - dt)
     this.ax = this.ay = this.az = 0
-    if (this.state === 0x13) {
+    if (this.state === GrannyState.Gone) {
       // gone: only the arrow, blinking
       this.arrowT = single(this.arrowT - dt)
       if (0 < this.arrowT && ftol(this.arrowT * single(0.1)) % 2 !== 0)
@@ -286,32 +281,41 @@ export class Granny extends Body {
       return this.update(g, dt)
     }
     // the bog
-    if (this.state !== 0x14 && (!here || here.typeId() !== 5) && this.lavaAhead(dt)) {
-      this.state = 0x14
+    if (this.state !== GrannyState.Bog && (!here || here.typeId() !== TileType.MonkeyBars) && this.lavaAhead(dt)) {
+      this.state = GrannyState.Bog
       this.vy = 0
       this.y = single((cellOf(ftol(this.y - 16)) + 1) * 32)
-      this.setAnim('bog_die', 1)
+      this.setAnim('bog_die', PlayMode.Once)
     }
     const st0 = this.state
-    if (st0 === 1 || st0 === 2 || st0 === 3 || st0 === 4 || st0 === 5 || st0 === 8 || st0 === 10) this.steer(here)
+    if (
+      st0 === GrannyState.Idle ||
+      st0 === GrannyState.Walk ||
+      st0 === GrannyState.BarsIdle ||
+      st0 === GrannyState.BarsWalk ||
+      st0 === GrannyState.Slide ||
+      st0 === GrannyState.Dig ||
+      st0 === GrannyState.UmbrellaFloat
+    )
+      this.steer(here)
     // a dig she was making fills back in once she touches a key
     if (this.digTile && this.keys !== 0) {
       this.digTile.fill()
       this.digTile = null
     }
     this.sparkle(dt)
-    if (this.state === 0xe) this.onLadder(dt)
+    if (this.state === GrannyState.Ladder) this.onLadder(dt)
     // caught or dead: she slows to a stop
-    if (this.state === 0x10 || this.state === 0x11) {
+    if (this.state === GrannyState.Caught || this.state === GrannyState.Dead) {
       this.ax = this.ay = this.az = 0
       this.slow(dt, this.below())
     }
     const st = this.state
-    if (st === 0xf) {
+    if (st === GrannyState.LadderSide) {
       this.vx = this.vy = this.vz = 0
       this.ax = this.ay = this.az = 0
       this.x = single(this.col * 32 + 16)
-    } else if (st === 0xe) this.climb(dt)
+    } else if (st === GrannyState.Ladder) this.climb(dt)
     else carry = this.onFeet(dt, here)
     // standing on a platform's cell: on its top
     const h = this.here()
@@ -330,7 +334,7 @@ export class Granny extends Body {
       this.vx = 0
     }
     if (640 < this.y) {
-      this.state = 0x11
+      this.state = GrannyState.Dead
       this.msg = ["You've fallen and you can't get up!", '', '']
     }
     return this.animate(g, dt, sink)
@@ -338,7 +342,7 @@ export class Granny extends Body {
 
   /* walking, onto the ladders, off the bars (states 1..5, 8, 10) */
   private steer(here: MapObject | null) {
-    const off = this.state === 10 || this.state === 4 ? 0x14 : 0xc
+    const off = this.state === GrannyState.UmbrellaFloat || this.state === GrannyState.BarsWalk ? 0x14 : 0xc
     const k = this.keys
     const blocked = (dx: number) => {
       const x = cellOf(ftol(this.x + dx))
@@ -348,42 +352,42 @@ export class Granny extends Body {
       const p = this.pos
       return (a && a.solid(p, false)) || (b && b.solid(p, false)) || (c && c.solid(p, false))
     }
-    if (k & KEY_L && !(k & KEY_R)) {
+    if (k & Key.L && !(k & Key.R)) {
       this.moved = true
       this.right = false
       if (!blocked(-off)) this.ax = single(this.ax - 1.5)
     }
-    if (k & KEY_R && !(k & KEY_L)) {
+    if (k & Key.R && !(k & Key.L)) {
       this.moved = true
       this.right = true
       if (!blocked(off)) this.ax = single(this.ax + 1.5)
     }
-    if (this.state === 3 || this.state === 4) {
+    if (this.state === GrannyState.BarsIdle || this.state === GrannyState.BarsWalk) {
       // on the bars: down drops her, onto a ladder below if there is one
       const b = this.below()
-      if (this.keys & KEY_D && !(b && b.solid(this.pos, true))) {
+      if (this.keys & Key.D && !(b && b.solid(this.pos, true))) {
         const keepX = this.x
         this.vx = 0
         this.x = single(this.col * 32 + 16)
-        if (this.ladderBelow()) this.state = 0xe
+        if (this.ladderBelow()) this.state = GrannyState.Ladder
         else {
-          this.state = 6
-          this.setAnim('fall', 1)
+          this.state = GrannyState.Fall
+          this.setAnim('fall', PlayMode.Once)
           this.vx = 0
           this.lastTouched = here
         }
         this.x = keepX
       }
     } else {
-      if (this.keys & KEY_D && !(this.keys & KEY_U) && this.ladderBelow()) {
-        this.state = 0xe
+      if (this.keys & Key.D && !(this.keys & Key.U) && this.ladderBelow()) {
+        this.state = GrannyState.Ladder
         this.centre(4)
-        this.keys = KEY_D
+        this.keys = Key.D
       }
-      if (this.keys & KEY_U && !(this.keys & KEY_D) && here && here.ladder()) {
-        this.state = 0xe
+      if (this.keys & Key.U && !(this.keys & Key.D) && here && here.ladder()) {
+        this.state = GrannyState.Ladder
         this.centre(4)
-        this.keys = KEY_U
+        this.keys = Key.U
       }
     }
   }
@@ -394,21 +398,21 @@ export class Granny extends Body {
   private sparkle(dt: number) {
     const fx = this.game.fx
     this.sparkT = single(this.sparkT - dt)
-    if (this.item !== 0 && this.sparkT < 0 && 1 < dist(this.vx, this.vy, this.vz)) {
+    if (this.item !== Item.None && this.sparkT < 0 && 1 < dist(this.vx, this.vy, this.vz)) {
       let im: Img | null = null
       switch (this.item) {
-        case 1:
+        case Item.Key:
           im = fx.yellow
           break
-        case 2:
-        case 4:
-        case 6:
+        case Item.Umbrella:
+        case Item.Jackhammer:
+        case Item.Bomb:
           im = fx.white
           break
-        case 3:
+        case Item.WateringCan:
           im = fx.blue
           break
-        case 5:
+        case Item.Purse:
           im = randUnit() <= 0.5 ? fx.blue : fx.yellow
           break
       }
@@ -451,13 +455,13 @@ export class Granny extends Body {
   /* on a ladder: up, down, and off its sides */
   private onLadder(dt: number) {
     const k = this.keys
-    if (k & KEY_D && !(k & KEY_U)) {
+    if (k & Key.D && !(k & Key.U)) {
       this.ay = single(this.ay + 1.5)
-      if (this.anim !== 'down_ladder') this.setAnim('down_ladder', 1)
+      if (this.anim !== 'down_ladder') this.setAnim('down_ladder', PlayMode.Once)
     }
-    if (this.keys & KEY_U && !(this.keys & KEY_D)) {
+    if (this.keys & Key.U && !(this.keys & Key.D)) {
       this.ay = single(this.ay - 1)
-      if (this.anim !== 'up_ladder') this.setAnim('up_ladder', 1)
+      if (this.anim !== 'up_ladder') this.setAnim('up_ladder', PlayMode.Once)
     }
     // off the side when nothing solid is beside her there: walking onto ground, or a step down off it
     const side = (toRight: boolean) => {
@@ -475,15 +479,15 @@ export class Granny extends Body {
       this.onGround = this.ground(dt, true)
       this.x = single(toRight ? this.x - 32 : this.x + 32)
       if (!this.onGround) {
-        this.state = 0xf
-        this.setAnim('ladder_side', 1)
+        this.state = GrannyState.LadderSide
+        this.setAnim('ladder_side', PlayMode.Once)
       } else {
-        this.setAnim('walk', 1)
-        this.state = 2
+        this.setAnim('walk', PlayMode.Once)
+        this.state = GrannyState.Walk
       }
     }
-    if (this.keys & KEY_L && !(this.keys & KEY_R) && 32 < this.x) side(false)
-    if (this.keys & KEY_R && !(this.keys & KEY_L) && this.x < 608) side(true)
+    if (this.keys & Key.L && !(this.keys & Key.R) && 32 < this.x) side(false)
+    if (this.keys & Key.R && !(this.keys & Key.L) && this.x < 608) side(true)
   }
 
   /** friction: what she stands on (or 0.3) takes dt times itself off her velocity, at most all of it */
@@ -519,8 +523,8 @@ export class Granny extends Body {
           return
         }
         if (!c || !c.ladder()) {
-          this.setAnim('idle', 1)
-          this.state = 1
+          this.setAnim('idle', PlayMode.Once)
+          this.state = GrannyState.Idle
           this.onGround = true
         }
         const b = this.below()
@@ -539,16 +543,16 @@ export class Granny extends Body {
     }
     // down: off the bottom onto the ground, or falling off its end
     if (this.ground(dt, false)) {
-      this.state = 1
-      this.setAnim('idle', 1)
+      this.state = GrannyState.Idle
+      this.setAnim('idle', PlayMode.Once)
       this.vy = 0
       this.y = single(single(cellOf(ftol(this.y)) + 1) * 32)
     }
     const c = this.here(),
       b = this.below()
     if ((!c || !c.ladder()) && (!b || !b.ladder())) {
-      this.state = 6
-      this.setAnim('fall', 1)
+      this.state = GrannyState.Fall
+      this.setAnim('fall', PlayMode.Once)
       this.vx = 0
     }
   }
@@ -557,8 +561,8 @@ export class Granny extends Body {
   private onFeet(dt: number, here: MapObject | null): V3 {
     let carry: V3 = [0, 0, 0]
     let onBars = false
-    if (this.state === 9) this.ax = single(single(this.col * 32 + 16 - this.x) * single(0.05))
-    if (here && here.typeId() === 5 && here !== this.lastTouched) {
+    if (this.state === GrannyState.Jackhammer) this.ax = single(single(this.col * 32 + 16 - this.x) * single(0.05))
+    if (here && here.typeId() === TileType.MonkeyBars && here !== this.lastTouched) {
       onBars = true
       this.onGround = true
       this.control = 1
@@ -566,21 +570,21 @@ export class Granny extends Body {
       this.onGround = this.ground(dt, true)
       if (!this.onGround) {
         this.control = 1
-        if (this.item === 2) {
-          this.state = 0xb
+        if (this.item === Item.Umbrella) {
+          this.state = GrannyState.UmbrellaUnfold
           this.vx = 0
-          this.setAnim('umbrella_unfold', 1)
+          this.setAnim('umbrella_unfold', PlayMode.Once)
         } else {
-          this.state = 6
-          this.setAnim('fall', 1)
+          this.state = GrannyState.Fall
+          this.setAnim('fall', PlayMode.Once)
           this.vx = 0
         }
       }
     } else {
       this.onGround = this.ground(dt, true)
       if (this.onGround) {
-        this.setAnim('land', 1)
-        this.state = 7
+        this.setAnim('land', PlayMode.Once)
+        this.state = GrannyState.Land
         this.vy = 0
         const b = this.below()
         if (b) this.y = b.top()
@@ -601,20 +605,20 @@ export class Granny extends Body {
     else if (r && r.platform() && r.solid(p, true)) this.y = r.top()
     else if (bl && bl.solid(p, true)) this.y = bl.top()
     else if (br && br.solid(p, true)) this.y = br.top()
-    if (this.item === 2 && h && h.typeId() === 0x3e && (h as unknown as { jet(): boolean }).jet()) {
-      this.state = 0xb
+    if (this.item === Item.Umbrella && h && h.typeId() === TileType.AirJet && (h as unknown as { jet(): boolean }).jet()) {
+      this.state = GrannyState.UmbrellaUnfold
       this.ay = -1
     }
-    if (this.state === 8 && this.keys & 0xf) {
-      this.state = 1
-      this.setAnim('idle', 1)
+    if (this.state === GrannyState.Dig && this.keys & (Key.L | Key.R | Key.U | Key.D)) {
+      this.state = GrannyState.Idle
+      this.setAnim('idle', PlayMode.Once)
     }
     // the ground's friction; on ice, turning is slow
     const b = this.below()
     const turning = this.vx * this.ax < 0
     if (onBars) this.friction = single(0.3)
     else if (b) {
-      if ((this.state === 5 || turning) && b.slippery()) this.control = single(0.05)
+      if ((this.state === GrannyState.Slide || turning) && b.slippery()) this.control = single(0.05)
       else this.control = 1
       this.friction = single(b.friction() * this.control)
     }
@@ -634,7 +638,18 @@ export class Granny extends Body {
     this.vy = single(f * this.vy + this.vy)
     this.vz = single(f * this.vz + this.vz)
     const s = this.state
-    if (s !== 1 && s !== 2 && s !== 5 && s !== 3 && s !== 4 && s !== 6 && s !== 7 && s !== 0xb && s !== 10) return carry
+    if (
+      s !== GrannyState.Idle &&
+      s !== GrannyState.Walk &&
+      s !== GrannyState.Slide &&
+      s !== GrannyState.BarsIdle &&
+      s !== GrannyState.BarsWalk &&
+      s !== GrannyState.Fall &&
+      s !== GrannyState.Land &&
+      s !== GrannyState.UmbrellaUnfold &&
+      s !== GrannyState.UmbrellaFloat
+    )
+      return carry
     this.pace(dt, here)
     const under = this.below()
     if (under && under.platform()) {
@@ -649,23 +664,23 @@ export class Granny extends Body {
   /* walking, sliding, idle; the bars */
   private pace(dt: number, here: MapObject | null) {
     let speed = single(dist(this.vx, this.vy, this.vz))
-    if (here && here.typeId() === 5) {
+    if (here && here.typeId() === TileType.MonkeyBars) {
       const st = this.state
-      if (st === 6 || st === 0xb || st === 10) {
+      if (st === GrannyState.Fall || st === GrannyState.UmbrellaUnfold || st === GrannyState.UmbrellaFloat) {
         this.vy = 0
         speed = 0
         this.y = single(single(here.row + 1) * 32)
       }
       if (single(here.friction() * dt) <= speed) {
-        if (this.state !== 4) {
-          this.setAnim('bars_walk', 1)
-          this.state = 4
+        if (this.state !== GrannyState.BarsWalk) {
+          this.setAnim('bars_walk', PlayMode.Once)
+          this.state = GrannyState.BarsWalk
           this.y = single(single(here.row + 1) * 32)
         }
       } else {
-        if (this.state !== 3) this.setAnim('bars_idle', 1)
+        if (this.state !== GrannyState.BarsIdle) this.setAnim('bars_idle', PlayMode.Once)
         this.y = single(single(here.row + 1) * 32)
-        this.state = 3
+        this.state = GrannyState.BarsIdle
       }
       return
     }
@@ -673,12 +688,12 @@ export class Granny extends Body {
     const f = b ? b.friction() : single(0.3)
     if (single(f * dt) <= speed) {
       const st = this.state
-      if ((st === 2 && this.moved) || (st === 5 && !this.moved)) return
-      this.setAnim('walk', 2)
+      if ((st === GrannyState.Walk && this.moved) || (st === GrannyState.Slide && !this.moved)) return
+      this.setAnim('walk', PlayMode.Loop)
       this.state = this.moved ? 2 : 5
-    } else if (this.state !== 7) {
-      if (this.state !== 1) this.setAnim('idle', 1)
-      this.state = 1
+    } else if (this.state !== GrannyState.Land) {
+      if (this.state !== GrannyState.Idle) this.setAnim('idle', PlayMode.Once)
+      this.state = GrannyState.Idle
     }
   }
 
@@ -687,7 +702,7 @@ export class Granny extends Body {
     if (0 < this.vx) {
       const c = this.rightOf(0xc)
       if (c && c.solid(this.pos, false)) {
-        if (c.typeId() === 0x11 && this.item === 1) this.throwKey(c)
+        if (c.typeId() === TileType.LockedDoor && this.item === Item.Key) this.throwKey(c)
         if (c.col * 32 - 10 < single(this.vx + this.x)) {
           this.vx = 0
           this.ax = 0
@@ -697,7 +712,7 @@ export class Granny extends Body {
     } else if (this.vx < 0) {
       const c = this.leftOf(0xc)
       if (c && c.solid(this.pos, false)) {
-        if (c.typeId() === 0x11 && this.item === 1) this.throwKey(c)
+        if (c.typeId() === TileType.LockedDoor && this.item === Item.Key) this.throwKey(c)
         if (single(this.vx + this.x) < c.col * 32 + 0x2a) {
           this.vx = 0
           this.ax = 0
@@ -709,43 +724,43 @@ export class Granny extends Body {
 
   /* the dig key: the jackhammer, the purse, the bomb, or digging */
   private digKey() {
-    if (!(this.keys & KEY_DIG)) {
+    if (!(this.keys & Key.Dig)) {
       this.digLatch = true
       this.superLatch = false
       return
     }
-    if (this.item === 4) {
+    if (this.item === Item.Jackhammer) {
       // the jackhammer goes down through dirt or rock, not beside lava; dirt with something in it closes on it
       let b = this.below()
       const bl = this.belowLeft(),
         br = this.belowRight()
-      if (bl && bl.typeId() === 7) b = null
-      if ((!br || br.typeId() !== 7) && b) {
+      if (bl && bl.typeId() === TileType.Lava) b = null
+      if ((!br || br.typeId() !== TileType.Lava) && b) {
         const t = b.typeId()
-        if (t === 2 || t === 1) {
+        if (t === TileType.Rock || t === TileType.Grass) {
           const land = b as LandTile
-          if (t === 1 && land.occupied()) land.fill()
+          if (t === TileType.Grass && land.occupied()) land.fill()
           this.jackT = 0
-          this.state = 9
-          this.setAnim('jackhammer_dig', 1)
+          this.state = GrannyState.Jackhammer
+          this.setAnim('jackhammer_dig', PlayMode.Once)
           this.digCool = -1
           return
         }
-        if (t === 0x3c && !this.superLatch) {
+        if (t === TileType.SuperRock && !this.superLatch) {
           this.left.sfx('digissues_superrock')
           this.superLatch = true
         }
       }
       this.digCool = -1
-    } else if (this.item === 5) {
-      if (this.state !== 0xc) {
-        this.state = 0xc
-        this.setAnim('purse_swing', 1)
+    } else if (this.item === Item.Purse) {
+      if (this.state !== GrannyState.PurseSwing) {
+        this.state = GrannyState.PurseSwing
+        this.setAnim('purse_swing', PlayMode.Once)
       }
       this.digCool = -1
-    } else if (this.item === 6) {
-      this.state = 0xd
-      this.setAnim('bomb_placing', 1)
+    } else if (this.item === Item.Bomb) {
+      this.state = GrannyState.PlaceBomb
+      this.setAnim('bomb_placing', PlayMode.Once)
       this.digCool = 30
     } else if (this.digCool < 0) this.dig()
   }
@@ -762,9 +777,9 @@ export class Granny extends Body {
     if (!(front && front.solid(null, false)) && target && target.diggable(0)) {
       this.keys = 0
       this.digCount = 0
-      this.state = 8
-      this.setAnim('dig', 1)
-      if (front && front.typeId() === 0x12) (front as unknown as { trample(t: number): void }).trample(300)
+      this.state = GrannyState.Dig
+      this.setAnim('dig', PlayMode.Once)
+      if (front && front.typeId() === TileType.BonusFlower) (front as unknown as { trample(t: number): void }).trample(300)
       this.digTile = target as LandTile
       this.digTile.dig(1, 0xb)
       return
@@ -775,24 +790,28 @@ export class Granny extends Body {
       if (!front || !front.solid(null, false)) return
       this.left.sfx('digissues_ledge')
     } else if (front && front.solid(null, false)) this.left.sfx('digissues_ledge')
-    else if (target.solid(null, false) && (target.typeId() === 1 || target.typeId() === 100) && (target as LandTile).occupied())
+    else if (
+      target.solid(null, false) &&
+      (target.typeId() === TileType.Grass || target.typeId() === TileType.DugGrass) &&
+      (target as LandTile).occupied()
+    )
       this.left.sfx('digissues_enemy')
-    else if (target.solid(null, false) && target.typeId() === 2) this.left.sfx('digissues_rock')
-    this.setAnim('dig', 1)
-    this.state = 0x15
+    else if (target.solid(null, false) && target.typeId() === TileType.Rock) this.left.sfx('digissues_rock')
+    this.setAnim('dig', PlayMode.Once)
+    this.state = GrannyState.DigFail
     this.keys = 0
     this.digLatch = false
   }
 
   /* in the air: falling straight down her column, or floating under the umbrella (up over an air jet) */
   private air(dt: number) {
-    if (this.state === 6) {
+    if (this.state === GrannyState.Fall) {
       this.vx = 0
       this.ay = 2
       this.ax = single(single(this.col * 32 + 16 - this.x) * single(0.1))
-    } else if (this.state === 10) {
+    } else if (this.state === GrannyState.UmbrellaFloat) {
       const h = this.here()
-      const jet = this.item === 2 && h && h.typeId() === 0x3e && (h as unknown as { jet(): boolean }).jet()
+      const jet = this.item === Item.Umbrella && h && h.typeId() === TileType.AirJet && (h as unknown as { jet(): boolean }).jet()
       this.ay = jet ? -1 : 1
       if (this.vy < 0) {
         // rising: a ceiling stops her under it
@@ -838,7 +857,7 @@ export class Granny extends Body {
       return this.rightAnim.advance(dt, loop)
     }
     switch (this.state) {
-      case 0:
+      case GrannyState.WarpIn:
         if (both(false)) {
           // still warping in: now and then smoke rises from her
           if (0.9 < randUnit()) {
@@ -848,42 +867,42 @@ export class Granny extends Body {
           }
           break
         }
-        this.state = 1
-        a = this.setAnim('idle', 1)
+        this.state = GrannyState.Idle
+        a = this.setAnim('idle', PlayMode.Once)
         break
-      case 1:
-      case 2:
-      case 3:
-      case 4:
-      case 5:
-      case 6:
-      case 10:
+      case GrannyState.Idle:
+      case GrannyState.Walk:
+      case GrannyState.BarsIdle:
+      case GrannyState.BarsWalk:
+      case GrannyState.Slide:
+      case GrannyState.Fall:
+      case GrannyState.UmbrellaFloat:
         both(true)
         break
-      case 7:
-      case 0xc:
-      case 0x12:
-      case 0x15:
+      case GrannyState.Land:
+      case GrannyState.PurseSwing:
+      case GrannyState.ItemVanish:
+      case GrannyState.DigFail:
         if (!both(false)) {
-          a = this.setAnim('idle', 1)
-          this.state = 1
+          a = this.setAnim('idle', PlayMode.Once)
+          this.state = GrannyState.Idle
         }
         break
-      case 8:
+      case GrannyState.Dig:
         if (both(false)) break
         if (++this.digCount === 3) {
           if (this.digTile) {
             if (this.digTile.diggable(0)) this.digTile.dugOut()
             this.digTile = null
           }
-          this.state = 1
-          a = this.setAnim('idle', 1)
+          this.state = GrannyState.Idle
+          a = this.setAnim('idle', PlayMode.Once)
           break
         }
-        a = this.setAnim('dig', 1)
+        a = this.setAnim('dig', PlayMode.Once)
         this.digTile?.dig(this.digCount + 1, 0xb)
         break
-      case 9: {
+      case GrannyState.Jackhammer: {
         a.advance(dt, true)
         this.jackT = single(dt + dt + this.jackT)
         if (this.jackT <= 32) {
@@ -895,17 +914,17 @@ export class Granny extends Body {
         const b = this.below()
         if (b && b.diggable(1)) (b as LandTile).dugOut()
         this.y = single(this.y + 32)
-        this.state = 1
-        a = this.setAnim('idle', 1)
+        this.state = GrannyState.Idle
+        a = this.setAnim('idle', PlayMode.Once)
         break
       }
-      case 0xb:
+      case GrannyState.UmbrellaUnfold:
         if (!both(false)) {
-          a = this.setAnim('umbrella_float', 1)
-          this.state = 10
+          a = this.setAnim('umbrella_float', PlayMode.Once)
+          this.state = GrannyState.UmbrellaFloat
         }
         break
-      case 0xd:
+      case GrannyState.PlaceBomb:
         if (!both(false)) {
           // the bomb, lit, in her cell
           const spawn = this.itemSpawn
@@ -914,52 +933,52 @@ export class Granny extends Body {
             by = single(cellOf(ftol(this.y)) * 32),
             bz = this.z
           this.game.makeBomb(node('tiles/57/bomb')!, spawn, [bx, by, bz])
-          a = this.setAnim('idle', 1)
-          this.state = 1
+          a = this.setAnim('idle', PlayMode.Once)
+          this.state = GrannyState.Idle
         }
         break
-      case 0xe:
+      case GrannyState.Ladder:
         if (single(0.1) < dist(this.vx, this.vy, this.vz)) both(true)
         break
-      case 0xf: {
+      case GrannyState.LadderSide: {
         if (both(false)) break
         this.x = single(this.right ? this.x + 32 : this.x - 32)
         const c = this.here(),
           b = this.below()
         if (c && c.ladder()) {
-          this.state = 0xe
-          a = this.setAnim('up_ladder', 1)
+          this.state = GrannyState.Ladder
+          a = this.setAnim('up_ladder', PlayMode.Once)
         } else if (b && b.solid(this.pos, true)) {
           this.y = single(b.row * 32)
-          a = this.setAnim('idle', 1)
+          a = this.setAnim('idle', PlayMode.Once)
           this.vy = 0
-          this.state = 1
+          this.state = GrannyState.Idle
           this.onGround = true
-        } else if (this.item === 2) {
-          this.state = 0xb
+        } else if (this.item === Item.Umbrella) {
+          this.state = GrannyState.UmbrellaUnfold
           this.vx = 0
-          a = this.setAnim('umbrella_unfold', 1)
+          a = this.setAnim('umbrella_unfold', PlayMode.Once)
         } else {
-          this.state = 6
-          a = this.setAnim('fall', 1)
+          this.state = GrannyState.Fall
+          a = this.setAnim('fall', PlayMode.Once)
           this.vx = 0
           this.vy = single(dt + dt)
         }
         break
       }
-      case 0x10:
+      case GrannyState.Caught:
         if (!both(false)) {
-          this.state = 0x11
-          a = this.setAnim('dead', 1)
+          this.state = GrannyState.Dead
+          a = this.setAnim('dead', PlayMode.Once)
         }
         break
-      case 0x11:
+      case GrannyState.Dead:
         if (!both(false)) {
           this.game.died(this.msg[0], this.msg[1], this.msg[2])
           return false
         }
         break
-      case 0x14:
+      case GrannyState.Bog:
         if (!both(false)) {
           this.msg = ['Slurp. You sink beneath the boggy waters', '', '']
           this.game.died(this.msg[0], this.msg[1], this.msg[2])
@@ -972,11 +991,11 @@ export class Granny extends Body {
     if (0 < this.arrowT && ftol(this.arrowT * single(0.1)) % 2 !== 0)
       g.drawImage(this.arrow.el, ftol(this.x) + 16, ftol(this.y - 64))
     // the key over her head
-    if (this.item === 1 && this.state !== 0xf) this.keyAnim.draw(g, ftol(this.x), ftol(this.y) - 0x18)
+    if (this.item === Item.Key && this.state !== GrannyState.LadderSide) this.keyAnim.draw(g, ftol(this.x), ftol(this.y) - 0x18)
     // her item's seconds left over her head (at her feet near the top); when they run out, it goes
-    if (this.item !== 0) {
+    if (this.item !== Item.None) {
       this.itemTime = single(this.itemTime - dt)
-      if (this.state !== 0xf) {
+      if (this.state !== GrannyState.LadderSide) {
         if (0 <= this.itemTime) {
           const s = String(ftol(this.itemTime * single(1 / 30)))
           const up = this.y < 49 ? 0 : 0x31
