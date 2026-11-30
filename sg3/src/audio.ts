@@ -7,7 +7,26 @@ import { pages } from './ui.ts'
 /* Everything plays through Web Audio, decoded straight from the archive's bytes: no <audio> element and no URL,
    which sandboxed previewers may block for media. The context starts suspended and resumes on the first click or key. */
 let ctx: AudioContext | null = null
-const ac = () => (ctx ??= new AudioContext())
+/* not the game's: every sound goes through one master gain (out()), silent while the page is out of focus (another
+   window or tab in front) and back on when it returns */
+let master: GainNode | null = null
+const focused = () => !document.hidden && document.hasFocus()
+const muteForFocus = () => {
+  if (master) master.gain.value = focused() ? 1 : 0
+}
+for (const ev of ['focus', 'blur']) addEventListener(ev, muteForFocus)
+document.addEventListener('visibilitychange', muteForFocus)
+const ac = () => {
+  if (!ctx) {
+    ctx = new AudioContext()
+    master = ctx.createGain()
+    master.connect(ctx.destination)
+    muteForFocus()
+  }
+  return ctx
+}
+/** where every sound is connected: the master gain */
+const out = () => (ac(), master!)
 for (const ev of ['pointerdown', 'keydown'])
   addEventListener(
     ev,
@@ -67,7 +86,7 @@ export function music(path: string, loop = true, fade = 5) {
   if (!has(path)) return
   const gain = ac().createGain()
   gain.gain.value = 0
-  gain.connect(ac().destination)
+  gain.connect(out())
   const t: Track = { src: null, gain, vol: 0, stopped: false }
   playing = t
   decode(path).then(buf => {
@@ -135,7 +154,7 @@ export function sfx(path: string, volume = volumes.sfx) {
       g = ac().createGain()
     g.gain.value = volume
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
   })
 }
@@ -187,7 +206,7 @@ function playEntry(e: SfxEntry) {
     // 0x470db0 -> 0x480b10/0x480b90: the channel volume is the global sfx (or voice) volume
     g.gain.value = isVoice ? volumes.voice : volumes.sfx
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
     if (isVoice) {
       voiceSource = s
@@ -237,7 +256,7 @@ export function playList(list: SfxEntry[], rnd: () => number): { stop: () => voi
       g = ac().createGain()
     g.gain.value = e.voice ? volumes.voice : volumes.sfx
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
     src = s
     if (e.voice) {
@@ -297,7 +316,7 @@ export function voiceover(file: string) {
       g = ac().createGain()
     g.gain.value = volumes.voice
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
     voSource = s
     s.onended = () => {
@@ -341,7 +360,7 @@ export function voiceForPage(name: string): (() => void) | undefined {
       g = ac().createGain()
     g.gain.value = volumes.voice
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
     src = s
   })
@@ -387,7 +406,7 @@ export function checkSound(file: string, volume: number) {
       g = ac().createGain()
     g.gain.value = volume
     s.buffer = buf
-    s.connect(g).connect(ac().destination)
+    s.connect(g).connect(out())
     s.start()
     checks.set(file, s)
   })
