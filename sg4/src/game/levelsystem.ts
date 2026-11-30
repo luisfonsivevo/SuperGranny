@@ -11,6 +11,7 @@ import { NewtonChunk, AIChunk } from './physics.ts'
 import { play as playSound } from '../engine/sound.ts'
 import { Player, loadedSet } from '../engine/anim.ts'
 import { ctx, setContext } from '../engine/gfx.ts'
+import { fonts } from '../engine/font.ts'
 import { drawFrame } from '../engine/systems.ts'
 import { Emitter, loadEmitter } from '../engine/particles.ts'
 import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
@@ -119,7 +120,7 @@ export class LevelSystem extends System {
   f185 = true // +0x185 (URSP / BRSP)
   f186 = true // +0x186 (EBUR clears it)
   finishing = 0 // +0x180: 1 asked (by the HUD), 2 drawn once, then the level done
-  started = false // +0x184
+  started = false // +0x184: the level just loaded (the first frame drawn is its thumbnail, 0x416be0: not here)
   multi = false // +0x187: two players
   points = 0 // +0x1c0
   points2 = 0 // +0x1c4
@@ -405,6 +406,8 @@ export class LevelSystem extends System {
       g.drawImage(darkCanvas, 0, 0, DW, DH, 0, 0, 800, 600)
       g.restore()
     }
+    // a bonus level's clock: its whole seconds left at (400, 20)
+    if (0 < this.bonusTime) fonts.main.draw(String(Math.trunc(this.bonusTime)), 400, 20, 1, 0xffffff, 1)
     if (this.finishing === 1) this.finishing = 2
   }
   /** 0x453560: a granny lost: in the editor's test, back to it; in a bonus level, the level done; with no lives

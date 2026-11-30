@@ -152,7 +152,7 @@ export class Land extends BaseCollidable {
     const c = this.coli()!
     const levs = this.man.system<LevelSystem>('LEVS')!
     this.regrown = false
-    if (this.timer > 0 && levs.started) {
+    if (this.timer > 0 && levs.f185) {
       this.timer = f(this.timer - dt)
       if (this.timer < 0) {
         this.land()?.show()
