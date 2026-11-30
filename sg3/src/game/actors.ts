@@ -5,6 +5,7 @@ import { AnimSet } from './anim.ts'
 import { FadingParticleEffect, vector } from './fx.ts'
 import { GameObject, MapObject, LandTile, type GameMap } from './world.ts'
 import { playTable } from '../audio.ts'
+import { ActorKind, CatSub, CharState, GrannySub, Item, Key, Side, TileType } from './codes.ts'
 
 /** MovingGameObject 0x46e8c0 + Character 0x46e9a0-ish fields. */
 export class MovingObject extends GameObject {
@@ -117,7 +118,7 @@ const T = [
 
 export class Character extends MovingObject {
   plansFalls = true // +0x33: set by the Character ctor 0x46ef30 (agents may plan routes that drop down a ledge)
-  state = 0 // +0xdd0
+  state = CharState.Free // +0xdd0
   halfW = 8 // +0xdd4
   height = 32 // +0xdd8
   walk = 0 // +0xde8
@@ -170,71 +171,71 @@ export class Character extends MovingObject {
     this.animName = name
   }
   /** slot 37 0x46b320 */
-  setState(n: number) {
-    if (n > 14 || this.state > 14) return
+  setState(n: CharState) {
+    if (n > CharState.Dead || this.state > CharState.Dead) return
     if (T[this.state][n] !== 'x') return
     switch (n) {
-      case 2:
-      case 3:
-        if (2.0 < this.vy && this.state !== 8) {
+      case CharState.Idle:
+      case CharState.Walk:
+        if (2.0 < this.vy && this.state !== CharState.Ladder) {
           this.setAnim('land')
           this.vy = 0
-          this.state = 4
+          this.state = CharState.Land
           this.ay = 0
           return
         }
         if (Math.abs(this.vx) <= 0.1) {
           this.setAnim('idle')
-          this.state = 2
+          this.state = CharState.Idle
           return
         }
         this.setAnim(this.walkAnim)
-        this.state = 3
+        this.state = CharState.Walk
         return
-      case 5:
+      case CharState.Fall:
         this.setAnim('fall')
         this.fallStart = this.y
-        this.state = 5
+        this.state = CharState.Fall
         return
-      case 1:
-        this.state = 1
+      case CharState.Action:
+        this.state = CharState.Action
         return
-      case 6:
+      case CharState.Thrown:
         this.setAnim('fall')
-        this.state = 6
+        this.state = CharState.Thrown
         return
-      case 8:
+      case CharState.Ladder:
         this.setAnim('up_ladder')
-        this.state = 8
+        this.state = CharState.Ladder
         return
-      case 9:
+      case CharState.LadderSide:
         this.setAnim('ladder_side')
-        this.state = 9
+        this.state = CharState.LadderSide
         return
-      case 11:
+      case CharState.BarsWalk:
         if (Math.abs(this.vx) <= 0.5) {
-          if (this.state !== 10) {
+          if (this.state !== CharState.BarsIdle) {
             this.setAnim('bars_idle')
-            this.state = 10
+            this.state = CharState.BarsIdle
           }
-        } else if (this.state !== 11) {
+        } else if (this.state !== CharState.BarsWalk) {
           this.setAnim('bars_walk')
-          this.state = 11
+          this.state = CharState.BarsWalk
         }
         return
-      case 12:
+      case CharState.Bog:
         this.setAnim('bog_die')
-        this.state = 12
+        this.state = CharState.Bog
         return
-      case 13:
+      case CharState.Die:
         this.setAnim('die')
-        this.state = 13
+        this.state = CharState.Die
         return
     }
   }
 
   /** slot 32 / 0x46d650 */
-  hasSolidContact(side: number) {
+  hasSolidContact(side: Side) {
     return this.contacts.some(c => c.other.isSolid && c.side === side)
   }
   /** 0x46d4f0 */
@@ -262,9 +263,9 @@ export class Character extends MovingObject {
       other = 0,
       found = false
     for (const c of this.contacts) {
-      if (!c.other.isSolid && !(c.other.isLadder && c.side === 4)) continue
+      if (!c.other.isSolid && !(c.other.isLadder && c.side === Side.Bottom)) continue
       found = true
-      if (c.side === 4) {
+      if (c.side === Side.Bottom) {
         const g = c.other.groundFactor()
         if (g < best) best = g
       } else other = c.other.groundFactor()
@@ -287,7 +288,7 @@ export class Character extends MovingObject {
     this.az = 0
     this.readInput()
     this.onLadder = this.onLadderQ()
-    this.onGround = this.hasSolidContact(4)
+    this.onGround = this.hasSolidContact(Side.Bottom)
     this.ladderBelow = this.ladderBelowQ()
     if (this.onLadder && !this.canClimb) this.onLadder = false
     const bars = this.barsQ() && this.usesMonkeyBars
@@ -301,29 +302,35 @@ export class Character extends MovingObject {
     if (!this.onGround && !this.onLadder && !this.ladderBelow) {
       if (bars) {
         this.vy = 0
-        this.setState(11)
-      } else if (this.state === 12) toL2e = true
-      else if (this.state === 6) this.ay = single(this.ay + 1.0)
+        this.setState(CharState.BarsWalk)
+      } else if (this.state === CharState.Bog) toL2e = true
+      else if (this.state === CharState.Thrown) this.ay = single(this.ay + 1.0)
       else {
-        this.setState(5)
+        this.setState(CharState.Fall)
         this.vx = 0
         this.ay = single(this.ay + 2.0)
       }
     } else if (bars) {
       this.vy = 0
-      this.setState(11)
+      this.setState(CharState.BarsWalk)
     } else toL2e = true
     if (toL2e) {
       if (!this.onGround) {
-        if (this.ladderBelow && !this.onLadder) this.setState(3)
+        if (this.ladderBelow && !this.onLadder) this.setState(CharState.Walk)
         else if (this.onLadder) {
-          flag = this.state !== 8
-          if (!this.ladderBelow || this.state === 8 || this.state === 9 || this.state === 0) this.setState(8)
-          else this.setState(3)
+          flag = this.state !== CharState.Ladder
+          if (
+            !this.ladderBelow ||
+            this.state === CharState.Ladder ||
+            this.state === CharState.LadderSide ||
+            this.state === CharState.Free
+          )
+            this.setState(CharState.Ladder)
+          else this.setState(CharState.Walk)
         }
       } else {
         if (this.onLadder && !this.ladderBelow) this.vy = 0
-        this.setState(3)
+        this.setState(CharState.Walk)
       }
     }
     if (this.canClimb) {
@@ -331,23 +338,23 @@ export class Character extends MovingObject {
         const R = this.getRect()
         R.y = single(R.h / 3.0 + R.y)
         if ((this.inU && (!this.ladderBelow || this.onLadder)) || (this.inD && this.isFree(R))) {
-          flag = flag || this.state !== 8
-          this.setState(8)
+          flag = flag || this.state !== CharState.Ladder
+          this.setState(CharState.Ladder)
           if (this.ladderBelow) this.vx = 0
         }
       }
-      if (this.state === 8 && this.canLeaveLadderSideways && !flag) {
+      if (this.state === CharState.Ladder && this.canLeaveLadderSideways && !flag) {
         let R = this.getRect()
         R = { x: single(R.x - 25.0), y: single(R.y + 10.0), w: 25, h: single(R.h - 20.0) }
         if (this.inL && !this.inU && !this.inD && this.isFree(R)) {
-          this.setState(9)
+          this.setState(CharState.LadderSide)
           this.facing = false
           this.vy = 0
         } else {
           const Q = this.getRect()
           R = { x: single(Q.x + 25.0), y: single(Q.y + 10.0), w: 25, h: single(Q.h - 20.0) }
           if (this.inR && !this.inU && !this.inD && this.isFree(R)) {
-            this.setState(9)
+            this.setState(CharState.LadderSide)
             this.facing = true
             this.vy = 0
           }
@@ -358,12 +365,12 @@ export class Character extends MovingObject {
       const R = this.getRect()
       R.y = single(R.h - 4.0 + R.y)
       if (this.isFree(R)) {
-        this.state = 0
+        this.state = CharState.Free
         this.vx = 0
         this.y = single(dt * 14.0 + this.y)
       }
     }
-    if (this.state === 8) {
+    if (this.state === CharState.Ladder) {
       if (this.inD) {
         this.ay = single(this.climbDown * 0.75 + this.ay)
         if (this.animName !== 'down_ladder') this.setAnim('down_ladder')
@@ -374,7 +381,7 @@ export class Character extends MovingObject {
       }
     }
     const st = this.state
-    if (st === 2 || st === 3 || st === 10 || st === 11) {
+    if (st === CharState.Idle || st === CharState.Walk || st === CharState.BarsIdle || st === CharState.BarsWalk) {
       let g = this.groundSpeed()
       if (this.bars) g = single(0.3)
       if (this.inL) {
@@ -387,12 +394,12 @@ export class Character extends MovingObject {
         this.ax = single((1 <= q ? 1 : q) * this.walk + this.ax)
       }
     }
-    if (this.state === 8 && (this.inU || this.inD)) {
+    if (this.state === CharState.Ladder && (this.inU || this.inD)) {
       this.ax = single(((cellOf(ftol(this.x)) << 5) + 16 - this.x) * 0.05)
     }
     if (!this.onGround) {
       if (!this.ladderBelow && !this.onLadder && !this.bars) {
-        if (this.state !== 6) {
+        if (this.state !== CharState.Thrown) {
           this.dampX = single(0.3)
           this.dampY = single(0.3)
         } else this.dampY = single(0.05)
@@ -406,7 +413,7 @@ export class Character extends MovingObject {
       this.dampX = d
     }
     // 0x46d890: a fall over 100 px plays "fall_long" from its sound set (+0xde0), once (the start is moved to 700)
-    if (this.state === 5 && this.y - this.fallStart > 100) {
+    if (this.state === CharState.Fall && this.y - this.fallStart > 100) {
       this.fallStart = 700
       if (this.right?.sound) playTable(this.right.sound, 'fall_long', rand)
     }
@@ -429,15 +436,15 @@ export class Character extends MovingObject {
   charDraw(g: CanvasRenderingContext2D, dt: number): boolean {
     let set = this.facingSet()
     switch (this.state) {
-      case 4:
+      case CharState.Land:
         if (!this.advance(dt, false)) {
           this.setAnim('idle')
-          this.state = 2
+          this.state = CharState.Idle
         }
         break
-      case 7:
+      case CharState.WarpIn:
         if (!this.advance(dt, false)) {
-          this.state = 2
+          this.state = CharState.Idle
           this.setAnim('idle')
         } else if (0 < dt && 0.9 < rand() / 32767) {
           // a puff of "smoke_up" while warping in: x +- 16, rising at 0.5 px/tick and speeding up
@@ -446,32 +453,32 @@ export class Character extends MovingObject {
           this.game.animEffect('smoke_up', vector(px, this.y, this.z), vector(0, -0.5, 0), vector(0, ay, 0))
         }
         break
-      case 8:
+      case CharState.Ladder:
         if (this.speed() <= 0.1) break
       // falls through
-      case 2:
-      case 3:
-      case 5:
-      case 6:
-      case 10:
-      case 11:
+      case CharState.Idle:
+      case CharState.Walk:
+      case CharState.Fall:
+      case CharState.Thrown:
+      case CharState.BarsIdle:
+      case CharState.BarsWalk:
         this.advance(dt, true)
         break
-      case 9:
+      case CharState.LadderSide:
         if (!this.advance(dt, false)) {
           this.x = single(this.facing ? this.x + 32.0 : this.x - 32.0)
           this.setAnim('idle')
-          this.state = 0
+          this.state = CharState.Free
         }
         break
-      case 12:
-      case 13:
+      case CharState.Bog:
+      case CharState.Die:
         if (!this.advance(dt, false)) {
-          this.state = 14
+          this.state = CharState.Dead
           return false
         }
         break
-      case 14:
+      case CharState.Dead:
         return false
     }
     set = this.facingSet()
@@ -482,14 +489,8 @@ export class Character extends MovingObject {
 
 /* ---------------- Grandma ---------------- */
 
-export const KEY_L = 1,
-  KEY_R = 2,
-  KEY_U = 4,
-  KEY_D = 8,
-  KEY_DIG = 16
-
 export class Grandma extends Character {
-  sub = 0 // +0xe10
+  sub = GrannySub.None // +0xe10
   keys = 0 // +0xe88
   digKey = false // +0xe92
   digCooldown = 0 // +0xe8c
@@ -499,7 +500,7 @@ export class Grandma extends Character {
   canFail = true // +0xe7e
   arrowT = single(90) // +0xe30
   deathMsg: string | null = null // +0xe5c: the message of whatever caught her (a dog's is empty)
-  item = 0 // +0xe14: the item she carries (Powerup ids: 1 key, 2 umbrella, 3 watering can, 4 jackhammer, ...)
+  item = Item.None // +0xe14: the item she carries (a Powerup's id)
   itemSpawner: import('./items.ts').PowerupSpawn | null = null // +0xe44
   itemTime = 0 // +0xe4c: ticks left (shown as seconds over her head)
   sparkT = 0 // +0xe54: the carried item's sparkles
@@ -510,7 +511,7 @@ export class Grandma extends Character {
   /** 0x417000 + Grandma::update: caught by an agent -> "die", the agent shoves; the page shows the agent's message */
   caught(by: { shove(): void }, msg: string) {
     // 0x417000: only records it (+0xe95, +0xe98, the message); Grandma::update decides
-    if (this.state === 13 || this.state === 14 || 0 < this.invuln) return
+    if (this.state === CharState.Die || this.state === CharState.Dead || 0 < this.invuln) return
     this.caughtFlag = true
     this.caughtBy = by
     this.deathMsg = msg
@@ -518,11 +519,12 @@ export class Grandma extends Character {
   /** 0x417130: struck (a bat): "stunned" (sub 11) for 60 ticks, unless dying, in the grace, already stunned, holding the atom
       (item 11) or in the cat fight (sub 10); the Shield takes it instead (gone, 150 ticks of grace, "shield"). True when stunned. */
   stun(): boolean {
-    if (this.state === 13 || this.state === 14) return false
-    if (0 < this.invuln || this.sub === 11 || this.item === 11 || this.sub === 10) return false
+    if (this.state === CharState.Die || this.state === CharState.Dead) return false
+    if (0 < this.invuln || this.sub === GrannySub.Stunned || this.item === Item.Atom || this.sub === GrannySub.Whistle)
+      return false
     if (!this.game.power.shield) {
-      this.sub = 11
-      this.state = 1
+      this.sub = GrannySub.Stunned
+      this.state = CharState.Action
       this.setAnim('stunned')
       this.atomT = single(60)
       return true
@@ -585,8 +587,8 @@ export class Grandma extends Character {
       sets.sound,
     ) // one set carries the sounds
     this.facing = true
-    this.sub = 0
-    this.state = 7
+    this.sub = GrannySub.None
+    this.state = CharState.WarpIn
     this.setAnim('warpin')
     const p = spawn.spawnPos()
     this.x = p.x
@@ -615,12 +617,12 @@ export class Grandma extends Character {
     this.ax = 0
     this.ay = 0
     this.az = 0
-    this.state = 0
-    this.sub = 0
+    this.state = CharState.Free
+    this.sub = GrannySub.None
   }
   /** slot 35 0x418470: the held directions (opposite keys cancel) and the ones newly pressed this frame */
   readInput() {
-    if (this.sub === 10) {
+    if (this.sub === GrannySub.Whistle) {
       this.inR = false
       this.inL = false
       this.inU = false
@@ -629,18 +631,18 @@ export class Grandma extends Character {
     }
     const k = this.keys
     let was = this.inD
-    this.inD = (k & 8) !== 0 && (k & 4) === 0
+    this.inD = (k & Key.D) !== 0 && (k & Key.U) === 0
     this.pressD = !was && this.inD
     was = this.inU
-    this.inU = (k & 4) !== 0 && (k & 8) === 0
+    this.inU = (k & Key.U) !== 0 && (k & Key.D) === 0
     this.pressU = !was && this.inU
     was = this.inL
-    this.inL = (k & 1) !== 0 && (k & 2) === 0
+    this.inL = (k & Key.L) !== 0 && (k & Key.R) === 0
     this.pressL = !was && this.inL
     was = this.inR
-    this.inR = (k & 2) !== 0 && (k & 1) === 0
+    this.inR = (k & Key.R) !== 0 && (k & Key.L) === 0
     this.pressR = !was && this.inR
-    this.digKey = ((k >> 4) & 1) === 1
+    this.digKey = (k & Key.Dig) !== 0
   }
   /** slot 36 0x417250: carrying an item swaps in its variant of idle/walk/ladder (the key has no ladder variants; the
       jackhammer also has fall/ladder_side/bars/land ones, the atom has every one) */
@@ -656,26 +658,26 @@ export class Grandma extends Character {
       8: 'bag_',
       9: 'walker_',
     }
-    if (it === 11) name = 'atom_' + name
+    if (it === Item.Atom) name = 'atom_' + name
     else if (
-      it === 4 &&
+      it === Item.Jackhammer &&
       (name === 'fall' || name === 'ladder_side' || name === 'bars_idle' || name === 'bars_walk' || name === 'land')
     )
       name = 'jackhammer_' + name
-    else if (it !== 0 && (name === 'idle' || name === 'walk' || name === 'up_ladder' || name === 'down_ladder')) {
-      if (it === 1) {
+    else if (it !== Item.None && (name === 'idle' || name === 'walk' || name === 'up_ladder' || name === 'down_ladder')) {
+      if (it === Item.Key) {
         if (name !== 'up_ladder' && name !== 'down_ladder') name = 'key_' + name
       } else if (PRE[it]) name = PRE[it] + name
     }
     super.setAnim(name)
   }
   /** 0x41b7e0: take an item (dropping the one she has, which goes back to its spawn point); always succeeds */
-  pickup(id: number, spawner: import('./items.ts').PowerupSpawn, time: number): boolean {
-    if (this.item !== 0) this.dropItem(true)
+  pickup(id: Item, spawner: import('./items.ts').PowerupSpawn, time: number): boolean {
+    if (this.item !== Item.None) this.dropItem(true)
     this.itemTime = time
     this.item = id
     this.itemSpawner = spawner
-    if (id === 9) {
+    if (id === Item.Sneakers) {
       this.walk = single(2.25)
       this.climbUp = single(2)
       this.climbDown = single(3)
@@ -698,23 +700,23 @@ export class Grandma extends Character {
   /** 0x418c10: let go of the item (back to its spawn point when asked), and drop its idle/walk variant */
   dropItem(respawn: boolean) {
     const it = this.item
-    if (it === 0) return
-    if (it === 9) {
+    if (it === Item.None) return
+    if (it === Item.Sneakers) {
       this.walk = single(1.5)
       this.climbUp = single(1.3333334)
       this.climbDown = single(2)
-    } else if (it === 4) this.digCooldown = single(30)
-    this.item = 0
+    } else if (it === Item.Jackhammer) this.digCooldown = single(30)
+    this.item = Item.None
     if (respawn) this.itemSpawner?.respawn()
-    if (this.state === 2) {
+    if (this.state === CharState.Idle) {
       this.setAnim('idle')
       return
     }
-    if (this.state !== 3 && this.sub !== 1) {
-      if (this.sub === 4 || this.sub === 5) {
-        this.state = 3
-        this.sub = 0
-        this.setState(5)
+    if (this.state !== CharState.Walk && this.sub !== GrannySub.Unused1) {
+      if (this.sub === GrannySub.UmbrellaFloat || this.sub === GrannySub.UmbrellaUnfold) {
+        this.state = CharState.Walk
+        this.sub = GrannySub.None
+        this.setState(CharState.Fall)
         this.vx = 0
       }
       return
@@ -724,22 +726,22 @@ export class Grandma extends Character {
   /** the carried item's sparkles (0x418d30, timer +0xe54): every 0..2 ticks while she moves faster than 1 px/tick */
   private sparkle(dt: number) {
     this.sparkT = single(this.sparkT - dt)
-    if (this.item === 0 || !(this.sparkT < 0)) return
+    if (this.item === Item.None || !(this.sparkT < 0)) return
     if (!(1 < single(this.speed()))) return
     let img: string | null = null
     switch (this.item) {
-      case 1:
+      case Item.Key:
         img = 'fx_yellow'
         break
-      case 2:
-      case 4:
-      case 6:
+      case Item.Umbrella:
+      case Item.Jackhammer:
+      case Item.Bomb:
         img = 'fx_white'
         break
-      case 3:
+      case Item.WateringCan:
         img = 'fx_blue'
         break
-      case 5:
+      case Item.Pan:
         img = rand() / 32767 <= 0.5 ? 'fx_blue' : 'fx_yellow'
         break
     }
@@ -771,16 +773,16 @@ export class Grandma extends Character {
   }
   /** after drawing (0x41a5ec): the item's time runs out (not while stepping off a ladder); its seconds show over her head */
   private itemTimer(dt: number) {
-    if (this.item === 0) return
+    if (this.item === Item.None) return
     this.itemTime = single(this.itemTime - dt)
-    if (this.state === 9) return
+    if (this.state === CharState.LadderSide) return
     if (this.itemTime < 0) {
       this.game.itemTimeout() // 0x423700
       this.dropItem(true)
-      if (this.sub !== 3) {
+      if (this.sub !== GrannySub.Jackhammer) {
         this.setAnim('item_disappear')
-        this.state = 1
-        this.sub = 12
+        this.state = CharState.Action
+        this.sub = GrannySub.ItemVanish
       }
       return
     }
@@ -795,30 +797,31 @@ export class Grandma extends Character {
   }
   /** slot 4 0x41c2e0 */
   kind() {
-    return 0
+    return ActorKind.Granny
   }
   /** slot 28 0x418710: an agent touched her. Swinging the pan (sub 7) she knocks it out and is safe this frame ("pan_hit");
       otherwise she is not safe, unless she wears the sneakers (which leave +0xe94 alone). (DAT_004ef708, a shop item that skips
       all of this, and the atom, 11, are not ported.) */
   touchedByAgent(a: GameObject) {
     if (this.game.power.bone) return // 0x418710: nothing while the Dog Bone is out
-    if (this.sub === 7) {
+    if (this.sub === GrannySub.PanSwing) {
       ;(a as unknown as { whacked(by: GameObject): void }).whacked(this)
       this.safe = true
       this.caughtFlag = false
       this.snd('pan_hit')
       return
     }
-    if (this.item === 11) {
+    if (this.item === Item.Atom) {
       // the atom: the agent is knocked out ("hard_hit"), she is safe
       const ag = a as unknown as { state: number; left?: AnimSet | null; whacked(by: GameObject): void }
-      if (ag.state !== 14 && ag.state !== 13 && ag.left?.sound) this.game.sfxFrom(ag.left.sound, 'hard_hit')
+      if (ag.state !== CharState.Dead && ag.state !== CharState.Die && ag.left?.sound)
+        this.game.sfxFrom(ag.left.sound, 'hard_hit')
       ag.whacked(this)
       this.safe = true
       this.caughtFlag = false
       return
     }
-    if (this.item !== 9) this.safe = false
+    if (this.item !== Item.Sneakers) this.safe = false
   }
   /** 0x4186b0: the whistle: still, "whistle" (sub 10); when it ends every other object is whacked (0x414550) */
   whistle() {
@@ -828,14 +831,14 @@ export class Grandma extends Character {
     this.ax = 0
     this.ay = 0
     this.az = 0
-    this.state = 1
-    this.sub = 10
+    this.state = CharState.Action
+    this.sub = GrannySub.Whistle
     this.setAnim('whistle')
   }
   /** slot 24 0x41b520: into the bog: the item goes, "bog_die" */
   bogged(_t: LandTile) {
     this.dropItem(false)
-    this.setState(12)
+    this.setState(CharState.Bog)
   }
 
   /** a sound of her sound set only (0x4038b0 on +0xde0) */
@@ -857,14 +860,22 @@ export class Grandma extends Character {
     this.wasIce = this.onIce
     this.onIce = false
     this.inWater = false
-    if (this.state !== 1 && this.state !== 5 && this.sub !== 12) this.sub = 0
+    if (this.state !== CharState.Action && this.state !== CharState.Fall && this.sub !== GrannySub.ItemVanish)
+      this.sub = GrannySub.None
     // 0x419357: a catch recorded this frame (+0xe95) kills her when the timer +0xe9c is below 0, unless state 13/14, +0xe94,
     // or sub 13/10; the DAT_004ef6f4 branch (resets the timer, plays 'shield') is not ported: nothing ported sets it
     this.invuln = single(this.invuln - dt)
-    if (this.caughtFlag && this.state !== 13 && this.state !== 14 && !this.safe && this.sub !== 13 && this.sub !== 10) {
+    if (
+      this.caughtFlag &&
+      this.state !== CharState.Die &&
+      this.state !== CharState.Dead &&
+      !this.safe &&
+      this.sub !== GrannySub.Inside &&
+      this.sub !== GrannySub.Whistle
+    ) {
       if (!this.game.power.shield) {
         if (this.invuln < 0) {
-          this.state = 13
+          this.state = CharState.Die
           this.setAnim('die')
           this.caughtBy?.shove()
         }
@@ -880,7 +891,7 @@ export class Grandma extends Character {
     this.digKey = false
     this.digCooldown = single(this.digCooldown - dt)
     // 0x419xxx: while the Shield is new, the screen dims (game+0x4bf) for its 150 ticks
-    if (this.state !== 7 && this.game.power.shield && 0 < this.shieldT) {
+    if (this.state !== CharState.WarpIn && this.game.power.shield && 0 < this.shieldT) {
       this.game.dimOn()
       this.shieldT = single(this.shieldT - dt)
       if (this.shieldT < 0) this.game.dimOff()
@@ -888,18 +899,24 @@ export class Grandma extends Character {
     this.charUpdate(dt)
     this.gateLast = this.gateNow
     this.gateNow = false // 0x419xxx: +0xe7d = +0xe7c, +0xe7c = 0
-    if (this.sub === 13) this.drawArrow(g, dt) // (inside an exit or a teleport the arrow's clock runs twice)
+    if (this.sub === GrannySub.Inside) this.drawArrow(g, dt) // (inside an exit or a teleport the arrow's clock runs twice)
     if (this.digTile && this.cancelDig) {
       this.digTile.refill()
       this.digTile = null
       this.cancelDig = false
     }
     // the umbrella opens when she starts to fall, and steers while it floats
-    if (this.state === 5 && this.item === 2 && this.sub !== 4 && this.sub !== 5 && this.sub !== 6) {
-      this.sub = 5
+    if (
+      this.state === CharState.Fall &&
+      this.item === Item.Umbrella &&
+      this.sub !== GrannySub.UmbrellaFloat &&
+      this.sub !== GrannySub.UmbrellaUnfold &&
+      this.sub !== GrannySub.JetUnfold
+    ) {
+      this.sub = GrannySub.UmbrellaUnfold
       this.setAnim('umbrella_unfold')
     }
-    if (!this.onGround && !this.ladderBelow && !this.bars && !this.onLadder && this.sub === 4) {
+    if (!this.onGround && !this.ladderBelow && !this.bars && !this.onLadder && this.sub === GrannySub.UmbrellaFloat) {
       if (this.inL) {
         this.facing = false
         this.ax = single(this.ax - this.walk * 4.0)
@@ -912,15 +929,22 @@ export class Grandma extends Character {
     this.sparkle(dt)
     this.splash(dt)
     if (
-      (this.onGround || (this.ladderBelow && !this.onLadder) || (this.onLadder && (this.state === 3 || this.state === 2))) &&
+      (this.onGround ||
+        (this.ladderBelow && !this.onLadder) ||
+        (this.onLadder && (this.state === CharState.Walk || this.state === CharState.Idle))) &&
       !this.bars
     ) {
-      if (this.state === 1 && this.sub === 2) {
+      if (this.state === CharState.Action && this.sub === GrannySub.Dig) {
         if (this.inL || this.inR || this.inU || this.inD) {
-          this.state = 0
+          this.state = CharState.Free
           this.cancelDig = true
         }
-      } else if (!this.digKey || this.state === 13 || this.state === 14 || this.sub === 11) {
+      } else if (
+        !this.digKey ||
+        this.state === CharState.Die ||
+        this.state === CharState.Dead ||
+        this.sub === GrannySub.Stunned
+      ) {
         this.canFail = true
         this.rockWarned = false
       } else this.useItem()
@@ -933,13 +957,13 @@ export class Grandma extends Character {
       this.x = 630
       this.vx = 0
     }
-    if (640 < this.y && this.state !== 13 && this.state !== 14) {
-      this.state = 13
+    if (640 < this.y && this.state !== CharState.Die && this.state !== CharState.Dead) {
+      this.state = CharState.Die
       this.deathMsg = this.game.str('strings/fallen')
       this.game.fell(this.deathMsg)
       this.snd('offscreen')
     }
-    if (this.state === 1 && this.sub === 12) {
+    if (this.state === CharState.Action && this.sub === GrannySub.ItemVanish) {
       this.dampX = 0
       this.dampY = 0
     } // +0x50/+0x54: no damping while the item vanishes
@@ -947,14 +971,14 @@ export class Grandma extends Character {
     this.trailT = single(this.trailT - dt)
     if (!this.draw(g, dt)) {
       this.alive = false
-      if (this.state === 14) this.game.fell(this.deathMsg ?? '')
+      if (this.state === CharState.Dead) this.game.fell(this.deathMsg ?? '')
       return false
     }
     this.drawArrow(g, dt)
     this.itemTimer(dt)
     // the level's first warp-in line, once she has warped in (+0xe1c): a random one of sfx granny/warpin_<world>; entry 0 (silence)
     // while Dr. Meow is still to speak (0x413cc0) or in a tutorial (game+0x4cd)
-    if (this.state !== 7 && !this.warpinSaid) {
+    if (this.state !== CharState.WarpIn && !this.warpinSaid) {
       if (!this.game.drMeowCanPlay() && !this.game.data.tutorial) this.snd('warpin_' + this.game.world)
       else this.snd('warpin_' + this.game.world, 0)
       this.warpinSaid = true
@@ -966,19 +990,19 @@ export class Grandma extends Character {
       thrown; anything else digs (0x41a05f) */
   useItem() {
     const it = this.item
-    if (it === 4) {
+    if (it === Item.Jackhammer) {
       let below = this.cellRel(0, 1)
       const bl = this.cellRel(-1, 1),
         br = this.cellRel(1, 1)
-      if (bl && bl.typeId() === 7) below = null
-      if (!(br && br.typeId() === 7) && below) {
+      if (bl && bl.typeId() === TileType.Lava) below = null
+      if (!(br && br.typeId() === TileType.Lava) && below) {
         const t = below.typeId()
         if (t === 2 || t === 1) {
           if (t === 1 && below.hasOcc()) below.refill()
-          if (this.sub !== 3) {
+          if (this.sub !== GrannySub.Jackhammer) {
             this.jackDepth = 0
-            this.state = 1
-            this.sub = 3
+            this.state = CharState.Action
+            this.sub = GrannySub.Jackhammer
             this.setAnim('jackhammer_dig')
           }
         } else if (t === 0x3c && !this.rockWarned) {
@@ -987,22 +1011,22 @@ export class Grandma extends Character {
         }
       }
       this.digCooldown = single(-1)
-    } else if (it === 5) {
-      if (this.sub !== 7) {
-        this.state = 1
-        this.sub = 7
+    } else if (it === Item.Pan) {
+      if (this.sub !== GrannySub.PanSwing) {
+        this.state = CharState.Action
+        this.sub = GrannySub.PanSwing
         this.setAnim('purse_swing')
       }
       this.digCooldown = single(-1)
-    } else if (it === 6) {
-      this.sub = 8
-      this.state = 1
+    } else if (it === Item.Bomb) {
+      this.sub = GrannySub.PlaceBomb
+      this.state = CharState.Action
       this.setAnim('bomb_placing')
       this.digCooldown = single(30)
-    } else if (it === 8) {
+    } else if (it === Item.ShoppingBag) {
       if (this.digCooldown < 0) {
-        this.sub = 9
-        this.state = 1
+        this.sub = GrannySub.BagThrow
+        this.state = CharState.Action
         this.setAnim('bag_throw')
         this.digCooldown = single(30)
       }
@@ -1055,10 +1079,11 @@ export class Grandma extends Character {
     if (!(front && front.solidQ()) && target && target.canDig()) {
       this.keys = 0
       this.digCount = 0
-      this.setState(1)
-      this.sub = 2
+      this.setState(CharState.Action)
+      this.sub = GrannySub.Dig
       this.setAnim('dig')
-      if (front && front.typeId() === 0x12) (front as unknown as { trample(t: number): void }).trample(single(300))
+      if (front && front.typeId() === TileType.BonusFlower)
+        (front as unknown as { trample(t: number): void }).trample(single(300))
       this.digTile = target
       target.setStage(1, 11)
       return
@@ -1074,8 +1099,8 @@ export class Grandma extends Character {
       else if (target.solidQ() && t === 2) this.snd('digissues_rock')
     } else this.snd('digissues_ledge')
     this.setAnim('dig')
-    this.state = 1
-    this.sub = 15
+    this.state = CharState.Action
+    this.sub = GrannySub.DigFail
     this.keys = 0
     this.canFail = false
   }
@@ -1084,7 +1109,7 @@ export class Grandma extends Character {
   draw(g: CanvasRenderingContext2D, dt: number): boolean {
     this.graceSeen = this.invuln
     const r = this.drawBody(g, dt)
-    if (r && this.sub !== 11 && this.sub !== 13 && !(0 < this.shieldT)) this.shieldBubble(g)
+    if (r && this.sub !== GrannySub.Stunned && this.sub !== GrannySub.Inside && !(0 < this.shieldT)) this.shieldBubble(g)
     return r
   }
   graceSeen = 0 // +0xdf4: the grace timer as the draw saw it
@@ -1096,14 +1121,14 @@ export class Grandma extends Character {
   }
   /** slot 3 0x41a9e0: during the spotlight she is drawn again over the dimmed screen, with the bubble */
   drawOverSpotlight(g: CanvasRenderingContext2D) {
-    if (!this.game.power.shield || !(0 < this.shieldT) || this.state === 7) return
+    if (!this.game.power.shield || !(0 < this.shieldT) || this.state === CharState.WarpIn) return
     this.facingSet().draw(g, ftol(this.x), ftol(this.y))
     this.shieldBubble(g)
   }
   private drawBody(g: CanvasRenderingContext2D, dt: number): boolean {
     const set = this.facingSet()
-    if (this.sub === 0) {
-      if (this.item === 9) this.drawTrail(g, set)
+    if (this.sub === GrannySub.None) {
+      if (this.item === Item.Sneakers) this.drawTrail(g, set)
       else
         for (const t of this.trail) {
           t.x = -100
@@ -1111,11 +1136,12 @@ export class Grandma extends Character {
           t.z = 0
         }
       if (!this.charDraw(g, dt)) return false
-      if (this.item === 1 && this.state !== 9 && this.key) this.key.draw(g, ftol(this.x), ftol(this.y) - 24)
+      if (this.item === Item.Key && this.state !== CharState.LadderSide && this.key)
+        this.key.draw(g, ftol(this.x), ftol(this.y) - 24)
       return true
     }
     switch (this.sub) {
-      case 2:
+      case GrannySub.Dig:
         if (!this.advance(dt, false)) {
           this.digCount++
           if (this.digCount === 3) {
@@ -1123,8 +1149,8 @@ export class Grandma extends Character {
               if (this.digTile.canDig()) this.digTile.finishDig()
               this.digTile = null
             }
-            this.state = 0
-            this.setState(2)
+            this.state = CharState.Free
+            this.setState(CharState.Idle)
           } else {
             this.setAnim('idle')
             this.setAnim('dig')
@@ -1132,7 +1158,7 @@ export class Grandma extends Character {
           }
         }
         break
-      case 3: {
+      case GrannySub.Jackhammer: {
         // the jackhammer: 2 px per tick down into the cell below (its dig stage min(depth / 5, 3)); at 32 px the cell is dug
         // through and she drops into it
         set.advance(dt, true)
@@ -1145,31 +1171,31 @@ export class Grandma extends Character {
         }
         const below = this.cellRel(0, 1)
         if (below && below.canDig(1)) below.finishDig()
-        this.state = 0
+        this.state = CharState.Free
         this.y = single(this.y + 32.0)
         break
       }
-      case 4:
+      case GrannySub.UmbrellaFloat:
         this.advance(dt, true)
         break
-      case 5:
+      case GrannySub.UmbrellaUnfold:
         if (!this.advance(dt, false)) {
           this.setAnim('umbrella_float')
-          this.sub = 4
+          this.sub = GrannySub.UmbrellaFloat
         }
         break
-      case 6:
+      case GrannySub.JetUnfold:
         if (!this.advance(dt, false)) {
           this.setAnim('umbrella_float')
-          this.state = 5
-          this.sub = 4
+          this.state = CharState.Fall
+          this.sub = GrannySub.UmbrellaFloat
         }
         break
-      case 7:
-      case 15:
-        if (!this.advance(dt, false)) this.state = 0
+      case GrannySub.PanSwing:
+      case GrannySub.DigFail:
+        if (!this.advance(dt, false)) this.state = CharState.Free
         break
-      case 8:
+      case GrannySub.PlaceBomb:
         // the bomb is down: /tiles/57/bomb (a Powerup, id 7) on the middle of her cell, owned by the bomb's spawn point
         if (!this.advance(dt, false)) {
           const spawner = this.itemSpawner
@@ -1177,17 +1203,17 @@ export class Grandma extends Character {
           if (spawner)
             this.game.placeBomb(spawner, single(cellOf(ftol(this.x)) * 32.0 + 16.0), single(32.0 * cellOf(ftol(this.y))))
           this.setAnim('idle')
-          this.state = 0
+          this.state = CharState.Free
         }
         break
-      case 9:
+      case GrannySub.BagThrow:
         // the bag's throwable, from her hand (32 px ahead when facing right, 8 px up), at its own speed in her direction
         if (!this.advance(dt, false)) {
           this.game.throwBag(this)
           this.halt()
         }
         break
-      case 10:
+      case GrannySub.Whistle:
         // the whistle's end: every other object of the game is whacked by her (0x414550), then she stands (0x418670)
         if (!this.advance(dt, false)) {
           for (const o of [...this.game.objects])
@@ -1195,18 +1221,18 @@ export class Grandma extends Character {
           this.halt()
         } else this.vx = this.vy = this.vz = this.ax = this.ay = this.az = 0
         break
-      case 11:
+      case GrannySub.Stunned:
         this.advance(dt, true)
         this.atomT = single(this.atomT - dt)
-        if (this.atomT < 0) this.state = 0
+        if (this.atomT < 0) this.state = CharState.Free
         break
-      case 12:
+      case GrannySub.ItemVanish:
         if (!this.advance(dt, false)) {
-          this.state = 0
-          this.sub = 0
+          this.state = CharState.Free
+          this.sub = GrannySub.None
         }
         break
-      case 13:
+      case GrannySub.Inside:
         return true // inside the exit flower or a teleport: not drawn
     }
     set.draw(g, ftol(this.x), ftol(this.y))
@@ -1257,7 +1283,7 @@ export class Grandma extends Character {
 /* ---------------- Cat ---------------- */
 
 export class Cat extends Character {
-  sub = 1 // +0xe38
+  sub = CatSub.Waiting // +0xe38
   target: Character | null = null // +0xe44
   doorX = single(-1) // +0xe08
   offX = 0
@@ -1303,8 +1329,8 @@ export class Cat extends Character {
     this.offX = single((rand() / 32767) * 32.0 - 16.0)
     this.offY = 0
     this.retarget = 0
-    this.sub = 1
-    this.state = 1
+    this.sub = CatSub.Waiting
+    this.state = CharState.Action
     this.cryT = 0
     this.setAnim('idle')
     this.game.idleCats++
@@ -1328,16 +1354,16 @@ export class Cat extends Character {
   }
   /** slot 4 0x404380 */
   kind() {
-    return 1
+    return ActorKind.Cat
   }
   /** slot 24 0x46c110: sinking in the bog */
   bogged(_t: LandTile) {
-    this.setState(12)
+    this.setState(CharState.Bog)
   }
   /** slot 29 0x404cd0 */
   touchedByGranny(gr: GameObject) {
     if (this.target !== gr && this.follow(gr as Character, true)) {
-      this.state = 2
+      this.state = CharState.Idle
       if (this.right?.sound) playTable(this.right.sound, 'found', rand)
     } // 0x46c180 "found"
     ;(gr as Character).follower = this
@@ -1345,7 +1371,7 @@ export class Cat extends Character {
   /** 0x404c10 */
   follow(t: Character | null, force: boolean): boolean {
     if (t && this.target !== t) {
-      if ((t.follower && !force) || t.state === 14 || t.state === 13) return false
+      if ((t.follower && !force) || t.state === CharState.Dead || t.state === CharState.Die) return false
       if (this.target && 0 < this.foundT) return false
       this.foundT = single(60)
     }
@@ -1353,14 +1379,14 @@ export class Cat extends Character {
     const old = this.target
     this.target = t
     if (old && old !== t) old.follower = null
-    if (this.sub === 1) this.game.idleCats--
+    if (this.sub === CatSub.Waiting) this.game.idleCats--
     return true
   }
-  /** 0x404bb0: into a cat gate: sub 4, not colliding, at its centre, "out_door" */
+  /** 0x404bb0: into a cat gate: CatSub.Gate, not colliding, at its centre, "out_door" */
   intoGate(g: GameObject) {
-    if (this.sub === 4) return
-    this.state = 1
-    this.sub = 4
+    if (this.sub === CatSub.Gate) return
+    this.state = CharState.Action
+    this.sub = CatSub.Gate
     this.collidesWithSolids = false
     this.x = single(g.getRect().x + 16.0)
     this.setAnim('out_door')
@@ -1370,9 +1396,9 @@ export class Cat extends Character {
     const t = this.target
     this.target = null
     if (t) t.follower = null
-    if (this.sub === 1) this.game.idleCats--
-    this.sub = 1
-    this.state = 1
+    if (this.sub === CatSub.Waiting) this.game.idleCats--
+    this.sub = CatSub.Waiting
+    this.state = CharState.Action
     this.game.idleCats++
     this.setAnim('idle')
     this.collidesWithSolids = true
@@ -1380,36 +1406,36 @@ export class Cat extends Character {
   }
   /** 0x404b50 */
   enterDoor(door: GameObject & { scoreCat(): void }) {
-    if (this.sub === 3) return
+    if (this.sub === CatSub.Door) return
     this.vx = 0
-    this.state = 1
+    this.state = CharState.Action
     this.vy = 0
-    this.sub = 3
+    this.sub = CatSub.Door
     door.scoreCat()
     this.setAnim('out_door')
   }
 
   /** slot 35 0x404710: the follow AI writes the input flags */
   readInput() {
-    if (this.state === 1 && this.sub === 1) return
+    if (this.state === CharState.Action && this.sub === CatSub.Waiting) return
     const t = this.target
     if (!t) {
-      if (this.state === 7) return
-      if (this.sub !== 3) {
+      if (this.state === CharState.WarpIn) return
+      if (this.sub !== CatSub.Door) {
         this.inD = false
         this.inU = false
         this.inR = false
         this.inL = false
-        if (this.sub !== 1) {
-          this.state = 1
-          this.sub = 1
+        if (this.sub !== CatSub.Waiting) {
+          this.state = CharState.Action
+          this.sub = CatSub.Waiting
           this.setAnim('idle')
         }
         this.game.idleCats++
       }
       return
     }
-    if (this.state === 7 || this.sub === 3) return
+    if (this.state === CharState.WarpIn || this.sub === CatSub.Door) return
     if (this.offX < 0 !== t.facing) this.offX = single(this.offX * -1.0)
     let tx = t.x,
       ty = t.y
@@ -1426,9 +1452,9 @@ export class Cat extends Character {
     this.inU = false
     this.inR = false
     this.inL = false
-    const ladderClose = this.state === 8 && Math.abs(ty - this.y) < 4
+    const ladderClose = this.state === CharState.Ladder && Math.abs(ty - this.y) < 4
     let rightNow = false
-    if ((this.state !== 8 && Math.abs(ty - this.y) < 64) || ladderClose) {
+    if ((this.state !== CharState.Ladder && Math.abs(ty - this.y) < 64) || ladderClose) {
       this.seek = true
       const tight = ladderClose || 0 < this.doorX
       if (tx - this.x < (tight ? 0 : -3)) {
@@ -1454,7 +1480,7 @@ export class Cat extends Character {
 
   /** 0x404d70 Cat::update */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.state !== 1) this.sub = 0
+    if (this.state !== CharState.Action) this.sub = CatSub.None
     this.retarget = single(this.retarget - dt)
     this.foundT = single(this.foundT - dt)
     const gr = this.game.granny
@@ -1463,18 +1489,18 @@ export class Cat extends Character {
     this.ax = 0
     this.ay = 0
     this.az = 0
-    if (this.state !== 1 || this.sub !== 4) this.charUpdate(dt)
-    if (this.state === 8 && Math.abs(gr.y - this.y) < 4) {
+    if (this.state !== CharState.Action || this.sub !== CatSub.Gate) this.charUpdate(dt)
+    if (this.state === CharState.Ladder && Math.abs(gr.y - this.y) < 4) {
       const dx = single(gr.x - this.x)
       if (8 < Math.abs(dx)) {
-        this.state = 3
+        this.state = CharState.Walk
         this.x = single(dx / Math.abs(dx) + this.x)
         this.setAnim('walk')
       }
     }
     const dist = Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2)
     if (single(dist) < 16) this.game.catNearGranny()
-    if ((this.state !== 1 || this.sub !== 4) && this.state !== 7) this.integrate(dt)
+    if ((this.state !== CharState.Action || this.sub !== CatSub.Gate) && this.state !== CharState.WarpIn) this.integrate(dt)
     if (this.x < 10) {
       this.x = 10
       this.facing = true
@@ -1487,13 +1513,13 @@ export class Cat extends Character {
       if (this.target) {
         this.target.follower = null
         this.target = null
-        if (this.sub === 1) this.game.idleCats--
+        if (this.sub === CatSub.Waiting) this.game.idleCats--
       }
       if (this.fallT < 0) this.fallT = single(120)
       const prevFallT = this.fallT
       this.fallT = single(prevFallT - dt)
       if (prevFallT - dt < 0) {
-        this.state = 7
+        this.state = CharState.WarpIn
         this.setAnim('spawn_in')
         this.vx = 0
         this.vy = 0
@@ -1507,7 +1533,7 @@ export class Cat extends Character {
     }
     // the last idle cat cries: once its timer passes 0 it sobs ("cat_cry" sound, 10 yellow tears) and Granny's arrow blinks over
     // it every 10 ticks until the timer reaches -100, then it waits 400 ticks
-    if (this.game.countIdleCats() === 1 && this.state === 1 && this.sub === 1) {
+    if (this.game.countIdleCats() === 1 && this.state === CharState.Action && this.sub === CatSub.Waiting) {
       const prevFallT = this.cryT
       this.cryT = single(prevFallT - dt)
       if (this.cryT < 0) {
@@ -1553,19 +1579,19 @@ export class Cat extends Character {
 
   /** 0x4053f0 Cat::draw */
   draw(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.sub === 0) {
-      if (this.state === 7) {
+    if (this.sub === CatSub.None) {
+      if (this.state === CharState.WarpIn) {
         if (!this.advance(dt, false)) {
-          this.sub = 1
-          this.state = 1
+          this.sub = CatSub.Waiting
+          this.state = CharState.Action
           this.setAnim('idle')
           this.game.idleCats++
         }
-      } else if (this.state === 2) this.idleVariants(dt)
+      } else if (this.state === CharState.Idle) this.idleVariants(dt)
       else {
         if (this.charDraw(g, dt)) return true
         this.follow(null, false)
-        this.state = 7
+        this.state = CharState.WarpIn
         this.setAnim('spawn_in')
         this.vx = 0
         this.vy = 0
@@ -1575,8 +1601,8 @@ export class Cat extends Character {
         this.y = p.y
         this.z = p.z
       }
-    } else if (this.sub === 1) this.idleVariants(dt)
-    else if (this.sub === 3) {
+    } else if (this.sub === CatSub.Waiting) this.idleVariants(dt)
+    else if (this.sub === CatSub.Door) {
       if (!this.advance(dt, false)) {
         this.game.trigger('/tips/tutorial/1_4')
         ;(this.spawn as unknown as { pending: boolean }).pending = false // +0x5c of its spawn: rescued
@@ -1588,7 +1614,7 @@ export class Cat extends Character {
         this.alive = false
         return false
       }
-    } else if (this.sub === 4) this.advance(dt, false)
+    } else if (this.sub === CatSub.Gate) this.advance(dt, false)
     this.facingSet().draw(g, ftol(this.x), ftol(this.y))
     return true
   }

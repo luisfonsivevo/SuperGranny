@@ -14,25 +14,26 @@ import { MapObject, GameObject, type GameMap, type Rec } from './world.ts'
 import { MovingObject } from './actors.ts'
 import { AnimObject } from './objects.ts'
 import type { Img } from '../archive.ts'
+import { ActorKind, CharState, Item, TileType, TrapState } from './codes.ts'
 
 /** item ids (Powerup +0xdd0 / Grandma +0xe14) -> the map-tip slot and name 0x470120 shows on pickup */
 const ITEM_TIP: Record<number, [string, number]> = {
-  1: ['key', 9],
-  2: ['umbrella', 10],
-  3: ['watercan', 11],
-  4: ['jackhammer', 12],
-  5: ['pan', 13],
-  6: ['bomb', 14],
-  8: ['shopping_bag', 15],
-  9: ['shoes', 16],
-  10: ['whistle', 17],
-  11: ['atom', 18],
+  [Item.Key]: ['key', 9],
+  [Item.Umbrella]: ['umbrella', 10],
+  [Item.WateringCan]: ['watercan', 11],
+  [Item.Jackhammer]: ['jackhammer', 12],
+  [Item.Pan]: ['pan', 13],
+  [Item.Bomb]: ['bomb', 14],
+  [Item.ShoppingBag]: ['shopping_bag', 15],
+  [Item.Sneakers]: ['shoes', 16],
+  [Item.Whistle]: ['whistle', 17],
+  [Item.Atom]: ['atom', 18],
 }
 
 /** PowerupSpawn: slot 0 0x452480 reads <spawn> and the id (the tile type follows the id), slot 34 0x452450 places and spawns,
     slot 52 0x445440 typeId 0 (not an obstacle for anything), slot 53 0x452590 spawns a new Powerup into the object list */
 export class PowerupSpawn extends MapObject {
-  id = 0 // +0x5c
+  id = Item.None // +0x5c
   set = '' // the <spawn><animator> set
   time = 0 // <spawn time>
   init() {
@@ -47,7 +48,7 @@ export class PowerupSpawn extends MapObject {
     this.respawn()
   }
   typeId() {
-    return 0
+    return TileType.None
   }
   /** slot 2 0x452580: nothing (not even MapObject's update) */
   update(_g: CanvasRenderingContext2D, _dt: number) {
@@ -66,7 +67,7 @@ export class PowerupSpawn extends MapObject {
     16 px of it. The bomb Granny puts down (/tiles/57/bomb) counts down instead and explodes. */
 export class Powerup extends GameObject {
   anim!: AnimSet // +0xde8
-  id = 0 // +0xdd0
+  id = Item.None // +0xdd0
   time = 0 // +0xdd4
   timeTotal = 0 // +0xdf4
   exploded = false // +0xdf0
@@ -108,18 +109,18 @@ export class Powerup extends GameObject {
       dy = gr.y - this.pos.y,
       dz = gr.z - this.pos.z
     const d = single(Math.sqrt(single(single(dz * dz + dx * dx) + dy * dy)))
-    if (d < 16 && this.id !== 7) {
+    if (d < 16 && this.id !== Item.LitBomb) {
       const tip = ITEM_TIP[this.id]
       if (tip) this.game.showTipOnce('/tips/tips/' + tip[0])
       // the whistle (10) is blown at once instead of being carried (0x4704xx): her item goes back (0x418c10), she whistles
-      if (this.id === 10) {
+      if (this.id === Item.Whistle) {
         gr.dropItem(true)
         gr.whistle()
         return false
       } // 0x4703c5..0x4703e2: gone, not respawned
       if (gr.pickup(this.id, this.spawner, this.time)) return false
     }
-    if (this.id === 7) {
+    if (this.id === Item.LitBomb) {
       this.time = single(this.time - dt)
       if (this.time < -2) {
         this.spawner.respawn()
@@ -152,8 +153,8 @@ export class Powerup extends GameObject {
         const t = gm.map.cell(cx + i, cy + j) as import('./world.ts').LandTile | null
         if (!t) continue
         let img: string | null = null
-        if (t.type === 1 && t.intact?.()) img = 'debris_dirt'
-        else if (t.type === 2 && t.intact?.()) img = 'debris_rock'
+        if (t.type === TileType.Grass && t.intact?.()) img = 'debris_dirt'
+        else if (t.type === TileType.Rock && t.intact?.()) img = 'debris_rock'
         t.destroy?.()
         if (!img) continue
         for (let k = 0; k < 4; k++) {
@@ -241,7 +242,7 @@ export class Throwable extends MovingObject {
       left?: AnimSet | null
       bang(): void
     }
-    if (ag.state === 13 || ag.state === 14) return
+    if (ag.state === CharState.Die || ag.state === CharState.Dead) return
     const gr = this.game.granny
     if (gr) ag.whacked(gr)
     const snd = ag.left?.sound ?? ag.right?.sound
@@ -277,7 +278,7 @@ export class VineBase extends AnimObject {
   pointT = 0 // +0x68
   constructor() {
     super()
-    this.type = 0x13
+    this.type = TileType.VineBase
     this.reportsTouches = true
   }
   init() {
@@ -316,7 +317,7 @@ export class VineBase extends AnimObject {
   touchedByGranny(o: GameObject) {
     const gr = o as import('./actors.ts').Grandma
     if (!this.watered) {
-      if (gr.item === 3) {
+      if (gr.item === Item.WateringCan) {
         if (!this.grown) {
           const spawner = gr.itemSpawner
           gr.dropItem(false)
@@ -352,7 +353,7 @@ export class VineBase extends AnimObject {
       return
     }
     const up = this.map!.col.cell(this.col, this.row - 1)
-    if (up && up.typeId() === 0x1b) {
+    if (up && up.typeId() === TileType.Vine) {
       this.growing = (up as Vine).grow()
       if (this.growing) this.stalkAnim.play('grow_mid')
     }
@@ -379,7 +380,7 @@ export class Vine extends AnimObject {
   growing = false // +0x5d
   constructor() {
     super()
-    this.type = 0x1b
+    this.type = TileType.Vine
   }
   init() {
     this.build(this.game.data.types[27]?.set ?? 'vinebase')
@@ -404,7 +405,7 @@ export class Vine extends AnimObject {
       this.growing = true
     } else if (0 < this.row) {
       const up = this.map!.col.cell(this.col, this.row - 1)
-      if (up && up.typeId() === 0x1b) {
+      if (up && up.typeId() === TileType.Vine) {
         this.growing = (up as Vine).grow()
         if (!this.growing) return false
         this.anim.play('grow_mid')
@@ -537,25 +538,34 @@ export class UsingObject implements Effect {
         }
       return false
     }
-    if (tt === 0x13) {
+    if (tt === TileType.VineBase) {
       ;(this.target as VineBase).grow()
       if (
-        more(o => (o.typeId() === 0x13 && !(o as VineBase).grown) || (o.typeId() === 0x14 && !(o as unknown as AgentTrap).grown))
+        more(
+          o =>
+            (o.typeId() === TileType.VineBase && !(o as VineBase).grown) ||
+            (o.typeId() === TileType.AgentTrap && !(o as unknown as AgentTrap).grown),
+        )
       )
         this.spawner?.respawn()
     }
-    if (tt === 0x14) {
+    if (tt === TileType.AgentTrap) {
       // the killer tomato watered: it grows (0x451a00); the same check for more plants
       ;(this.target as unknown as AgentTrap).grow()
       if (
-        more(o => (o.typeId() === 0x13 && !(o as VineBase).grown) || (o.typeId() === 0x14 && !(o as unknown as AgentTrap).grown))
+        more(
+          o =>
+            (o.typeId() === TileType.VineBase && !(o as VineBase).grown) ||
+            (o.typeId() === TileType.AgentTrap && !(o as unknown as AgentTrap).grown),
+        )
       )
         this.spawner?.respawn()
     }
-    if (tt === 0x11) {
+    if (tt === TileType.LockedDoor) {
       // the key in the lock: the door opens; more locked doors still to open bring the key back to its spawn point
       ;(this.target as unknown as { unlock(): void }).unlock()
-      if (more(o => o.typeId() === 0x11 && (o as unknown as { isLocked(): boolean }).isLocked())) this.spawner?.respawn()
+      if (more(o => o.typeId() === TileType.LockedDoor && (o as unknown as { isLocked(): boolean }).isLocked()))
+        this.spawner?.respawn()
     }
     return false
   }
@@ -568,13 +578,13 @@ export class UsingObject implements Effect {
     50 ticks while Granny touches it without the can. */
 export class AgentTrap extends AnimObject {
   water!: AnimSet // +0x5c
-  st = 0 // +0x60: 0 seed, 1 growing, 2 grown, 3..11 eating (6 gnome, 8 robot, 9 monkey, 10 poodle, 11 bulldog), 7 full
+  st = TrapState.Seed // +0x60
   grown = false // +0x64
   watered = false // +0x65
   pointT = 0 // +0x68
   constructor() {
     super()
-    this.type = 0x14
+    this.type = TileType.AgentTrap
   }
   init() {
     const t = this.game.data.types[this.tile]
@@ -589,7 +599,7 @@ export class AgentTrap extends AnimObject {
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.st = 0
+    this.st = TrapState.Seed
     this.grown = false
     this.anim.play('seed')
     this.pointT = 0
@@ -602,27 +612,27 @@ export class AgentTrap extends AnimObject {
   /** 0x451a00 */
   grow() {
     this.grown = true
-    this.st = 1
+    this.st = TrapState.Growing
     this.anim.play('grow')
   }
   /** 0x451a30 */
   eat(name: string) {
-    if (this.st !== 2) return
-    if (name === 'robot') this.st = 8
-    else if (name === 'monkey') this.st = 9
-    else if (name === 'poodle') this.st = 10
-    else if (name === 'bulldog') this.st = 11
+    if (this.st !== TrapState.Open) return
+    if (name === 'robot') this.st = TrapState.EatingRobot
+    else if (name === 'monkey') this.st = TrapState.EatingMonkey
+    else if (name === 'poodle') this.st = TrapState.EatingPoodle
+    else if (name === 'bulldog') this.st = TrapState.EatingBulldog
     else {
-      this.st = 6
+      this.st = TrapState.EatingGnome
       name = 'gnome'
     }
     this.anim.play('eat_' + name)
   }
   touchedByAgent(a: GameObject) {
-    if (this.st !== 2) return
-    const ag = a as unknown as { kind(): number; def: { name?: string }; eaten: boolean; follower: GameObject | null }
+    if (this.st !== TrapState.Open) return
+    const ag = a as unknown as { kind(): ActorKind; def: { name?: string }; eaten: boolean; follower: GameObject | null }
     const k = ag.kind()
-    if (k === 2 || k === 7) return
+    if (k === ActorKind.Dog || k === ActorKind.WeinerDog) return
     this.eat(ag.def.name ?? '')
     ag.eaten = true // slot 45 0x4025b0
     const fl = ag.follower as unknown as { follow?: (t: null, force: boolean) => boolean } | null
@@ -632,7 +642,7 @@ export class AgentTrap extends AnimObject {
   touchedByGranny(o: GameObject) {
     const gr = o as import('./actors.ts').Grandma
     if (this.grown || this.watered) return
-    if (gr.item === 3) {
+    if (gr.item === Item.WateringCan) {
       const ax = gr.x,
         ay = single(gr.y - 16.0),
         az = gr.z
@@ -662,14 +672,14 @@ export class AgentTrap extends AnimObject {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     this.pointT = single(this.pointT - dt)
     switch (this.st) {
-      case 0:
-      case 2:
-      case 7:
+      case TrapState.Seed:
+      case TrapState.Open:
+      case TrapState.Full:
         this.anim.advance(dt, true)
         break
-      case 1:
+      case TrapState.Growing:
         if (!this.anim.advance(dt, false)) {
-          this.st = 2
+          this.st = TrapState.Open
           this.anim.play('idle')
           this.game.showTipOnce('/tips/tips/agent_trap')
         }
@@ -677,18 +687,18 @@ export class AgentTrap extends AnimObject {
       default:
         if (!this.anim.advance(dt, false)) {
           const n: Record<number, string> = {
-            3: 'gorilla',
-            4: 'tikiman',
-            5: 'robocat',
-            6: 'gnome',
-            8: 'robot',
-            9: 'monkey',
-            10: 'poodle',
-            11: 'bulldog',
+            [TrapState.EatingGorilla]: 'gorilla',
+            [TrapState.EatingTikiman]: 'tikiman',
+            [TrapState.EatingRobocat]: 'robocat',
+            [TrapState.EatingGnome]: 'gnome',
+            [TrapState.EatingRobot]: 'robot',
+            [TrapState.EatingMonkey]: 'monkey',
+            [TrapState.EatingPoodle]: 'poodle',
+            [TrapState.EatingBulldog]: 'bulldog',
           }
           const nm = n[this.st]
           if (nm) {
-            this.st = 7
+            this.st = TrapState.Full
             this.anim.play('caught_idle_' + nm)
           }
         }

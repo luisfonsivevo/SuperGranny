@@ -20,7 +20,7 @@ import { Agent, SuperAgent, Dog, DemonPoodle, SkeletonPoodle } from './agents.ts
 import { playTable } from '../audio.ts'
 import { rand } from './float.ts'
 import { GameMap, MapObject, LandTile, GrassTile, RockTile, LadderTile, HiddenLadderTile, type GameObject } from './world.ts'
-import { Cat, Grandma, KEY_L, KEY_R, KEY_U, KEY_D, KEY_DIG } from './actors.ts'
+import { Cat, Grandma } from './actors.ts'
 import { BonusFlower, SuperFlower, CatDoor, ExitFlower, GrannySpawn, CatSpawn } from './objects.ts'
 import { PowerupSpawn, Powerup, Throwable, VineBase, Vine, UsingObject, AgentTrap } from './items.ts'
 import {
@@ -42,6 +42,7 @@ import {
 import { MovingPlatform, MovingPlatformBase } from './platforms.ts'
 import { CrateSpawn } from './crate.ts'
 import { NEW_AGENTS, Bat } from './enemies.ts'
+import { CatSub, CharState, ExitState, FlowerState, Item, Key, SuperFlowerState, TileType } from './codes.ts'
 
 const LAVA = { t: 0 }
 /* App globals (not Game fields): the app clock DAT_004ef7f8, ProcessNextFrame's frame-time average, the tips' wait
@@ -347,81 +348,81 @@ export class Game {
   /** level load: objects in file order (row-major), then placement (slot 34) in the same order */
   build() {
     const make: Record<number, () => MapObject> = {
-      1: () => new GrassTile(),
-      2: () => new RockTile(),
-      3: () => new LadderTile(),
-      4: () => new HiddenLadderTile(),
-      8: () => new GrannySpawn(),
-      9: () => new CatSpawn(),
-      15: () => new ExitFlower(),
-      16: () => new CatDoor(),
-      18: () => new BonusFlower(),
-      21: () => new SuperFlower(),
-      5: () => new MonkeyBarsTile(),
-      6: () => new FakeGrassTile(),
-      56: () => new IcyTile(),
-      59: () => new FakeRockTile(),
-      60: () => new SuperRockTile(),
-      107: () => new MapCoin(),
-      13: () => new AgentSpawn('superagent'),
-      14: () => new AgentRespawn(14),
-      19: () => new VineBase(),
-      27: () => new Vine(),
-      22: () => new PowerupSpawn(),
-      10: () => new AgentSpawn('dog'),
-      104: () => new AgentSpawn('demonpoodle'),
-      106: () => new AgentSpawn('skeletonpoodle'),
-      108: () => new AgentRespawn(108),
-      102: () => new AgentSpawn('monkey'),
-      103: () => new AgentSpawn('weinerdog'),
-      105: () => new AgentSpawn('robot'),
-      109: () => new AgentRespawn(109),
-      91: () => new BatSpawn(),
-      26: () => new PowerupSpawn(),
-      88: () => new PowerupSpawn(),
-      89: () => new PowerupSpawn(),
-      90: () => new PowerupSpawn(),
-      68: () => new SpringBlock(),
-      28: () => new Pirate(),
-      81: () => new Switch(),
-      84: () => new Switch(),
-      87: () => new Switch(),
-      54: () => new CrumblingTile(),
-      85: () => new ConveyorBelt(),
-      86: () => new ConveyorBelt(),
-      17: () => new LockedDoor(),
-      83: () => new Gate(),
-      82: () => new CatGate(),
-      29: () => new LightSwitch(),
-      7: () => new LavaTile(),
-      55: () => new WaterTile(),
-      65: () => new CrateSpawn(),
-      61: () => new AirJetBase(),
-      62: () => new AirJet(),
-      20: () => new AgentTrap(),
-      23: () => new PowerupSpawn(),
-      24: () => new PowerupSpawn(),
-      25: () => new PowerupSpawn(),
-      57: () => new PowerupSpawn(),
-      69: () => new PowerupSpawn(),
-      30: () => new MovingPlatform(),
-      63: () => new MovingPlatform(),
-      64: () => new MovingPlatform(),
-      67: () => new MovingPlatformBase(),
-      32: () => new MovingPlatformBase(),
-      33: () => new MovingPlatformBase(),
-      70: () => new MovingPlatformBase(),
-      71: () => new MovingPlatformBase(),
-      72: () => new MovingPlatformBase(),
-      73: () => new MovingPlatformBase(),
-      92: () => new MovingPlatformBase(),
-      93: () => new MovingPlatformBase(),
-      94: () => new MovingPlatformBase(),
+      [TileType.Grass]: () => new GrassTile(),
+      [TileType.Rock]: () => new RockTile(),
+      [TileType.Ladder]: () => new LadderTile(),
+      [TileType.HiddenLadder]: () => new HiddenLadderTile(),
+      [TileType.GrannySpawn]: () => new GrannySpawn(),
+      [TileType.CatSpawn]: () => new CatSpawn(),
+      [TileType.Exit]: () => new ExitFlower(),
+      [TileType.CatDoor]: () => new CatDoor(),
+      [TileType.BonusFlower]: () => new BonusFlower(),
+      [TileType.SuperBonusFlower]: () => new SuperFlower(),
+      [TileType.MonkeyBars]: () => new MonkeyBarsTile(),
+      [TileType.FakeGrass]: () => new FakeGrassTile(),
+      [TileType.Icy]: () => new IcyTile(),
+      [TileType.FakeRock]: () => new FakeRockTile(),
+      [TileType.SuperRock]: () => new SuperRockTile(),
+      [TileType.MapCoin]: () => new MapCoin(),
+      [TileType.SuperAgentSpawn]: () => new AgentSpawn('superagent'),
+      [TileType.SuperAgentRespawn]: () => new AgentRespawn(TileType.SuperAgentRespawn),
+      [TileType.VineBase]: () => new VineBase(),
+      [TileType.Vine]: () => new Vine(),
+      [TileType.WateringCanSpawn]: () => new PowerupSpawn(),
+      [TileType.DogSpawn]: () => new AgentSpawn('dog'),
+      [TileType.DemonPoodleSpawn]: () => new AgentSpawn('demonpoodle'),
+      [TileType.SkeletonPoodleSpawn]: () => new AgentSpawn('skeletonpoodle'),
+      [TileType.DemonPoodleRespawn]: () => new AgentRespawn(TileType.DemonPoodleRespawn),
+      [TileType.MonkeySpawn]: () => new AgentSpawn('monkey'),
+      [TileType.WeinerDogSpawn]: () => new AgentSpawn('weinerdog'),
+      [TileType.RobotSpawn]: () => new AgentSpawn('robot'),
+      [TileType.RobotRespawn]: () => new AgentRespawn(TileType.RobotRespawn),
+      [TileType.BatSpawn]: () => new BatSpawn(),
+      [TileType.KeySpawn]: () => new PowerupSpawn(),
+      [TileType.SneakersSpawn]: () => new PowerupSpawn(),
+      [TileType.WhistleSpawn]: () => new PowerupSpawn(),
+      [TileType.AtomSpawn]: () => new PowerupSpawn(),
+      [TileType.SpringBlock]: () => new SpringBlock(),
+      [TileType.Pirate]: () => new Pirate(),
+      [TileType.CageSwitch]: () => new Switch(),
+      [TileType.GateSwitch]: () => new Switch(),
+      [TileType.ConveyorSwitch]: () => new Switch(),
+      [TileType.Crumbling]: () => new CrumblingTile(),
+      [TileType.ConveyorLeft]: () => new ConveyorBelt(),
+      [TileType.ConveyorRight]: () => new ConveyorBelt(),
+      [TileType.LockedDoor]: () => new LockedDoor(),
+      [TileType.Gate]: () => new Gate(),
+      [TileType.CatGate]: () => new CatGate(),
+      [TileType.LightSwitch]: () => new LightSwitch(),
+      [TileType.Lava]: () => new LavaTile(),
+      [TileType.Water]: () => new WaterTile(),
+      [TileType.CrateSpawn]: () => new CrateSpawn(),
+      [TileType.AirJetBase]: () => new AirJetBase(),
+      [TileType.AirJet]: () => new AirJet(),
+      [TileType.AgentTrap]: () => new AgentTrap(),
+      [TileType.JackhammerSpawn]: () => new PowerupSpawn(),
+      [TileType.PanSpawn]: () => new PowerupSpawn(),
+      [TileType.UmbrellaSpawn]: () => new PowerupSpawn(),
+      [TileType.BombSpawn]: () => new PowerupSpawn(),
+      [TileType.BagSpawn]: () => new PowerupSpawn(),
+      [TileType.Track]: () => new MovingPlatform(),
+      [TileType.TrackStart]: () => new MovingPlatform(),
+      [TileType.TrackEnd]: () => new MovingPlatform(),
+      [TileType.Elevator]: () => new MovingPlatformBase(),
+      [TileType.PlatformAcross]: () => new MovingPlatformBase(),
+      [TileType.PlatformUpDown]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceA]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceA + 1]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceA + 2]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceA + 3]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceB]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceB + 1]: () => new MovingPlatformBase(),
+      [TileType.CounterBalanceB + 2]: () => new MovingPlatformBase(),
     }
-    for (let t = 34; t <= 43; t++) make[t] = () => new Teleport()
-    for (let t = 44; t <= 53; t++) make[t] = () => new TeleportTarget()
+    for (let n = 0; n < 10; n++) make[TileType.Teleport + n] = () => new Teleport()
+    for (let n = 0; n < 10; n++) make[TileType.TeleportTarget + n] = () => new TeleportTarget()
     this.data.cells.forEach((t, i) => {
-      if (t === 0) return
+      if (t === TileType.None) return
       const mk = make[t]
       if (!mk) throw new Error(`tile ${t} (${this.data.types[t]?.cls ?? 'unknown class'}) is not implemented`)
       const o = mk()
@@ -470,7 +471,8 @@ export class Game {
     this.idleCats = 0
     // the picked flowers are counted again (picked, not seed or trampled seed) before the list is rebuilt
     let picked = 0
-    if (keep && !tut) for (const fl of m.flowers as BonusFlower[]) if (fl.st !== 0 && fl.st !== 4) picked++
+    if (keep && !tut)
+      for (const fl of m.flowers as BonusFlower[]) if (fl.st !== FlowerState.Seed && fl.st !== FlowerState.TrampledSeed) picked++
     m.picked = picked
     m.flowers = []
     m.lava = []
@@ -482,36 +484,44 @@ export class Game {
       exitGrown = false
     for (const o of m.objects) {
       const id = o.typeId()
-      const flowerPicked = id === 0x12 && (o as BonusFlower).st !== 0 && (o as BonusFlower).st !== 4
-      if (id === 0x14) vineOrTrap = true
-      const vineGrown = id === 0x13 && (o as VineBase).isGrown()
-      if (id === 0x13 && (!vineGrown || !keep)) vineOrTrap = true
-      const doorOpen = id === 0x11 && !(o as LockedDoor).isLocked()
-      if (id === 0x11 && (!doorOpen || !keep)) doorLocked = true
-      if (id === 0x0f) {
+      const flowerPicked =
+        id === TileType.BonusFlower &&
+        (o as BonusFlower).st !== FlowerState.Seed &&
+        (o as BonusFlower).st !== FlowerState.TrampledSeed
+      if (id === TileType.AgentTrap) vineOrTrap = true
+      const vineGrown = id === TileType.VineBase && (o as VineBase).isGrown()
+      if (id === TileType.VineBase && (!vineGrown || !keep)) vineOrTrap = true
+      const doorOpen = id === TileType.LockedDoor && !(o as LockedDoor).isLocked()
+      if (id === TileType.LockedDoor && (!doorOpen || !keep)) doorLocked = true
+      if (id === TileType.Exit) {
         exit = o as ExitFlower
-        exitGrown = exit.st === 2 || exit.st === 1
+        exitGrown = exit.st === ExitState.Open || exit.st === ExitState.Grow
       }
-      const gateOpen = id === 0x52 && !(o as CatGate).isClosed()
-      const superFlower = id === 0x15 ? (o as SuperFlower) : null
-      const superPicked = !!superFlower && superFlower.st !== 0,
+      const gateOpen = id === TileType.CatGate && !(o as CatGate).isClosed()
+      const superFlower = id === TileType.SuperBonusFlower ? (o as SuperFlower) : null
+      const superPicked = !!superFlower && superFlower.st !== SuperFlowerState.Seed,
         superActive = !!superFlower && superFlower.active
-      if (tut && id === 9) (o as CatSpawn).pending = true
-      if (o.type !== 0x16 && o.type !== 0x1a) o.place(m, o.col, o.row)
+      if (tut && id === TileType.CatSpawn) (o as CatSpawn).pending = true
+      if (o.type !== TileType.WateringCanSpawn && o.type !== TileType.KeySpawn) o.place(m, o.col, o.row)
       if (keep) {
         if (flowerPicked) (o as BonusFlower).regrow() // 0x450b60: its colour again, no sound, picked
         if (vineGrown) (o as VineBase).grow() // 0x455530
         if (doorOpen) (o as LockedDoor).unlock() // 0x4507f0
         if (gateOpen) (o as CatGate).setOpen() // 0x454120
         if (superFlower && superPicked) {
-          superFlower.st = 2
+          superFlower.st = SuperFlowerState.Flower
           superFlower.anim.play('idle')
         } else if (superFlower && superActive) superFlower.activate()
       }
     }
     // the key's spawn only while a door is locked, the watering can's only with an ungrown plant or a trap
     for (const o of m.objects)
-      if (o.typeId() === 0x1f || (o.type === 0x1a && doorLocked) || (o.type === 0x16 && vineOrTrap)) o.place(m, o.col, o.row)
+      if (
+        o.typeId() === TileType.PlatformBase ||
+        (o.type === TileType.KeySpawn && doorLocked) ||
+        (o.type === TileType.WateringCanSpawn && vineOrTrap)
+      )
+        o.place(m, o.col, o.row)
     if (!tut) {
       const all = m.catSpawns.length === m.rescuedCount
       if (exit && (m.catSpawns.length === 0 || (keep && all && exitGrown))) exit.open()
@@ -610,7 +620,7 @@ export class Game {
   }
   /** 0x4145f0 */
   countIdleCats() {
-    return this.objects.filter(o => o instanceof Cat && (o as Cat).sub === 1).length
+    return this.objects.filter(o => o instanceof Cat && (o as Cat).sub === CatSub.Waiting).length
   }
   activateSuperFlowers() {
     for (const o of this.map.objects) if (o instanceof SuperFlower) o.activate()
@@ -657,7 +667,7 @@ export class Game {
       score: Math.trunc(this.hud.score / 10),
       picked: this.map.picked,
       total: this.map.flowers.length,
-      coins: this.map.objects.filter(o => o.typeId() === 107).length,
+      coins: this.map.objects.filter(o => o.typeId() === TileType.MapCoin).length,
       time: this.time,
     })
   }
@@ -698,7 +708,7 @@ export class Game {
     if (!(this.shineT < 0) || !sp.length || !this.data.sets.shine_fx) return
     for (let i = 0; i < 10; i++) {
       const c = sp[rand() % sp.length]?.cat
-      if (c && c.state === 1) {
+      if (c && c.state === CharState.Action) {
         const s = this.data.sets.shine_fx
         this.fxFront.push(
           new AnimatedEffect(
@@ -830,13 +840,13 @@ export class Game {
   }
   /** 0x423640 (Granny took an item): a tip closed by the item timing out comes back; taking the watering can moves on from 3_2 */
   private reopen = '' // app+0xd190/+0xd194
-  itemPicked(id: number) {
+  itemPicked(id: Item) {
     if (this.reopen) {
       const k = this.reopen
       this.reopen = ''
       this.openTip(k)
     }
-    if (id === 3) this.trigger('/tips/tutorial/3_2')
+    if (id === Item.WateringCan) this.trigger('/tips/tutorial/3_2')
   }
   /** 0x423700 (an item timed out, in a tutorial): "Oh, bother!" replaces the open tip, which is remembered for the next pickup */
   itemTimeout() {
@@ -867,19 +877,19 @@ export class Game {
     switch (code) {
       case 'Enter':
       case 'Space':
-        set(KEY_DIG, !this.cantDig)
+        set(Key.Dig, !this.cantDig)
         break
       case 'ArrowLeft':
-        set(KEY_L, !this.cantMove)
+        set(Key.L, !this.cantMove)
         break
       case 'ArrowUp':
-        set(KEY_U, !this.cantMove)
+        set(Key.U, !this.cantMove)
         break
       case 'ArrowRight':
-        set(KEY_R, !this.cantMove)
+        set(Key.R, !this.cantMove)
         break
       case 'ArrowDown':
-        set(KEY_D, !this.cantMove)
+        set(Key.D, !this.cantMove)
         break
     }
   }
@@ -1089,7 +1099,7 @@ const AGENT_CLASS: Record<string, new (spawn: MapObject, def: import('./agents.t
 class AgentSpawn extends MapObject {
   constructor(readonly kind: string) {
     super()
-    this.type = 13
+    this.type = TileType.SuperAgentSpawn
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
@@ -1105,7 +1115,7 @@ class AgentSpawn extends MapObject {
 class BatSpawn extends MapObject {
   constructor() {
     super()
-    this.type = 91
+    this.type = TileType.BatSpawn
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
@@ -1119,7 +1129,7 @@ class BatSpawn extends MapObject {
 }
 /** respawn points (14 SuperAgentRespawn ...) */
 class AgentRespawn extends MapObject {
-  constructor(t: number) {
+  constructor(t: TileType) {
     super()
     this.type = t
   }

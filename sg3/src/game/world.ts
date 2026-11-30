@@ -4,6 +4,7 @@ import { single, floor, ceil, ftol, rand } from './float.ts'
 import { ParticleEffect, vector } from './fx.ts'
 import { rectOverlap, commonCenter, contactSide, type Rect, type Vec } from './geom.ts'
 import type { Game } from './game.ts'
+import { Side, TileType } from './codes.ts'
 
 export const COLS = 20,
   ROWS = 14
@@ -13,11 +14,11 @@ export type Rec = {
   other: GameObject
   a: number
   b: number // rec[1], rec[2]: contact centre relative to own rect origin
-  side: number // rec[4]
+  side: Side // rec[4]
   self: GameObject // rec[5]
   otherA: number
   otherB: number // rec[6], rec[7]: centre relative to the other's rect
-  otherSide: number // rec[9]
+  otherSide: Side // rec[9]
 }
 
 /** GameObject / MapObject base. The byte flags +0x28..+0x33 and +0x40 are named by what they do; the comments give the offsets. */
@@ -42,7 +43,7 @@ export class GameObject {
   plansFalls = false // +0x33: plans routes through falls (read by 0x46a110); the Character ctor 0x46ef30 sets it
   lastDt = 0 // +0x3c: the dt of this frame's update
   destroyed = false // +0x40: destroyed by a bomb (a land tile then regrows)
-  type = 0 // +0x4c
+  type: TileType = TileType.None // +0x4c
   col = 0
   row = 0 // +0x50, +0x54
   alive = true
@@ -97,7 +98,7 @@ export class GameObject {
         o.setBottom(T.y)
       } else {
         switch (rec.side) {
-          case 1: {
+          case Side.Left: {
             o.setRight(T.x)
             const v = o.getVel()
             if (v.x > 0) {
@@ -107,7 +108,7 @@ export class GameObject {
             o.blockedR = true // +0x36
             break
           }
-          case 2: {
+          case Side.Right: {
             o.setLeft(single(T.x + T.w))
             const v = o.getVel()
             if (v.x < 0) {
@@ -117,12 +118,12 @@ export class GameObject {
             o.blockedL = true // +0x35
             break
           }
-          case 3: {
+          case Side.Top: {
             const v = o.getVel()
             if (!(v.y < 0) && rec.a >= 0 && rec.a <= T.w) o.setBottom(T.y)
             break
           }
-          case 4:
+          case Side.Bottom:
             o.setTop(Tb)
             o.blockedU = true // +0x37
             break
@@ -438,7 +439,7 @@ export class LandTile extends MapObject {
 export class GrassTile extends LandTile {
   constructor() {
     super()
-    this.type = 1
+    this.type = TileType.Grass
     this.isSolid = true
   }
   /** slot 34 0x44c680 */
@@ -451,11 +452,11 @@ export class GrassTile extends LandTile {
     this.stage = 0
     this.refilling = false
     this.isSolid = true
-    this.type = 1
+    this.type = TileType.Grass
   }
   /** 0x44c660 */
   typeId(): number {
-    return this.destroyed ? 202 : this.hole ? 200 : 1
+    return this.destroyed ? TileType.BlastedGrass : this.hole ? TileType.DugGrass : TileType.Grass
   }
   /** slot 51 0x446050 */
   canDig(_jack = 0) {
@@ -494,7 +495,7 @@ export class GrassTile extends LandTile {
 export class RockTile extends LandTile {
   constructor() {
     super()
-    this.type = 2
+    this.type = TileType.Rock
     this.isSolid = true
   }
   /** slot 34 0x44d120 */
@@ -510,7 +511,7 @@ export class RockTile extends LandTile {
   }
   /** slot 52 0x445630 */
   typeId(): number {
-    return this.destroyed ? 203 : this.hole ? 201 : 2
+    return this.destroyed ? TileType.BlastedRock : this.hole ? TileType.DugRock : TileType.Rock
   }
   /** slot 51 0x445650: only the jackhammer digs rock */
   canDig(jack = 0) {
@@ -532,7 +533,7 @@ export class RockTile extends LandTile {
 export class LadderTile extends LandTile {
   constructor() {
     super()
-    this.type = 3
+    this.type = TileType.Ladder
     this.isLadder = true
     this.collidesWithSolids = false
     this.isSolid = false
@@ -551,7 +552,7 @@ export class LadderTile extends LandTile {
 export class HiddenLadderTile extends LadderTile {
   constructor() {
     super()
-    this.type = 4
+    this.type = TileType.HiddenLadder
     this.isLadder = false
   }
   place(map: GameMap, c: number, r: number) {
@@ -605,7 +606,8 @@ export class GameMap {
     for (const o of this.objects) if (!o.lateUpdate) o.update(g, dt)
     // the second pass: the fake tiles (types 6 and 0x3b) draw their found art (slot 36), the late objects update
     for (const o of this.objects) {
-      if (o.type === 6 || o.type === 0x3b) (o as unknown as { drawFoundPass(g: CanvasRenderingContext2D): void }).drawFoundPass(g)
+      if (o.type === TileType.FakeGrass || o.type === TileType.FakeRock)
+        (o as unknown as { drawFoundPass(g: CanvasRenderingContext2D): void }).drawFoundPass(g)
       else if (o.lateUpdate) o.update(g, dt)
     }
   }

@@ -15,6 +15,7 @@ import { getWorld, findPath, neighbourFor, unlockedNode, WORLDS, recKey } from '
 import { justUnlocked, clearJustUnlocked } from './store.ts'
 import type { Ctx, FontName, Item, TipSpec, TipState } from './types.ts'
 import { isRepeat } from './keyRepeat.ts'
+import { ShopItem } from './game/codes.ts'
 
 /** An image key from the page data -> its data URL (a missing key renders nothing). */
 const art = (key: string | undefined): string | undefined => (key ? ASSETS[key] : undefined)
@@ -541,7 +542,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
               world={world}
               at={ctx.prog?.pos ?? 1}
               path={walk}
-              stick={(ctx.prog?.owned[6] ?? 0) !== 0}
+              stick={(ctx.prog?.owned[ShopItem.WalkingStick] ?? 0) !== 0}
               onArrive={dot => {
                 setWalk([])
                 setPos(dot)

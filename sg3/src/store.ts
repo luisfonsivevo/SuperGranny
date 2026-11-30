@@ -27,6 +27,7 @@ function unlockWorld(p: Progress, w: number) {
 }
 export { rankingOf } from './layout.ts'
 import { rankingOf } from './layout.ts'
+import { ShopItem } from './game/codes.ts'
 /** app+0xf2cc: the map's fade clock, in ticks. A level's first completion sets it to 60 (0x422aba); the map's path widget takes
     each frame's time off it while the map is shown (UIPath update 0x45ee40); while it is above 0 the mark of the selected level
     shows its current art with the completed art over it at alpha ftol((1 - t / 60) * 255) (0x46703c). The game's init sets it to
@@ -341,12 +342,12 @@ export const useStore = create<State>()(
             u = unlocksOf(p, n).filter(x => x !== -1)
           if (p && u.length <= 1 && n === w.last) {
             const q: Progress = structuredClone(p)
-            if (w.index < 3 && 0 < q.owned[9] && !q.unlocked[w.index + 1]) {
-              q.owned[9] -= 1
+            if (w.index < 3 && 0 < q.owned[ShopItem.RideTicket] && !q.unlocked[w.index + 1]) {
+              q.owned[ShopItem.RideTicket] -= 1
               unlockWorld(q, w.index + 1)
             }
-            if (0 < q.owned[8] && w.index === 3) {
-              q.owned[8] -= 1
+            if (0 < q.owned[ShopItem.VipPass] && w.index === 3) {
+              q.owned[ShopItem.VipPass] -= 1
               unlockWorld(q, 4)
             }
             const progress = s.progress.slice()
@@ -481,29 +482,29 @@ export const useStore = create<State>()(
           set({ shop: { ...sh, sel: -1, msg: idleText('cant_buy'), moneyBefore } })
           uiSound('/sfx/shop/cannot_buy')
         }
-        if (n < 1 || n > 9) return // the switch's default: nothing
+        if (n < ShopItem.GateKey || n > ShopItem.RideTicket) return // the switch's default: nothing
         const flags = { ...s.flags }
-        if (n === 6 && flags.stick) return cant()
-        if (n === 7 && flags.jet) return cant()
+        if (n === ShopItem.WalkingStick && flags.stick) return cant()
+        if (n === ShopItem.Jetpack && flags.jet) return cant()
         if (p.coins < cost) return cant()
         p.shops[sh.idx][SLOT_OF[n]] -= 1
         p.coins -= cost
-        if (n === 2)
+        if (n === ShopItem.ParkPass)
           p.lives += 1 // Park Pass: an extra life, not an item
         else p.owned[n] += 1
-        if (n === 6) flags.stick = true
-        if (n === 7) flags.jet = true
+        if (n === ShopItem.WalkingStick) flags.stick = true
+        if (n === ShopItem.Jetpack) flags.jet = true
         // 0x434xxx: a Ride Ticket opens the next world at once when this world's last level is done; a VIP Pass (first use only)
         // Transylfangia when The American FUNtier's last level is done
-        if (n === 9) {
+        if (n === ShopItem.RideTicket) {
           const w = curWorld(p)
           if (w.index + 1 < 5 && !p.unlocked[w.index + 1] && p.levels[recKey(w.index, w.last)]?.completed) {
-            p.owned[9] -= 1
+            p.owned[ShopItem.RideTicket] -= 1
             unlockWorld(p, w.index + 1)
           }
         }
-        if (n === 8 && !p.vipUsed && p.levels[recKey(3, getWorld(WORLDS[3]).last)]?.completed) {
-          p.owned[8] -= 1
+        if (n === ShopItem.VipPass && !p.vipUsed && p.levels[recKey(3, getWorld(WORLDS[3]).last)]?.completed) {
+          p.owned[ShopItem.VipPass] -= 1
           p.vipUsed = true
           unlockWorld(p, 4)
         } // the pass is used up (the exe takes a Ride Ticket here instead: a bug, deliberately not ported)
@@ -524,15 +525,15 @@ export const useStore = create<State>()(
         const s = get()
         if (!s.prog) return
         const p: Progress = structuredClone(s.prog)
-        if (n === 2) {
-          p.owned[2] -= 1
+        if (n === ShopItem.ParkPass) {
+          p.owned[ShopItem.ParkPass] -= 1
           p.lives += 1
         } // never visible: DAT_004ef6d4 is never raised
-        else if (n === 1 || n === 3 || n === 4 || n === 5) {
+        else if (n === ShopItem.GateKey || n === ShopItem.DogBone || n === ShopItem.Shield || n === ShopItem.MonkeyOff) {
           if (s.powerups[n]) return
           p.owned[n] -= 1
-          if (n === 3) uiSound('/sfx/shop/dogbone_use')
-          if (n === 5) uiSound('/sfx/shop/monkeyoff_use')
+          if (n === ShopItem.DogBone) uiSound('/sfx/shop/dogbone_use')
+          if (n === ShopItem.MonkeyOff) uiSound('/sfx/shop/monkeyoff_use')
         } else return
         const progress = s.progress.slice()
         progress[s.active] = p
@@ -543,14 +544,14 @@ export const useStore = create<State>()(
       /** UIGate slot 10 (0x45e300): with a Gate Key, one is used and the gate's level record gets +0x100 */
       openGate: level => {
         const s = get()
-        if (!s.prog || s.prog.owned[1] <= 0) return false
+        if (!s.prog || s.prog.owned[ShopItem.GateKey] <= 0) return false
         const p: Progress = structuredClone(s.prog)
-        p.owned[1] -= 1
+        p.owned[ShopItem.GateKey] -= 1
         p.gates = [...(p.gates ?? []), level]
         const progress = s.progress.slice()
         progress[s.active] = p
         const powerups = s.powerups.slice()
-        powerups[1] = false // DAT_004ef6fc = 0
+        powerups[ShopItem.GateKey] = false // DAT_004ef6fc = 0
         set({ progress, prog: p, powerups })
         return true
       },

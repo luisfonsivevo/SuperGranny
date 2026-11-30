@@ -7,6 +7,7 @@ import { MovingObject, type Character, type Grandma } from './actors.ts'
 import type { GameMap, MapObject, GameObject, LandTile, Rec } from './world.ts'
 import type { Rect } from './geom.ts'
 import { vector } from './fx.ts'
+import { ActorKind, AgentMode, BatState, CharState, GrannySub, MonkeySub, Move, Side, TileType } from './codes.ts'
 
 const COLS = 20,
   ROWS = 14
@@ -36,11 +37,11 @@ export class Robot extends SuperAgent {
     }
   }
   kind() {
-    return 4
+    return ActorKind.SuperAgent
   }
   /** slot 47 0x4727f0: a random RobotRespawn (map+0x50c, tile 109), else its own spawn; velocity and acceleration cleared */
   respawnPoints(): MapObject[] {
-    return this.map!.objects.filter(o => o.type === 109)
+    return this.map!.objects.filter(o => o.type === TileType.RobotRespawn)
   }
   /** slot 49 0x472890 */
   warpedIn() {
@@ -49,7 +50,7 @@ export class Robot extends SuperAgent {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const r = super.update(g, dt)
     if (!r || !this.zapL) return r
-    if (this.state === 3 || this.state === 2) {
+    if (this.state === CharState.Walk || this.state === CharState.Idle) {
       // right: +0xe70 at (x + 19, y + 4); left: +0xe6c at (x - 19, y + 4)
       const z = this.facing ? this.zapR : this.zapL
       z.advance(dt, true)
@@ -82,7 +83,7 @@ export class WeinerDog extends Dog {
       false,
     )
     this.facing = 0.5 < rand() / 32767
-    this.state = 7
+    this.state = CharState.WarpIn
     this.setAnim('warpin')
     const p = this.spawn.spawnPos()
     this.x = p.x
@@ -104,22 +105,22 @@ export class WeinerDog extends Dog {
     this.crashed = false
   }
   kind() {
-    return 7
+    return ActorKind.WeinerDog
   }
   /** slot 33 0x408400: the ground's factor is always 0.3 */
   groundSpeed() {
     return single(0.3)
   }
   /** slot 32 0x408890: on the ground unless it is in a hole and has not crashed */
-  hasSolidContact(side: number) {
-    if (side === 4) return !this.holed || this.crashed
+  hasSolidContact(side: Side) {
+    if (side === Side.Bottom) return !this.holed || this.crashed
     return super.hasSolidContact(side)
   }
-  /** slot 14 0x408810: a solid object beside it (sides 1, 2) while charging -> "crash" */
+  /** slot 14 0x408810: a solid object beside it (left or right) while charging -> "crash" */
   onContact(rec: Rec) {
     super.onContact(rec)
-    if (rec.other.isSolid && (rec.side === 1 || rec.side === 2) && !this.crashed && !this.holed) {
-      this.state = 1
+    if (rec.other.isSolid && (rec.side === Side.Left || rec.side === Side.Right) && !this.crashed && !this.holed) {
+      this.state = CharState.Action
       this.setAnim('crash')
       this.crashed = true
       this.holed = false
@@ -147,16 +148,16 @@ export class WeinerDog extends Dog {
   /** slot 35 0x408680 */
   readInput() {
     const gr = this.game.granny
-    if (this.holed || this.crashed || this.state === 7 || this.mode === 10 || !gr) return
+    if (this.holed || this.crashed || this.state === CharState.WarpIn || this.mode === AgentMode.DogBone || !gr) return
     const dy = gr.y - this.y
     if (!(16 <= Math.abs(dy)) && !this.charging && !this.charged) {
       this.facing = this.x <= gr.x
       this.setAnim('lock')
-      this.state = 1
+      this.state = CharState.Action
       this.charging = true
     } else if (16 < Math.abs(dy)) {
       this.charging = false
-      this.state = 0
+      this.state = CharState.Free
     }
     this.inD = false
     this.inU = false
@@ -169,7 +170,7 @@ export class WeinerDog extends Dog {
   }
   /** slot 2 0x4088b0 */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.state === 13 || this.state === 14) return false
+    if (this.state === CharState.Die || this.state === CharState.Dead) return false
     if (this.holed) this.collidesWithSolids = false
     if (!super.update(g, dt)) return false // 0x4088b0: a false 0x402b80 (eaten) ends the update there
     if (this.charging || this.crashed) {
@@ -179,7 +180,7 @@ export class WeinerDog extends Dog {
           this.charging = false
           this.charged = true
         }
-        this.state = 0
+        this.state = CharState.Free
         if (this.crashed) this.holed = true
         this.crashed = false
       }
@@ -193,7 +194,7 @@ export class WeinerDog extends Dog {
 /** Monkey (ctor 0x468e30, spawn 0x44fe10): an Agent that never catches Granny (slot 29 empty) but steals the cat following her,
     carrying it to its spawn; the shop's Monkey Off (DAT_004ef70c) makes it sit for 100 ticks and then run from Granny. */
 export class Monkey extends Agent {
-  msub = 0 // +0xe6c: 0 normal, 1 stealing, 2 Monkey Off
+  msub = MonkeySub.Normal // +0xe6c
   carry: Character | null = null // +0xe68
   offT = single(150) // +0xe70: its Monkey Off spotlight
   fleeT = 0 // +0xe74
@@ -204,13 +205,13 @@ export class Monkey extends Agent {
     this.reportsTouches = true
     this.canLeaveLadderSideways = true
     this.usesMonkeyBars = true
-    this.msub = 0
+    this.msub = MonkeySub.Normal
     this.carry = null
     this.offT = single(150)
   }
   /** slot 4 0x44bce0 */
   kind() {
-    return 6
+    return ActorKind.Monkey
   }
   /** slot 29 0x44bd10: nothing */
   touchedByGranny(_g: GameObject) {}
@@ -225,10 +226,17 @@ export class Monkey extends Agent {
   /** slot 27 0x4698a0: a cat that follows Granny is taken ("cat_steal") */
   touchedByCat(o: GameObject) {
     const cat = o as Character & { target: GameObject | null }
-    if (cat.target !== this.game.granny || this.carry || this.follower || this.game.power.monkey || this.mode === 10) return
+    if (
+      cat.target !== this.game.granny ||
+      this.carry ||
+      this.follower ||
+      this.game.power.monkey ||
+      this.mode === AgentMode.DogBone
+    )
+      return
     this.carry = cat
-    this.state = 1
-    this.msub = 1
+    this.state = CharState.Action
+    this.msub = MonkeySub.Stealing
     this.inL = !(this.x <= cat.x)
     this.setAnim('cat_steal')
   }
@@ -236,13 +244,13 @@ export class Monkey extends Agent {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny
     if (!gr) return true
-    if (this.state !== 1) this.msub = 0
+    if (this.state !== CharState.Action) this.msub = MonkeySub.Normal
     const fl = gr.follower as Character | null
     if (fl && Math.abs(fl.y - this.y) < 16 && Math.abs(fl.x - this.x) < 45 && !this.inCage) this.touchedByCat(fl)
-    if (this.state !== 7 && 0 < this.offT && this.game.power.monkey) {
-      if (this.msub !== 2) {
-        this.state = 1
-        this.msub = 2
+    if (this.state !== CharState.WarpIn && 0 < this.offT && this.game.power.monkey) {
+      if (this.msub !== MonkeySub.MonkeyOff) {
+        this.state = CharState.Action
+        this.msub = MonkeySub.MonkeyOff
         this.setAnim('idle')
         this.fleeT = single(100)
       }
@@ -258,13 +266,14 @@ export class Monkey extends Agent {
   /** slot 3 0x469730: the bone's redraw, and its own while Monkey Off is new */
   drawOverSpotlight(g: CanvasRenderingContext2D) {
     super.drawOverSpotlight(g)
-    if (this.game.power.monkey && 0 < this.offT && this.state !== 7) this.facingSet().draw(g, ftol(this.x), ftol(this.y))
+    if (this.game.power.monkey && 0 < this.offT && this.state !== CharState.WarpIn)
+      this.facingSet().draw(g, ftol(this.x), ftol(this.y))
   }
   /** slot 38 0x4697a0 */
   draw(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.msub === 0) return super.draw(g, dt)
+    if (this.msub === MonkeySub.Normal) return super.draw(g, dt)
     const set = this.facingSet()
-    if (this.msub === 1) {
+    if (this.msub === MonkeySub.Stealing) {
       if (!set.advance(dt, false)) {
         // slot 41 0x46c130: the cat follows the monkey now; Granny has lost it
         if (this.carry) {
@@ -273,12 +282,12 @@ export class Monkey extends Agent {
         }
         this.carry = null
         if (this.game.granny) this.game.granny.follower = null
-        this.state = 0
+        this.state = CharState.Free
       }
-    } else if (this.msub === 2) {
+    } else if (this.msub === MonkeySub.MonkeyOff) {
       set.advance(dt, true)
       this.fleeT = single(this.fleeT - dt)
-      if (this.fleeT < 0) this.state = 0
+      if (this.fleeT < 0) this.state = CharState.Free
     }
     set.draw(g, ftol(this.x), ftol(this.y))
     return true
@@ -287,7 +296,7 @@ export class Monkey extends Agent {
   readInput() {
     const gr = this.game.granny
     if (!gr) return
-    const k = this.state === 8 ? 3 : 1
+    const k = this.state === CharState.Ladder ? Move.Ladder : Move.Walk
     let tx: number, ty: number
     if (!this.follower) {
       if (!this.game.power.monkey) {
@@ -342,7 +351,7 @@ export class Monkey extends Agent {
     "strike"); her pan in the whistle's fight (sub 10) ends it with a cat fight. */
 export class Bat extends MovingObject {
   anim!: AnimSet // +0xdd8
-  st = 0 // +0xddc: 0 asleep, 1 flying, 2 taking off
+  st = BatState.Asleep // +0xddc
   t = 0 // +0xdd4
   dir = 1 // +0xde0
   gone = false // +0xde4
@@ -369,7 +378,7 @@ export class Bat extends MovingObject {
     this.x = p.x
     this.y = p.y
     this.z = p.z
-    this.st = 0
+    this.st = BatState.Asleep
     this.anim.play('idle')
     this.setMap(map)
   }
@@ -378,7 +387,7 @@ export class Bat extends MovingObject {
     return { x: single(this.x - 8.0), y: single(this.y - 8.0), w: 16, h: 16 }
   }
   kind() {
-    return 8
+    return ActorKind.Bat
   }
   /** slot 29 0x412880 */
   touchedByGranny(g: GameObject) {
@@ -386,7 +395,7 @@ export class Bat extends MovingObject {
   }
   /** slot 23 0x412900 */
   whacked(by: GameObject) {
-    if ((by as Grandma).sub !== 10) return
+    if ((by as Grandma).sub !== GrannySub.Whistle) return
     this.game.animEffect('catfight', vector(single(this.x - 32.0), single(this.y - 32.0), 0), vector(), vector())
     this.gone = true
     this.reportsTouches = false
@@ -395,26 +404,26 @@ export class Bat extends MovingObject {
     const gr = this.game.granny
     if (!gr) return false
     const d = single(Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2))
-    if (d < 100 && this.st === 0) {
+    if (d < 100 && this.st === BatState.Asleep) {
       this.dir = this.x <= gr.x ? 1 : -1
-      this.st = 2
+      this.st = BatState.TakingOff
       this.anim.play(0 <= this.dir ? 'starting_right' : 'starting_left')
     }
     const p = this.spawn.spawnPos()
-    if (this.st === 1) {
+    if (this.st === BatState.Flying) {
       this.x = single(single(this.dir * 5.0 * this.t) + p.x)
       const s = single(Math.sin(single(this.t / 6.0)))
       this.y = single(p.y - single(single(this.t * 0.5 + 30.0) * s))
       this.t = single(dt + this.t)
     }
     if (!(0 <= this.x) || !(this.x <= 640)) return false
-    if (this.st === 0) {
+    if (this.st === BatState.Asleep) {
       this.anim.advance(dt, true)
       this.game.showTipOnce('/tips/tips/bat')
-    } else if (this.st === 1) this.anim.advance(dt, true)
-    else if (this.st === 2 && !this.anim.advance(dt, false)) {
+    } else if (this.st === BatState.Flying) this.anim.advance(dt, true)
+    else if (this.st === BatState.TakingOff && !this.anim.advance(dt, false)) {
       this.anim.play(0 <= this.dir ? 'flying_right' : 'flying_left')
-      this.st = 1
+      this.st = BatState.Flying
     }
     this.anim.draw(g, ftol(this.x), ftol(this.y))
     return !this.gone

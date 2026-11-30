@@ -14,6 +14,18 @@ import type { Rect } from './geom.ts'
 import { MapObject, GameObject, type GameMap, type Rec } from './world.ts'
 import { AnimObject } from './objects.ts'
 import { MovingObject, Grandma, Character } from './actors.ts'
+import {
+  CatGateState,
+  CharState,
+  CrumbleState,
+  DoorState,
+  GrannySub,
+  Item,
+  Side,
+  SwitchKind,
+  TeleportState,
+  TileType,
+} from './codes.ts'
 
 /** SpringBlock: slot 0 0x44f160 reads vx, vy (the throw), gravity, air_friction (globals) and crate_jumps; slot 2 0x44f2d0;
     slot 13 0x44f390 (a small target on top: x + w*0.4, w*0.2, y + h*0.9, h*0.1); slot 26 0x457950 crate, 27 0x457850 cat,
@@ -27,7 +39,7 @@ export class SpringBlock extends AnimObject {
   constructor() {
     super()
     this.reportsTouches = true
-    this.type = 68
+    this.type = TileType.SpringBlock
   }
   init() {
     const t = this.game.data.types[this.tile]
@@ -46,7 +58,7 @@ export class SpringBlock extends AnimObject {
     return { x: single(R.w * 0.4 + R.x), y: single(R.h * 0.9 + R.y), w: single(R.w * 0.2), h: single(R.h * 0.1) }
   }
   /** the throw: left when the thrower moves left (its velocity plus the platform velocity it last had), else right */
-  private throw(o: Character, state: number, idx: number) {
+  private throw(o: Character, state: CharState | -1, idx: number) {
     const left = o.vx + o.lastExt.x < 0
     this.anim.play(left ? 'jump_left' : 'jump_right', true, idx)
     o.setBottom(this.getRect().y)
@@ -54,15 +66,15 @@ export class SpringBlock extends AnimObject {
     o.vx = single(left ? -this.vx : this.vx)
     o.vy = single(-this.vy)
     o.vz = 0
-    if (state >= 0) o.setState(state)
+    if (state !== -1) o.setState(state)
     this.playing = true
   }
   touchedByGranny(o: GameObject) {
-    if ((o as Character).state !== 4) this.throw(o as Character, 6, -1)
+    if ((o as Character).state !== CharState.Land) this.throw(o as Character, CharState.Thrown, -1)
   }
   /** a cat gets the first sound entry (the spring), never one of Granny's lines */
   touchedByCat(o: GameObject) {
-    if ((o as Character).state !== 4) this.throw(o as Character, 6, 0)
+    if ((o as Character).state !== CharState.Land) this.throw(o as Character, CharState.Thrown, 0)
   }
   /** slot 26: a crate (only with crate_jumps); the spring then ignores touches for 30 ticks */
   touchedByCrate(o: GameObject) {
@@ -100,11 +112,11 @@ export class SpringBlock extends AnimObject {
   }
 }
 
-/** Teleport: slot 0 0x452c40 (landing 0..9, type landing + 0x22), slot 2 0x452da0, slot 13 0x4584b0 (y + 4, h - 4),
+/** Teleport: slot 0 0x452c40 (landing 0..9, type TileType.Teleport + landing), slot 2 0x452da0, slot 13 0x4584b0 (y + 4, h - 4),
     slot 29 0x455720, slot 34 0x452d50, slot 52 0x4584a0 (0x22) */
 export class Teleport extends AnimObject {
   landing = 0 // +0x60
-  st = 0 // +0x64
+  st = TeleportState.Idle // +0x64
   teleportT = 0 // +0x68
   constructor() {
     super()
@@ -114,19 +126,19 @@ export class Teleport extends AnimObject {
     const t = this.game.data.types[this.tile]
     this.landing = parseInt(t?.attrs?.landing ?? '0', 10)
     this.build(t?.set ?? 'teleport')
-    this.type = this.landing + 0x22
-    this.st = 0
+    this.type = TileType.Teleport + this.landing
+    this.st = TeleportState.Idle
   }
   place(map: GameMap, c: number, r: number) {
     this.col = c
     this.row = r
-    this.st = 0
+    this.st = TeleportState.Idle
     this.anim.play('idle')
-    this.type = this.landing + 0x22
+    this.type = TileType.Teleport + this.landing
     this.map = map // (0x452d50 does not run MapObject's placement)
   }
   typeId() {
-    return 0x22
+    return TileType.Teleport
   }
   getRect(): Rect {
     const R = super.getRect()
@@ -138,9 +150,9 @@ export class Teleport extends AnimObject {
     this.game.showTipOnce('/tips/tips/teleport')
     this.anim.play('teleport')
     this.teleportT = single(10)
-    this.st = 1
-    gr.state = 1
-    gr.sub = 13
+    this.st = TeleportState.Teleporting
+    gr.state = CharState.Action
+    gr.sub = GrannySub.Inside
     const to = this.game.teleportTargets[this.landing]
     if (!to) return
     to.arrive()
@@ -159,10 +171,10 @@ export class Teleport extends AnimObject {
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
-    if (this.st === 1) {
+    if (this.st === TeleportState.Teleporting) {
       this.teleportT = single(this.teleportT - dt)
       if (!this.anim.advance(dt, false)) {
-        this.st = 0
+        this.st = TeleportState.Idle
         this.anim.play('idle')
       }
     } else this.anim.advance(dt, false)
@@ -171,49 +183,49 @@ export class Teleport extends AnimObject {
   }
 }
 
-/** TeleportTarget: slot 0 0x452e40 (type landing + 0x2c), slot 2 0x452fc0, slot 34 0x452f70 (registers at map+0x4a0[landing]),
+/** TeleportTarget: slot 0 0x452e40 (type TileType.TeleportTarget + landing), slot 2 0x452fc0, slot 34 0x452f70 (registers at map+0x4a0[landing]),
     slot 52 0x458590 (0x2c) */
 export class TeleportTarget extends AnimObject {
   landing = 0 // +0x64
-  st = 0 // +0x60
+  st = TeleportState.Idle // +0x60
   teleportT = 0
   init() {
     const t = this.game.data.types[this.tile]
     this.landing = parseInt(t?.attrs?.landing ?? '0', 10)
-    this.type = this.landing + 0x2c
+    this.type = TileType.TeleportTarget + this.landing
     this.build(t?.set ?? 'teleporttarget')
-    this.st = 0
+    this.st = TeleportState.Idle
     this.anim.play('idle')
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
     this.game.teleportTargets[this.landing] = this
-    this.st = 0
+    this.st = TeleportState.Idle
     this.anim.play('idle')
   }
   typeId() {
-    return 0x2c
+    return TileType.TeleportTarget
   }
   /** 0x453240 */
   arrive() {
-    this.st = 1
+    this.st = TeleportState.Teleporting
     this.anim.play('teleport')
     this.teleportT = single(10)
     if (this.game.granny) this.game.granny.arrowT = single(90) // 0x4186a0: the arrow over her blinks again
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     const gr = this.game.granny
-    if (this.st === 1) {
+    if (this.st === TeleportState.Teleporting) {
       this.teleportT = single(this.teleportT - dt)
       if (!this.anim.advance(dt, false)) {
-        this.st = 0
+        this.st = TeleportState.Idle
         this.anim.play('idle')
         gr?.halt()
       } else if (gr) {
         // held inside, standing on the target cell
         gr.halt()
-        gr.state = 1
-        gr.sub = 13
+        gr.state = CharState.Action
+        gr.sub = GrannySub.Inside
         gr.x = single(this.col * 32.0 + 16.0)
         gr.y = single(this.row * 32.0 + 32.0)
         gr.z = 0
@@ -233,7 +245,7 @@ export class Pirate extends AnimObject {
   constructor() {
     super()
     this.reportsTouches = true
-    this.type = 0x1c
+    this.type = TileType.Pirate
   }
   init() {
     const t = this.game.data.types[this.tile]
@@ -244,7 +256,7 @@ export class Pirate extends AnimObject {
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.type = 0x1c
+    this.type = TileType.Pirate
     this.anim.play('pirate')
     this.taken = false
     if (!this.game.pirates.includes(this)) this.game.pirates.push(this)
@@ -289,11 +301,11 @@ export class Pirate extends AnimObject {
   }
 }
 
-/** Switch: slot 0 0x4539e0 (81 cage 0x51 kind 0, 84 gate 0x54 kind 1, 87 conveyor 0x57 kind 2), slot 2 0x457ac0, slot 13
+/** Switch: slot 0 0x4539e0 (its SwitchKind by tile: 81 cage, 84 gate, 87 conveyor), slot 2 0x457ac0, slot 13
     0x453b50, slot 14 0x453be0 (a gate switch is also held down by solid movers, crates), slot 29 0x453c10, slot 33 0x453d10
     (<number>), slot 34 0x453b00. A press (this frame, not the last) switches on (0x457110); letting go switches off (0x4559b0). */
 export class Switch extends AnimObject {
-  kind = 0 // +0x58
+  kind = SwitchKind.Cage // +0x58
   number = 0 // +0x64
   pressed = false // +0x60
   was = false // +0x61
@@ -303,15 +315,15 @@ export class Switch extends AnimObject {
   }
   init() {
     this.build(this.game.data.types[this.tile]?.set ?? 'cage_switch')
-    if (this.tile === 81) {
-      this.type = 0x51
-      this.kind = 0
-    } else if (this.tile === 84) {
-      this.type = 0x54
-      this.kind = 1
-    } else if (this.tile === 87) {
-      this.type = 0x57
-      this.kind = 2
+    if (this.tile === TileType.CageSwitch) {
+      this.type = TileType.CageSwitch
+      this.kind = SwitchKind.Cage
+    } else if (this.tile === TileType.GateSwitch) {
+      this.type = TileType.GateSwitch
+      this.kind = SwitchKind.Gate
+    } else if (this.tile === TileType.ConveyorSwitch) {
+      this.type = TileType.ConveyorSwitch
+      this.kind = SwitchKind.Conveyor
       this.anim.play('on')
     }
   }
@@ -320,18 +332,18 @@ export class Switch extends AnimObject {
     if (this.cell.number !== undefined) this.number = parseInt(this.cell.number, 10) || 0
   }
   place(map: GameMap, c: number, r: number) {
-    if (this.kind !== 2) this.anim.play('off', false)
+    if (this.kind !== SwitchKind.Conveyor) this.anim.play('off', false)
     super.place(map, c, r)
     this.pressed = false
     this.was = false
   }
   getRect(): Rect {
     const R = super.getRect()
-    if (this.kind === 1) return { x: single(R.x + 3.0), y: single(R.y + 29.0), w: single(R.w - 6.0), h: 2 }
+    if (this.kind === SwitchKind.Gate) return { x: single(R.x + 3.0), y: single(R.y + 29.0), w: single(R.w - 6.0), h: 2 }
     return { x: R.x, y: single(R.y + 2.0), w: R.w, h: single(R.h - 2.0) }
   }
   onContact(rec: Rec) {
-    if (this.kind === 1 && rec.other.isSolid && rec.other.collidesWithSolids) this.pressed = true
+    if (this.kind === SwitchKind.Gate && rec.other.isSolid && rec.other.collidesWithSolids) this.pressed = true
   }
   touchedByGranny(_o: GameObject) {
     this.pressed = true
@@ -347,12 +359,12 @@ export class Switch extends AnimObject {
   }
   /** 0x457110 */
   private switchOn() {
-    if (this.kind === 0) {
+    if (this.kind === SwitchKind.Cage) {
       const list = this.game.cages[this.number] ?? []
       for (const c of list) c.open()
       this.game.cages[this.number] = []
       if (this.anim.cur?.name !== 'on') this.anim.play('on')
-    } else if (this.kind === 1) {
+    } else if (this.kind === SwitchKind.Gate) {
       this.game.showTipOnce('/tips/tips/gate')
       for (const gt of this.game.gates[this.number] ?? []) gt.unlock()
       if (this.anim.cur?.name !== 'on') this.anim.play('on')
@@ -363,7 +375,7 @@ export class Switch extends AnimObject {
   }
   /** 0x4559b0: a gate switch let go locks its gates again */
   private switchOff() {
-    if (this.kind !== 1) return
+    if (this.kind !== SwitchKind.Gate) return
     for (const gt of this.game.gates[this.number] ?? []) gt.lock()
     this.anim.play('off')
   }
@@ -435,37 +447,37 @@ export class Cage extends MovingObject {
     0x4534b0 (its animation is the level skin's <crumbling>). Stood on from above, over its middle half: crumbles, is gone for
     crumbled_time, then waits respawning_time and comes back. */
 export class CrumblingTile extends AnimObject {
-  st = 0 // +0x5c: 0 whole, 1 crumbling, 2 crumbled, 3 coming back
+  st = CrumbleState.Whole // +0x5c
   crumbleT = 0
   crumbled = 0 // +0x64
   respawning = 0 // +0x68
   constructor() {
     super()
     this.isSolid = true
-    this.type = 54
+    this.type = TileType.Crumbling
   }
   init() {
     const a = this.game.data.types[this.tile]?.attrs ?? {}
     this.respawning = single(parseFloat(a.respawning_time ?? '50'))
     this.crumbled = single(parseFloat(a.crumbled_time ?? '50'))
-    this.st = 0
+    this.st = CrumbleState.Whole
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
     this.build(this.game.data.skinSets?.crumbling ?? 'pirate_crumbling')
-    this.st = 0
+    this.st = CrumbleState.Whole
     this.anim.play('idle')
     this.isSolid = true
   }
   onContact(rec: Rec) {
     super.onContact(rec)
     const o = rec.other
-    if (this.isSolid && o.collidesWithSolids && rec.side === 3) {
+    if (this.isSolid && o.collidesWithSolids && rec.side === Side.Top) {
       const R = this.getRect(),
         O = o.getRect(),
         half = single(R.w * 0.5)
-      if (Math.abs(single(R.x + half) - single(O.x + O.w * 0.5)) < half && this.st === 0) {
-        this.st = 1
+      if (Math.abs(single(R.x + half) - single(O.x + O.w * 0.5)) < half && this.st === CrumbleState.Whole) {
+        this.st = CrumbleState.Crumbling
         this.anim.play('crumbling')
       }
     }
@@ -473,19 +485,19 @@ export class CrumblingTile extends AnimObject {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     GameObject.prototype.update.call(this, g, dt)
     this.crumbleT = single(this.crumbleT - dt)
-    if (this.st === 2) {
+    if (this.st === CrumbleState.Crumbled) {
       if (this.crumbleT <= 0) {
-        this.st = 3
+        this.st = CrumbleState.Returning
         this.crumbleT = this.respawning
       }
-    } else if (this.st === 3 && this.crumbleT <= 0) {
-      this.st = 0
+    } else if (this.st === CrumbleState.Returning && this.crumbleT <= 0) {
+      this.st = CrumbleState.Whole
       this.anim.play('idle')
       this.isSolid = true
     }
-    if (!this.anim.advance(dt, false) && this.st === 1) {
+    if (!this.anim.advance(dt, false) && this.st === CrumbleState.Crumbling) {
       this.crumbleT = this.crumbled
-      this.st = 2
+      this.st = CrumbleState.Crumbled
       this.anim.play('crumbled')
       this.isSolid = false
     }
@@ -510,13 +522,13 @@ export class ConveyorBelt extends AnimObject {
   }
   init() {
     this.build(this.game.data.types[this.tile]?.set ?? 'conveyor')
-    if (this.tile === 85) {
+    if (this.tile === TileType.ConveyorLeft) {
       this.startDir = -1
-      this.type = 0x55
+      this.type = TileType.ConveyorLeft
       this.anim.play('left')
-    } else if (this.tile === 86) {
+    } else if (this.tile === TileType.ConveyorRight) {
       this.startDir = 1
-      this.type = 0x56
+      this.type = TileType.ConveyorRight
       this.anim.play('right')
     }
   }
@@ -534,7 +546,7 @@ export class ConveyorBelt extends AnimObject {
     this.touched = false
   }
   typeId() {
-    return 0x42
+    return TileType.Conveyor
   }
   getRect(): Rect {
     return { x: single(this.col * 32.0), y: single(this.row * 32.0), w: 32, h: 32 }
@@ -547,7 +559,7 @@ export class ConveyorBelt extends AnimObject {
     const o = rec.other
     if (this.isSolid && o.collidesWithSolids) {
       this.contacts.push(rec)
-      if (rec.side === 3) {
+      if (rec.side === Side.Top) {
         o.setBottom(this.getRect().y)
         if (o.ridesPlatforms) o.setExt(this.getVel())
       }
@@ -581,11 +593,11 @@ export class ConveyorBelt extends AnimObject {
 /** LockedDoor (tile 17): slot 0 0x450700 (+ the key's flying animation <keyanim>), slot 2 0x450830, slot 29 0x4508c0, slot 34
     0x4506b0. Granny holding the key (item 1) sends it flying into the lock (a UsingObject, yellow sparks); 0x4507f0 unlocks. */
 export class LockedDoor extends AnimObject {
-  st = 0 // +0x60: 0 locked, 1 opening, 2 open
+  st = DoorState.Locked // +0x60
   keyAnim!: AnimSet // +0x5c
   constructor() {
     super()
-    this.type = 0x11
+    this.type = TileType.LockedDoor
   }
   init() {
     const t = this.game.data.types[this.tile]
@@ -599,36 +611,36 @@ export class LockedDoor extends AnimObject {
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.st = 0
+    this.st = DoorState.Locked
     this.isSolid = true
     this.reportsTouches = true
     this.anim.play('locked')
   }
   touchedByGranny(o: GameObject) {
     const gr = o as Grandma
-    if (this.st !== 0 || gr.item !== 1) return
+    if (this.st !== DoorState.Locked || gr.item !== Item.Key) return
     const from = vector(gr.x, single(gr.y - 32.0), 0)
     const to = vector(single(this.col * 32.0 + 16.0), single(16.0 + this.row * 32.0), 0)
     this.game.useItemOn(this.keyAnim, this, gr.itemSpawner, from, to, single(20), this.game.img('fx_yellow'))
     gr.dropItem(false)
   }
   unlock() {
-    if (this.st === 0) {
-      this.st = 1
+    if (this.st === DoorState.Locked) {
+      this.st = DoorState.Opening
       this.anim.play('unlock')
     }
   }
   isLocked() {
-    return this.st === 0
+    return this.st === DoorState.Locked
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
-    if (this.st === 0) this.anim.advance(dt, true)
-    else if (this.st === 1 && !this.anim.advance(dt, false)) {
-      this.st = 2
+    if (this.st === DoorState.Locked) this.anim.advance(dt, true)
+    else if (this.st === DoorState.Opening && !this.anim.advance(dt, false)) {
+      this.st = DoorState.Open
       this.isSolid = false
     }
-    if (this.st !== 2) this.drawAnim(g)
+    if (this.st !== DoorState.Open) this.drawAnim(g)
     return true
   }
 }
@@ -636,11 +648,11 @@ export class LockedDoor extends AnimObject {
 /** Gate (tile 83): slot 0 0x454130, slot 2 0x454300, slot 14 0x459a40 (pushes what it closes on out sideways), slot 33
     0x4542c0 (<number>), slot 34 0x459ec0. A gate switch held down opens its gates; let go, they close. */
 export class Gate extends AnimObject {
-  st = 0 // +0x58: 0 locked, 1 opening, 2 open, 3 closing
+  st = DoorState.Locked // +0x58
   number = 0 // +0x64
   constructor() {
     super()
-    this.type = 0x53
+    this.type = TileType.Gate
   }
   init() {
     this.build(this.game.data.types[this.tile]?.set ?? 'gate')
@@ -655,18 +667,18 @@ export class Gate extends AnimObject {
     this.reportsTouches = true
     this.isSolid = true
     this.anim.play('locked')
-    this.st = 0
+    this.st = DoorState.Locked
     ;(this.game.gates[this.number] ??= []).push(this)
   }
   unlock() {
-    if (this.st === 0) {
-      this.st = 1
+    if (this.st === DoorState.Locked) {
+      this.st = DoorState.Opening
       this.anim.play('unlock')
     }
   }
   lock() {
-    if (this.st !== 0) {
-      this.st = 3
+    if (this.st !== DoorState.Locked) {
+      this.st = DoorState.Closing
       this.anim.play('locking')
     }
   }
@@ -695,18 +707,18 @@ export class Gate extends AnimObject {
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
-    if (this.st === 0) this.anim.advance(dt, true)
-    else if (this.st === 1) {
+    if (this.st === DoorState.Locked) this.anim.advance(dt, true)
+    else if (this.st === DoorState.Opening) {
       if (!this.anim.advance(dt, false)) {
-        this.st = 2
+        this.st = DoorState.Open
         this.isSolid = false
       }
-    } else if (this.st === 3 && !this.anim.advance(dt, false)) {
-      this.st = 0
+    } else if (this.st === DoorState.Closing && !this.anim.advance(dt, false)) {
+      this.st = DoorState.Locked
       this.isSolid = true
       this.anim.play('locked')
     }
-    if (this.st !== 2) this.drawAnim(g)
+    if (this.st !== DoorState.Open) this.drawAnim(g)
     return true
   }
 }
@@ -716,18 +728,18 @@ export class Gate extends AnimObject {
 export class AirJet extends MapObject {
   constructor() {
     super()
-    this.type = 0x3e
+    this.type = TileType.AirJet
     this.reportsTouches = true
   }
   typeId() {
-    return 0x3e
+    return TileType.AirJet
   }
   solidQ() {
     return false
   }
   touchedByGranny(o: GameObject) {
     const gr = o as Grandma
-    if (gr.sub === 4) gr.setExt({ x: 0, y: single(-6), z: 0 })
+    if (gr.sub === GrannySub.UmbrellaFloat) gr.setExt({ x: 0, y: single(-6), z: 0 })
   }
 }
 
@@ -740,7 +752,7 @@ export class AirJetBase extends AnimObject {
   touched = false // +0x59
   constructor() {
     super()
-    this.type = 0x3d
+    this.type = TileType.AirJetBase
     this.collidesWithSolids = false
     this.isSolid = false
     this.reportsTouches = true
@@ -757,7 +769,7 @@ export class AirJetBase extends AnimObject {
     this.anim.play('idle')
   }
   typeId() {
-    return 0x3d
+    return TileType.AirJetBase
   }
   solidQ() {
     return false
@@ -768,7 +780,7 @@ export class AirJetBase extends AnimObject {
   }
   touchedByGranny(o: GameObject) {
     const gr = o as Grandma
-    if (gr.sub === 4) {
+    if (gr.sub === GrannySub.UmbrellaFloat) {
       // floating over it: held at most 2 ticks' travel above its bottom, carried up
       const R = this.getRect()
       const v = R.h + R.y - (gr.lastDt + gr.lastDt)
@@ -778,13 +790,13 @@ export class AirJetBase extends AnimObject {
       // jet's left has already been recorded as under her feet before this lift; next frame she would count as landed,
       // stand, lose the float and drop. Forget floor this lift has carried her clear of, as when coming from the right.
       const bottom = single(gr.getRect().h + gr.getRect().y)
-      gr.contacts = gr.contacts.filter(c => !(c.side === 4 && c.other.isSolid && c.other.getRect().y > bottom))
+      gr.contacts = gr.contacts.filter(c => !(c.side === Side.Bottom && c.other.isSolid && c.other.getRect().y > bottom))
     }
     if (!this.active) {
-      if (gr.item === 2) {
+      if (gr.item === Item.Umbrella) {
         if (this.anim.sound) playTable(this.anim.sound, 'blow', rand)
-        gr.state = 1
-        gr.sub = 6
+        gr.state = CharState.Action
+        gr.sub = GrannySub.JetUnfold
         gr.setAnim('umbrella_unfold') // 0x418850
         this.active = true
       } else if (this.anim.sound) playTable(this.anim.sound, 'noumbrella', rand)
@@ -807,12 +819,12 @@ export class AirJetBase extends AnimObject {
     gate she touched last frame) goes in ("opening", the count drops); when the last one is in it unlocks ("unlock") and opens,
     and the cats inside come out where they are, idle. */
 export class CatGate extends AnimObject {
-  st = 0 // +0x5c: 0 locked, 1 unlocking, 2 open, 4 a cat went in, 5 the last cat went in
+  st = CatGateState.Locked // +0x5c
   cats: Character[] = [] // +0x60..+0x68
   need = 0 // +0x74
   constructor() {
     super()
-    this.type = 0x52
+    this.type = TileType.CatGate
     this.isSolid = true
     this.reportsTouches = true
   }
@@ -825,18 +837,18 @@ export class CatGate extends AnimObject {
     this.need = parseInt(this.cell.cats_to_open ?? '0', 10) || 0
   }
   typeId() {
-    return 0x52
+    return TileType.CatGate
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
     this.reportsTouches = true
     this.isSolid = true
     this.anim.play('locked')
-    this.st = 0
+    this.st = CatGateState.Locked
     this.cats = []
   }
   isClosed() {
-    return this.st === 0
+    return this.st === CatGateState.Locked
   }
   /** slot 14 0x459890: its own push, not MapObject's (no snapping inside, no bounce, no blocked flags, no touch call): while
       it is solid, a mover that collides with solids is kept 2 px into its sides, on its top, or under it */
@@ -846,23 +858,23 @@ export class CatGate extends AnimObject {
     if (!this.isSolid || !o.collidesWithSolids) return
     this.contacts.push(rec)
     switch (rec.side) {
-      case 1:
+      case Side.Left:
         if (0 < o.getVel().x) o.setRight(single(T.x + 2.0))
         break
-      case 2:
+      case Side.Right:
         if (o.getVel().x < 0) o.setLeft(single(T.w + T.x - 2.0))
         break
-      case 3:
+      case Side.Top:
         if (!(o.getVel().y < 0) && 0 <= rec.a && rec.a <= T.w) o.setBottom(T.y)
         break // T.w - 0.0 (0x4c4850)
-      case 4:
+      case Side.Bottom:
         o.setTop(single(T.h + T.y))
         break
     }
   }
   /** 0x454120 (a retry with the gate open): open at once */
   setOpen() {
-    this.st = 2
+    this.st = CatGateState.Open
     this.isSolid = false
     this.reportsTouches = false
   }
@@ -878,41 +890,41 @@ export class CatGate extends AnimObject {
     if (!this.cats.includes(cat)) this.cats.push(cat)
     cat.intoGate(this)
     this.anim.play('opening')
-    this.st = 4
+    this.st = CatGateState.CatIn
     if (this.cats.length === this.need) {
       this.reportsTouches = false
-      this.st = 5
+      this.st = CatGateState.LastCatIn
     }
   }
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
     switch (this.st) {
-      case 0:
+      case CatGateState.Locked:
         this.anim.advance(dt, true)
         break
-      case 1:
+      case CatGateState.Unlocking:
         if (!this.anim.advance(dt, false)) {
-          this.st = 2
+          this.st = CatGateState.Open
           this.isSolid = false
           for (const c of this.cats) (c as unknown as { idleHere(): void }).idleHere()
           this.cats = []
         }
         break
-      case 4:
+      case CatGateState.CatIn:
         if (!this.anim.advance(dt, false)) {
-          this.st = 0
+          this.st = CatGateState.Locked
           this.anim.play('locked')
         }
         break
-      case 5:
+      case CatGateState.LastCatIn:
         if (!this.anim.advance(dt, false)) {
-          this.st = 1
+          this.st = CatGateState.Unlocking
           this.anim.play('unlock')
         }
         break
     }
-    if (this.st !== 2) this.drawAnim(g)
-    if (this.st === 0 || this.st === 4 || this.st === 5) {
+    if (this.st !== CatGateState.Open) this.drawAnim(g)
+    if (this.st === CatGateState.Locked || this.st === CatGateState.CatIn || this.st === CatGateState.LastCatIn) {
       const s = String(this.need - this.cats.length)
       this.game.text.draw(s, this.col * 32 + 0x12, this.row * 32, 1, undefined, 'catDoor')
     }
@@ -929,7 +941,7 @@ export class LightSwitch extends AnimObject {
   cool = 0 // +0x60
   constructor() {
     super()
-    this.type = 29
+    this.type = TileType.LightSwitch
   }
   init() {
     const t = this.game.data.types[this.tile]

@@ -7,6 +7,7 @@ import { Cat, Grandma } from './actors.ts'
 import { StringEffect, vector } from './fx.ts'
 import { TextLayer } from './text.ts'
 import { playTable } from '../audio.ts'
+import { CharState, ExitState, FlowerState, GrannySub, SuperFlowerState, TileType } from './codes.ts'
 
 /** The objects draw their animation at (col*32+16, (row+1)*32). */
 export abstract class AnimObject extends MapObject {
@@ -27,7 +28,7 @@ export abstract class AnimObject extends MapObject {
 
 /** BonusFlower (type 18) 0x450a40.. */
 export class BonusFlower extends AnimObject {
-  st = 0 // +0x68
+  st = FlowerState.Seed // +0x68
   first = true // +0x59 (first bloom gives points)
   visible = true // +0x58
   picked = false // +0x60
@@ -37,12 +38,12 @@ export class BonusFlower extends AnimObject {
     super()
     this.reportsTouches = true
     this.lateUpdate = true
-    this.type = 0x12
+    this.type = TileType.BonusFlower
   }
   init() {
     this.build('bonusflower')
     this.anim.play('seed')
-    this.st = 0
+    this.st = FlowerState.Seed
     this.first = true
     this.visible = true
     this.picked = false
@@ -50,9 +51,9 @@ export class BonusFlower extends AnimObject {
   /** 0x4509d0 */
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    if (this.st === 0 || this.st === 4) {
+    if (this.st === FlowerState.Seed || this.st === FlowerState.TrampledSeed) {
       this.anim.play('seed')
-      this.st = 0
+      this.st = FlowerState.Seed
       this.first = true
       this.visible = true
       this.picked = false
@@ -62,7 +63,7 @@ export class BonusFlower extends AnimObject {
   /** 0x450b60 (a picked flower after a retry): its colour shown again without its sound, picked */
   regrow() {
     this.anim.play(['blue', 'pink', 'yellow'][this.color] ?? 'blue', false)
-    this.st = 2
+    this.st = FlowerState.Flower
   }
   /** 0x450f40 */
   getRect(): Rect {
@@ -71,10 +72,10 @@ export class BonusFlower extends AnimObject {
   }
   /** slot 29 0x456430 */
   touchedByGranny(_g: GameObject) {
-    if (this.st !== 0) return
+    if (this.st !== FlowerState.Seed) return
     const m = this.map!
     const total = m.flowers.length
-    this.st = 1
+    this.st = FlowerState.Growing
     m.picked++
     if (m.picked === total) this.game.activateSuperFlowers()
     this.picked = true
@@ -98,24 +99,24 @@ export class BonusFlower extends AnimObject {
     if (t === -1) this.visible = false
     this.timer = t
     if (!this.picked) {
-      this.st = 4
+      this.st = FlowerState.TrampledSeed
       return
     }
     this.anim.play(['blue_die', 'pink_die', 'yellow_die'][this.color] ?? 'blue_die')
-    this.st = 3
+    this.st = FlowerState.Trampled
   }
   /** 0x450bd0 */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
     switch (this.st) {
-      case 0:
+      case FlowerState.Seed:
         this.anim.advance(dt, true)
         break
-      case 1:
+      case FlowerState.Growing:
         if (!this.anim.advance(dt, false)) {
           this.color = rand() % 3
           this.anim.play(['blue', 'pink', 'yellow'][this.color], this.first) // 0x450cd1: its sound only on the first bloom
-          this.st = 2
+          this.st = FlowerState.Flower
           if (this.first) {
             this.first = false
             // a "heart" rising from the bottom of the tile (acceleration -0.04 px/tick^2), then the flower counts
@@ -124,19 +125,19 @@ export class BonusFlower extends AnimObject {
           }
         }
         break
-      case 2:
+      case FlowerState.Flower:
         this.anim.advance(dt, true)
         break
-      case 3:
+      case FlowerState.Trampled:
         this.timer = single(this.timer - dt)
         if (this.timer < 0) {
-          this.st = 1
+          this.st = FlowerState.Growing
           this.anim.play('grow')
         } else if (!this.anim.advance(dt, false)) return this.visible
         break
-      case 4:
+      case FlowerState.TrampledSeed:
         this.timer = single(this.timer - dt)
-        if (this.timer < 0) this.st = 0
+        if (this.timer < 0) this.st = FlowerState.Seed
         return true
     }
     this.drawAnim(g)
@@ -147,19 +148,19 @@ export class BonusFlower extends AnimObject {
 /** SuperBonusFlower (type 21) */
 export class SuperFlower extends AnimObject {
   active = false // +0x58
-  st = 0 // +0x64
+  st = SuperFlowerState.Seed // +0x64
   t = 0 // +0x5c
   heartT = 0 // +0x6c
   bursts = 0 // +0x68
   constructor() {
     super()
     this.reportsTouches = true
-    this.type = 0x15
+    this.type = TileType.SuperBonusFlower
   }
   init() {
     this.build('superbonus')
     this.anim.play('seed')
-    this.st = 0
+    this.st = SuperFlowerState.Seed
     this.anim.advance(single((rand() / 32767) * this.anim.length()), true)
     this.active = false
   }
@@ -167,7 +168,7 @@ export class SuperFlower extends AnimObject {
     super.place(map, c, r)
     this.anim.play('seed')
     this.active = false
-    this.st = 0
+    this.st = SuperFlowerState.Seed
   }
   /** 0x451e30 */
   activate() {
@@ -179,15 +180,15 @@ export class SuperFlower extends AnimObject {
   }
   /** slot 29 0x451fe0 */
   touchedByGranny(_g: GameObject) {
-    if (this.active && this.st === 0) {
-      this.st = 1
+    if (this.active && this.st === SuperFlowerState.Seed) {
+      this.st = SuperFlowerState.Growing
       this.anim.play('grow')
     }
   }
   /** 0x452020 */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
-    if (this.st === 0) {
+    if (this.st === SuperFlowerState.Seed) {
       this.t = single(this.t - dt)
       if (this.active && this.t < 0) {
         // every 30 ticks while it can be picked: a "bonus_point" sparkle drifting down from (x+16, y+24)
@@ -195,17 +196,17 @@ export class SuperFlower extends AnimObject {
         this.game.animEffect('bonus_point', vector(32.0 * this.col + 16.0, this.row * 32.0 + 24.0), vector(), vector(0, 0.02, 0))
       }
       this.anim.advance(dt, true)
-    } else if (this.st === 1) {
+    } else if (this.st === SuperFlowerState.Growing) {
       if (!this.anim.advance(dt, false)) {
         this.anim.play('idle')
-        this.st = 2
+        this.st = SuperFlowerState.Flower
         this.game.hud.addScore(1000)
         this.heartT = 0
         this.bursts = 0
       }
       this.drawAnim(g)
       return true
-    } else if (this.st === 2) {
+    } else if (this.st === SuperFlowerState.Flower) {
       // three bursts of five hearts; the counter drops by 1 per frame (not per tick), and the last heart's 30 + rand*30 wins
       this.heartT = single(this.heartT - 1.0)
       if (this.heartT < 0 && this.bursts < 3) {
@@ -250,7 +251,7 @@ export class CatDoor extends AnimObject {
   constructor() {
     super()
     this.reportsTouches = true
-    this.type = 0x10
+    this.type = TileType.CatDoor
   }
   init() {
     this.build('catdoor')
@@ -306,22 +307,22 @@ export class CatDoor extends AnimObject {
 
 /** Exit flower (type 15) */
 export class ExitFlower extends AnimObject {
-  st = 0
+  st = ExitState.Seed
   arrowT = 0 // +0x5c
   constructor() {
     super()
-    this.type = 0x0f
+    this.type = TileType.Exit
     this.lateUpdate = true
   }
   init() {
     this.build('exit')
     this.anim.play('seed')
-    this.st = 0
+    this.st = ExitState.Seed
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
     this.anim.play('seed')
-    this.st = 0
+    this.st = ExitState.Seed
     this.reportsTouches = false
   }
   /** 0x4502a0 */
@@ -331,17 +332,17 @@ export class ExitFlower extends AnimObject {
   }
   /** slot 54 0x4449d0: open at once ("idle", touchable) */
   open() {
-    this.st = 2
+    this.st = ExitState.Open
     this.anim.play('idle')
     this.reportsTouches = true
   }
   /** slot 29 0x4501b0 */
   touchedByGranny(gr: GameObject) {
     const g = gr as Grandma
-    if (this.st === 2 && g.sub !== 13) {
-      g.state = 1
-      g.sub = 13
-      this.st = 3
+    if (this.st === ExitState.Open && g.sub !== GrannySub.Inside) {
+      g.state = CharState.Action
+      g.sub = GrannySub.Inside
+      this.st = ExitState.Entered
       this.anim.play('exit')
     }
   }
@@ -357,31 +358,31 @@ export class ExitFlower extends AnimObject {
   update(g: CanvasRenderingContext2D, dt: number): boolean {
     super.update(g, dt)
     switch (this.st) {
-      case 0:
+      case ExitState.Seed:
         this.anim.advance(dt, true)
         if (this.game.rescued) {
           this.anim.play('grow')
-          this.st = 1
+          this.st = ExitState.Grow
         }
         break
-      case 1:
+      case ExitState.Grow:
         this.arrowT = single(90)
         this.arrow(g, dt)
         if (!this.anim.advance(dt, false)) {
           this.anim.play('idle')
           this.reportsTouches = true
-          this.st = 2
+          this.st = ExitState.Open
         }
         break
-      case 2:
+      case ExitState.Open:
         this.arrow(g, dt)
         this.anim.advance(dt, true)
         break
-      case 3:
+      case ExitState.Entered:
         if (!this.anim.advance(dt, false)) {
           this.game.levelComplete()
           this.anim.play('idle')
-          this.st = 2
+          this.st = ExitState.Open
         }
         break
     }
@@ -393,7 +394,7 @@ export class ExitFlower extends AnimObject {
 export class GrannySpawn extends MapObject {
   constructor() {
     super()
-    this.type = 8
+    this.type = TileType.GrannySpawn
   }
   /** 0x44f400 */
   place(map: GameMap, c: number, r: number) {
@@ -412,7 +413,7 @@ export class CatSpawn extends MapObject {
   pending = true // +0x5c: its cat is still to be rescued (cleared when the cat is home)
   constructor() {
     super()
-    this.type = 9
+    this.type = TileType.CatSpawn
   }
   /** 0x44f4d0: registered with the map; a cat only while it has not been rescued */
   place(map: GameMap, c: number, r: number) {

@@ -8,17 +8,10 @@ import { Character, type Grandma } from './actors.ts'
 import type { GameMap, MapObject, LandTile, GameObject } from './world.ts'
 import type { Rect } from './geom.ts'
 import { vector } from './fx.ts'
+import { ActorKind, AgentMode, CharState, CrumbleState, GrannySub, Item, Move, TileType } from './codes.ts'
 
 const COLS = 20,
   ROWS = 14
-/** move types per cell (+0x960): 1 walk, 2 fall, 3 ladder, 4 bars */
-const enum Mv {
-  None = 0,
-  Walk = 1,
-  Fall = 2,
-  Ladder = 3,
-  Bars = 4,
-}
 
 export type AgentDef = {
   set: string
@@ -37,7 +30,7 @@ export class Agent extends Character {
     const r = super.getRect()
     return { x: r.x, y: single(r.y + 1.0), w: r.w, h: single(r.h - 1.0) }
   }
-  mode = 0 // +0xe14: 0 normal, 1 held in a hole, 3 squished, 5 shoving, 8 bog, 9 flung, 10 dog bone
+  mode = AgentMode.Normal // +0xe14
   respawnT = single(-1) // +0xe20
   unusedClock = single(450) // +0xe0c
   spotted = false // +0xe34
@@ -51,7 +44,7 @@ export class Agent extends Character {
   hole: LandTile | null = null
   def: AgentDef
   /* pathfinder tables (0x46a000 clears them) */
-  moves = new Uint8Array(COLS * ROWS) // +0x960
+  moves = new Uint8Array(COLS * ROWS) // +0x960: per cell, the Move it is reached by
   link = new Int16Array(COLS * ROWS * 2)
 
   constructor(spawn: MapObject, def: AgentDef) {
@@ -80,7 +73,7 @@ export class Agent extends Character {
     this.climbUp = single(this.def.climbUp)
     this.unusedClock = single(450)
     this.facing = 0.5 < rand() / 32767
-    this.state = 7
+    this.state = CharState.WarpIn
     this.setAnim('warpin')
     const p = this.spawn.spawnPos()
     this.x = p.x
@@ -116,7 +109,7 @@ export class Agent extends Character {
     return !!o && o.isLadder
   }
   private barsAt(o: MapObject | null) {
-    return !!o && this.usesMonkeyBars && o.typeId() === 5
+    return !!o && this.usesMonkeyBars && o.typeId() === TileType.MonkeyBars
   }
   /** a diagonal floor counts as missing when it is not solid, not a ladder, and the rect inside it (x,y + 3*dt, w,h - 6*dt) is free
       (asm 0x46a4f0..0x46a572: the same cell for the solid and ladder tests; the rect's start is passed) */
@@ -127,7 +120,7 @@ export class Agent extends Character {
     const inset = { x: single(R.x + k * 3), y: single(R.y + k * 3), w: single(R.w - k * 6), h: single(R.h - k * 6) }
     return !this.floor(d) && !this.ladder(d) && this.map!.col.isFree(inset, true) // asm 0x46a561: push 1 (the start-cell check pushes 0)
   }
-  findPath(tx: number, ty: number, startType: number): boolean {
+  findPath(tx: number, ty: number, startType: Move): boolean {
     this.moves.fill(0)
     this.link.fill(-1)
     // asm 0x46a126..: cells from x and (y - 16), truncated then >> 5 (cellOf), for both the agent and the target
@@ -142,13 +135,13 @@ export class Agent extends Character {
     let belowOpen = !below || (!this.floor(below) && !this.ladder(below)) // the floor below uses slot 0x98
     if (belowOpen) belowOpen = this.map!.col.isFree({ x: sc * 32 + 1, y: sr * 32 + 33, w: 30, h: 30 })
     let st = startType
-    if (hereOpen && belowOpen) st = Mv.Fall
-    else if (st === 3 && ((below && (this.floor(below) || this.ladder(below))) || hereOpen)) st = Mv.Walk
-    if (this.usesMonkeyBars && here && here.typeId() === 5) st = Mv.Bars
+    if (hereOpen && belowOpen) st = Move.Fall
+    else if (st === Move.Ladder && ((below && (this.floor(below) || this.ladder(below))) || hereOpen)) st = Move.Walk
+    if (this.usesMonkeyBars && here && here.typeId() === TileType.MonkeyBars) st = Move.Bars
     const idx = (c: number, r: number) => r + c * ROWS
     this.moves[idx(sc, sr)] = st
     const q: number[] = [sc, sr]
-    const add = (c: number, r: number, from: number, t: number) => {
+    const add = (c: number, r: number, from: number, t: Move) => {
       this.moves[idx(c, r)] = t
       this.link[idx(c, r) * 2] = (from % 0x10000) >> 8
       this.link[idx(c, r) * 2 + 1] = from & 0xff
@@ -172,51 +165,51 @@ export class Agent extends Character {
         DD = this.cell(c, r + 2),
         H = this.cell(c, r),
         U = this.cell(c, r - 1)
-      if (t === Mv.Walk || t === Mv.Ladder || t === Mv.Bars) {
+      if (t === Move.Walk || t === Move.Ladder || t === Move.Bars) {
         for (const [nc, side, diag] of [
           [c - 1, L, DL],
           [c + 1, R, DR],
         ] as [number, MapObject | null, MapObject | null][]) {
           if (nc < 0 || nc > 19 || this.moves[idx(nc, r)]) continue
           if (side && this.solid(side) && !this.barsAt(side) && !this.ladder(side)) continue
-          let mt: number = Mv.Walk
+          let mt: Move = Move.Walk
           let open = this.noFloor(diag)
-          if (!open && r === gr && diag?.typeId() === 7 && side?.typeId() === 5) open = true
+          if (!open && r === gr && diag?.typeId() === TileType.Lava && side?.typeId() === TileType.MonkeyBars) open = true
           if (open) {
-            if (this.barsAt(side)) mt = Mv.Bars
-            else if (this.canClimb && this.ladder(side)) mt = Mv.Ladder
-            else if (this.plansFalls) mt = Mv.Fall
+            if (this.barsAt(side)) mt = Move.Bars
+            else if (this.canClimb && this.ladder(side)) mt = Move.Ladder
+            else if (this.plansFalls) mt = Move.Fall
             else continue
           }
           add(nc, r, me, mt)
         }
       }
-      if (t === Mv.Walk || t === Mv.Ladder) {
+      if (t === Move.Walk || t === Move.Ladder) {
         if (r - 1 >= 0 && !this.moves[idx(c, r - 1)] && this.ladder(H) && this.canClimb) {
           const UU = U
-          add(c, r - 1, me, !UU || (!this.solid(UU) && !this.ladder(UU)) ? Mv.Walk : Mv.Ladder)
+          add(c, r - 1, me, !UU || (!this.solid(UU) && !this.ladder(UU)) ? Move.Walk : Move.Ladder)
         }
         if (r + 1 < ROWS && !this.moves[idx(c, r + 1)] && (this.ladder(H) || this.ladder(D)) && !this.solid(D)) {
-          let mt = 0
-          if (!DD || (!this.solid(DD) && !this.ladder(DD))) mt = Mv.Fall
-          else if (this.solid(DD)) mt = Mv.Walk
-          else if (this.canClimb) mt = Mv.Ladder
+          let mt: Move = Move.None
+          if (!DD || (!this.solid(DD) && !this.ladder(DD))) mt = Move.Fall
+          else if (this.solid(DD)) mt = Move.Walk
+          else if (this.canClimb) mt = Move.Ladder
           if (mt) add(c, r + 1, me, mt)
         }
       }
-      if (t === Mv.Bars && r + 1 < ROWS && !this.moves[idx(c, r + 1)]) {
-        let mt = 0
-        if (D && D.typeId() === 5) mt = Mv.Bars
-        else if (D && this.ladder(D)) mt = Mv.Ladder
-        else if (DD && this.solid(DD)) mt = Mv.Walk
-        else if (!D || !this.solid(D)) mt = Mv.Fall
+      if (t === Move.Bars && r + 1 < ROWS && !this.moves[idx(c, r + 1)]) {
+        let mt: Move = Move.None
+        if (D && D.typeId() === TileType.MonkeyBars) mt = Move.Bars
+        else if (D && this.ladder(D)) mt = Move.Ladder
+        else if (DD && this.solid(DD)) mt = Move.Walk
+        else if (!D || !this.solid(D)) mt = Move.Fall
         if (mt) add(c, r + 1, me, mt)
       }
-      if (t === Mv.Fall && r + 1 < ROWS && !this.moves[idx(c, r + 1)] && (!D || (!this.solid(D) && !this.ladder(D)))) {
-        let mt: number = Mv.Fall
-        if (this.usesMonkeyBars && D && D.typeId() === 5) mt = Mv.Bars
-        else if (DD && this.solid(DD)) mt = Mv.Walk
-        else if (DD && this.ladder(DD)) mt = Mv.Ladder
+      if (t === Move.Fall && r + 1 < ROWS && !this.moves[idx(c, r + 1)] && (!D || (!this.solid(D) && !this.ladder(D)))) {
+        let mt: Move = Move.Fall
+        if (this.usesMonkeyBars && D && D.typeId() === TileType.MonkeyBars) mt = Move.Bars
+        else if (DD && this.solid(DD)) mt = Move.Walk
+        else if (DD && this.ladder(DD)) mt = Move.Ladder
         add(c, r + 1, me, mt)
       }
     }
@@ -251,7 +244,7 @@ export class Agent extends Character {
     // 0x469ec0: the cell it stands in (x, y - 16) has a cage on it (+0x44): it stands still (+0xe57)
     const here = this.map!.col.cell(Math.trunc(ftol(this.x) / 32), Math.trunc((ftol(this.y) - 16) / 32))
     if (here && here.caged >= 0) {
-      this.setState(2)
+      this.setState(CharState.Idle)
       this.inCage = true
       return
     }
@@ -260,9 +253,9 @@ export class Agent extends Character {
     if (!gr) return
     let ok = false
     const d = Math.sqrt((gr.x - this.x) ** 2 + (gr.y - this.y) ** 2 + (gr.z - this.z) ** 2)
-    if (16 < single(d)) ok = this.findPath(gr.x, gr.y, this.state === 8 ? 3 : 1)
+    if (16 < single(d)) ok = this.findPath(gr.x, gr.y, this.state === CharState.Ladder ? Move.Ladder : Move.Walk)
     this.found = ok // +0xe54
-    if (this.mode === 1) return
+    if (this.mode === AgentMode.InHole) return
     if (!ok) {
       this.wander()
       return
@@ -275,7 +268,7 @@ export class Agent extends Character {
       ny = single(this.link[i * 2 + 1] * 32 + 32)
     if (ny > this.y + 1.0) this.inD = true
     else if (ny < this.y - 1.0) this.inU = true
-    if (this.state !== 8 || (!this.inD && !this.inU)) {
+    if (this.state !== CharState.Ladder || (!this.inD && !this.inU)) {
       if (nx > this.x) this.inR = true
       else if (nx < this.x) this.inL = true
     }
@@ -284,7 +277,7 @@ export class Agent extends Character {
       when that way is blocked and the other is not */
   wander() {
     const gr = this.game.granny!
-    if (this.state === 8) {
+    if (this.state === CharState.Ladder) {
       if (this.y <= gr.y) this.inD = true
       else this.inU = true
       return
@@ -321,13 +314,13 @@ export class Agent extends Character {
       if (!col.isFree(B)) return true
       if (below && below.isLadder) return true
     }
-    return this.usesMonkeyBars && !!ahead && ahead.typeId() === 5
+    return this.usesMonkeyBars && !!ahead && ahead.typeId() === TileType.MonkeyBars
   }
 
   /* ---------------- slots ---------------- */
   /** the map's respawn points for this kind: Agent uses map+0x4dc, filled by 0x448670 with typeId 12 tiles (AgentRespawn) */
   respawnPoints(): MapObject[] {
-    return this.map!.objects.filter(o => o.typeId() === 12)
+    return this.map!.objects.filter(o => o.typeId() === TileType.AgentRespawn)
   }
   /** slot 47 (Agent 0x4019b0 / SuperAgent 0x4721a0): velocity and acceleration cleared, then a random respawn point
       (rand() % count, 0x448170 / 0x4481a0) or, when the map has none, the agent's own spawn */
@@ -354,15 +347,15 @@ export class Agent extends Character {
     this.x = single(R.w * 0.5 + R.x)
     this.y = (tile.row + 1) * 32
     this.hole = tile
-    this.state = 1
-    this.mode = 1
+    this.state = CharState.Action
+    this.mode = AgentMode.InHole
     this.setAnim('hold')
   }
   /** slot 44 0x403230: the hole refilled on it */
   squish() {
-    if (this.mode === 3) return
-    this.state = 1
-    this.mode = 3
+    if (this.mode === AgentMode.Squished) return
+    this.state = CharState.Action
+    this.mode = AgentMode.Squished
     this.setAnim('squished')
     this.collidesWithSolids = false
     this.reportsTouches = false
@@ -373,28 +366,34 @@ export class Agent extends Character {
   }
   /** slot 46 0x4022c0 */
   canKill() {
-    return !(this.state === 7 || this.state === 13 || this.state === 14 || this.mode === 1 || this.mode === 3)
+    return !(
+      this.state === CharState.WarpIn ||
+      this.state === CharState.Die ||
+      this.state === CharState.Dead ||
+      this.mode === AgentMode.InHole ||
+      this.mode === AgentMode.Squished
+    )
   }
   /** slot 29 0x4024b0 -> slot 48 0x4022f0: Granny touched it; within 6 px of her height it catches her */
   touchedByGranny(g: GameObject) {
-    if (this.mode === 10) return
+    if (this.mode === AgentMode.DogBone) return
     const gr = g as Grandma
     if (this.canKill() && Math.abs(this.y - gr.y) < 6) gr.caught(this, this.def.msg)
   }
   /** 0x4023c0: Granny caught -> "shove" */
   shove() {
-    this.state = 1
-    this.mode = 5
+    this.state = CharState.Action
+    this.mode = AgentMode.Shove
     this.setAnim('shove')
   }
-  /** slot 4: the kind the bomb's blast (0x414360) looks for (Agent 0x4016a0: 3) */
+  /** slot 4: the kind the bomb's blast (0x414360) looks for */
   kind() {
-    return 3
+    return ActorKind.Agent
   }
   /** slot 30 0x4025c0: a falling crate lands on it ("bog_die", no longer solid, colliding or touched) */
   crushed() {
-    this.state = 1
-    this.mode = 8
+    this.state = CharState.Action
+    this.mode = AgentMode.Bog
     this.setAnim('bog_die')
     this.isSolid = false
     this.collidesWithSolids = false
@@ -402,7 +401,7 @@ export class Agent extends Character {
   }
   /** slot 24 0x46c110: sinking in the bog */
   bogged(_t: LandTile) {
-    this.setState(12)
+    this.setState(CharState.Bog)
   }
   /** 0x4024d0: a "bang" over it */
   bang() {
@@ -411,16 +410,16 @@ export class Agent extends Character {
   /** slot 23 0x403010: knocked out by Granny (her pan, or the bag's throwable): "die"; swung at with the pan (sub 7) it flies
       off instead, 12 px/tick away from her and up, "fall" + "long_fall", with a bang; the whistle (sub 10) shows a cat fight */
   whacked(by: GameObject) {
-    if (this.state === 13 || this.state === 14) return
+    if (this.state === CharState.Die || this.state === CharState.Dead) return
     const gr = by as Grandma
-    this.mode = 0
-    this.setState(13)
+    this.mode = AgentMode.Normal
+    this.setState(CharState.Die)
     this.reportsTouches = false
-    if (gr.sub === 10)
+    if (gr.sub === GrannySub.Whistle)
       this.game.animEffect('catfight', vector(single(this.x - 32.0), single(this.y - 32.0), 0), vector(), vector())
-    if (gr.sub === 7) {
-      this.state = 1
-      this.mode = 9
+    if (gr.sub === GrannySub.PanSwing) {
+      this.state = CharState.Action
+      this.mode = AgentMode.Flung
       this.setAnim('fall')
       if (this.left?.sound) this.game.sfxFrom(this.left.sound, 'long_fall')
       this.vx = gr.x < this.x ? single(12) : single(-12)
@@ -431,13 +430,13 @@ export class Agent extends Character {
       }
       this.bang()
     }
-    if (gr.item === 11) this.bang()
+    if (gr.item === Item.Atom) this.bang()
   }
 
   boneT = single(150) // +0xe60: its spotlight while the bone is new
   /** slot 3 0x402250: during the bone's spotlight it is drawn again over the dimmed screen */
   drawOverSpotlight(g: CanvasRenderingContext2D) {
-    if (!this.game.power.bone || !(0 < this.boneT) || this.state === 7) return
+    if (!this.game.power.bone || !(0 < this.boneT) || this.state === CharState.WarpIn) return
     this.facingSet().draw(g, ftol(this.x), ftol(this.y))
   }
 
@@ -448,23 +447,28 @@ export class Agent extends Character {
     this.dampX = 0
     this.dampY = 0
     if (this.eaten) return false
-    if (this.state !== 1) this.mode = 0
+    if (this.state !== CharState.Action) this.mode = AgentMode.Normal
     if (!this.game.granny) return true
     if (this.killed) {
-      this.state = 13
+      this.state = CharState.Die
       this.killed = false
       this.y = single(620)
       return true
     }
-    const walking = this.state === 2 || this.state === 3 || this.state === 10 || this.state === 11 || this.state === 8
+    const walking =
+      this.state === CharState.Idle ||
+      this.state === CharState.Walk ||
+      this.state === CharState.BarsIdle ||
+      this.state === CharState.BarsWalk ||
+      this.state === CharState.Ladder
     if (this.bumped && walking) {
       this.vx = 0
       this.vy = 0
       this.ax = 0
       this.ay = 0
-      this.setState(2)
+      this.setState(CharState.Idle)
     }
-    if (this.state === 13 && !this.randOnce) {
+    if (this.state === CharState.Die && !this.randOnce) {
       this.randOnce = true
       rand()
     }
@@ -472,7 +476,7 @@ export class Agent extends Character {
       if (!this.game.enemiesFrozen) this.respawnT = single(this.respawnT - dt)
       if (0 < this.respawnT) return true
       this.respawn()
-      this.state = 7
+      this.state = CharState.WarpIn
       this.setAnim('warpin')
       this.collidesWithSolids = true
       this.reportsTouches = true
@@ -481,7 +485,12 @@ export class Agent extends Character {
     this.ax = 0
     this.ay = 0
     this.az = 0
-    if (this.mode !== 1 && this.mode !== 3 && this.mode !== 8 && this.mode !== 9) {
+    if (
+      this.mode !== AgentMode.InHole &&
+      this.mode !== AgentMode.Squished &&
+      this.mode !== AgentMode.Bog &&
+      this.mode !== AgentMode.Flung
+    ) {
       this.charUpdate(dt)
       if (this.game.enemiesFrozen) {
         this.ax = 0
@@ -502,14 +511,14 @@ export class Agent extends Character {
     const gr = this.game.granny
     if (gr) {
       const dy = Math.abs(this.y - gr.y)
-      if (dy < 16 && this.mode !== 9 && this.mode !== 8) {
+      if (dy < 16 && this.mode !== AgentMode.Flung && this.mode !== AgentMode.Bog) {
         if (!this.spotted) {
           if (this.left?.sound) this.game.sfxFrom(this.left.sound, 'spotgranny')
           this.spotted = true
         }
       } else if (32 < dy) this.spotted = false
     }
-    if (this.mode === 9) {
+    if (this.mode === AgentMode.Flung) {
       this.vy = single(1.5 * dt + this.vy)
       this.x = single(this.vx * dt + this.x)
       this.y = single(this.y + dt * this.vy)
@@ -517,7 +526,7 @@ export class Agent extends Character {
     }
     if (!this.draw(g, dt)) this.respawnT = single(300)
     // 0x402e5x: with the bone out, the screen dims for this agent's 150 ticks
-    if (this.state !== 7 && this.game.power.bone) {
+    if (this.state !== CharState.WarpIn && this.game.power.bone) {
       this.game.dimOn()
       this.boneT = single(this.boneT - dt)
       if (this.boneT < 0) this.game.dimOff()
@@ -528,17 +537,17 @@ export class Agent extends Character {
   /* ---------------- draw 0x401df0 ---------------- */
   draw(g: CanvasRenderingContext2D, dt: number): boolean {
     const set = this.facingSet()
-    if (this.mode === 0) {
-      if (this.state !== 7) return this.charDraw(g, dt)
+    if (this.mode === AgentMode.Normal) {
+      if (this.state !== CharState.WarpIn) return this.charDraw(g, dt)
       if (!this.advance(dt, false)) {
         if (this.game.power.bone) {
           // the shop's Dog Bone (DAT_004ef708): it sits ("idle", mode 10) and a bone drops on it from the top of the screen
           // in 100 ticks (an animeffect of the 0x528 list, timed 100)
-          this.state = 1
-          this.mode = 10
+          this.state = CharState.Action
+          this.mode = AgentMode.DogBone
           this.setAnim('idle')
           this.game.animEffect('bone', vector(this.x, 0, 0), vector(0, single(this.y / 100.0), 0), vector(), 100, true)
-        } else this.state = 0
+        } else this.state = CharState.Free
         this.warpedIn()
         this.reportsTouches = true
       } else if (0 < dt && 0.9 < rand() / 32767) {
@@ -550,20 +559,20 @@ export class Agent extends Character {
       return true
     }
     switch (this.mode) {
-      case 1:
-      case 9:
+      case AgentMode.InHole:
+      case AgentMode.Flung:
         this.advance(dt, true)
         break
-      case 3:
+      case AgentMode.Squished:
         if (!this.advance(dt, false)) this.respawnT = single(300)
         break
-      case 5:
-        if (!this.advance(dt, false)) this.state = 0
+      case AgentMode.Shove:
+        if (!this.advance(dt, false)) this.state = CharState.Free
         break
-      case 8:
+      case AgentMode.Bog:
         this.advance(dt, false)
         break
-      case 10:
+      case AgentMode.DogBone:
         this.advance(dt, true)
         break
     }
@@ -576,7 +585,7 @@ export class Agent extends Character {
 export class SuperAgent extends Agent {
   /** slot 4 0x44bbe0 */
   kind() {
-    return 4
+    return ActorKind.SuperAgent
   }
   /** SuperAgent ctor 0x471f20: as Agent, but walk = walk_speed * 0.75 (asm 0x472009 / 0x472162), reports touches (+0x31),
       uses monkey bars (+0x2e) */
@@ -588,7 +597,7 @@ export class SuperAgent extends Agent {
   }
   /** slot 47 picker 0x4481a0: the map's bulldog respawn tiles (SuperAgentRespawn, type 14, map+0x4e8) */
   respawnPoints(): MapObject[] {
-    return this.map!.objects.filter(o => o.type === 14)
+    return this.map!.objects.filter(o => o.type === TileType.SuperAgentRespawn)
   }
   /** slot 49 0x472240: the one-time "/tips/tips/bulldog" tip */
   warpedIn() {
@@ -601,7 +610,7 @@ export class SuperAgent extends Agent {
 export class Dog extends Agent {
   /** slot 4 0x408020 */
   kind() {
-    return 2
+    return ActorKind.Dog
   }
   init(map: GameMap) {
     super.init(map)
@@ -659,7 +668,7 @@ export class DemonPoodle extends Agent {
   }
   /** slot 47 picker 0x448200: the poodle respawn tiles (108, map+0x500), else its own spawn; velocity and acceleration cleared */
   respawnPoints(): MapObject[] {
-    return this.map!.objects.filter(o => o.type === 108)
+    return this.map!.objects.filter(o => o.type === TileType.DemonPoodleRespawn)
   }
   /** slot 49 0x408e30 */
   warpedIn() {
@@ -680,7 +689,7 @@ export class DemonPoodle extends Agent {
     ("crumbling", then "crumbled") and pulls itself together again where it is; meanwhile it cannot catch Granny (slot 46
     0x409280). It reads no speeds and no message from the data: walk 1.2 (0x4c517c) and the Character's climb speeds. */
 export class SkeletonPoodle extends Agent {
-  crumble = 0 // +0xe68: 0 whole, 1 crumbling, 2 crumbled
+  crumble = CrumbleState.Whole // +0xe68
   /** slot 0 0x408ed0: the art (left with the sounds), a random facing, the warp-in at its spawn, at rest; walk 1.2; climbs,
       no bars, does not leave ladders sideways, reports touches. Nothing else of Agent's init (0x401770): its respawn clock
       +0xe20 is never set (the Character's +0xe0c / +0xe24 neither) */
@@ -698,7 +707,7 @@ export class SkeletonPoodle extends Agent {
       false,
     )
     this.facing = 0.5 < rand() / 32767
-    this.state = 7
+    this.state = CharState.WarpIn
     this.setAnim('warpin')
     const p = this.spawn.spawnPos()
     this.x = p.x
@@ -718,13 +727,13 @@ export class SkeletonPoodle extends Agent {
   }
   /** slot 2 0x409250: out of state 1 it is whole again, then Agent's update */
   update(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.state !== 1) this.crumble = 0
+    if (this.state !== CharState.Action) this.crumble = CrumbleState.Whole
     return super.update(g, dt)
   }
   /** 0x4092b0 / 0x4090b0: "crumbling"; the first time, rand() % 4 + 1 calls of an empty function (0x402b50) */
   private fallApart() {
-    this.state = 1
-    this.crumble = 1
+    this.state = CharState.Action
+    this.crumble = CrumbleState.Crumbling
     this.setAnim('crumbling')
     if (!this.randOnce) {
       this.randOnce = true
@@ -733,7 +742,13 @@ export class SkeletonPoodle extends Agent {
   }
   /** slot 23 0x4090b0: knocked out by Granny -- it falls apart instead (not while dying or already in pieces) */
   whacked(_by: GameObject) {
-    if (this.state === 13 || this.state === 14 || this.crumble === 1 || this.crumble === 2) return
+    if (
+      this.state === CharState.Die ||
+      this.state === CharState.Dead ||
+      this.crumble === CrumbleState.Crumbling ||
+      this.crumble === CrumbleState.Crumbled
+    )
+      return
     this.fallApart()
   }
   /** slot 44 0x4092b0: the hole refilled on it */
@@ -742,7 +757,7 @@ export class SkeletonPoodle extends Agent {
   }
   /** slot 46 0x409280 */
   canKill() {
-    return super.canKill() && this.crumble !== 2 && this.crumble !== 1
+    return super.canKill() && this.crumble !== CrumbleState.Crumbled && this.crumble !== CrumbleState.Crumbling
   }
   /** slot 47 0x409080: back to its own spawn point (velocity kept) */
   respawn() {
@@ -752,19 +767,19 @@ export class SkeletonPoodle extends Agent {
     this.z = p.z
   }
   /** slot 38 0x409160: in pieces, only the facing's animation runs, once: "crumbling" then "crumbled", then state 0 and
-      setState(2) */
+      setState(CharState.Idle) */
   draw(g: CanvasRenderingContext2D, dt: number): boolean {
-    if (this.crumble === 0) return super.draw(g, dt)
+    if (this.crumble === CrumbleState.Whole) return super.draw(g, dt)
     const set = this.facingSet()
-    if (this.crumble === 1) {
+    if (this.crumble === CrumbleState.Crumbling) {
       if (!set.advance(dt, false)) {
-        this.crumble = 2
+        this.crumble = CrumbleState.Crumbled
         this.setAnim('crumbled')
       }
-    } else if (this.crumble === 2) {
+    } else if (this.crumble === CrumbleState.Crumbled) {
       if (!set.advance(dt, false)) {
-        this.state = 0
-        this.setState(2)
+        this.state = CharState.Free
+        this.setState(CharState.Idle)
       }
     }
     set.draw(g, ftol(this.x), ftol(this.y))

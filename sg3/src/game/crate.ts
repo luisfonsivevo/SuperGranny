@@ -13,6 +13,7 @@ import { MapObject, type GameObject, type GameMap, type Rec } from './world.ts'
 import { MovingObject, type Character } from './actors.ts'
 import { playTable } from '../audio.ts'
 import { rand } from './float.ts'
+import { Side } from './codes.ts'
 
 export class CrateSpawn extends MapObject {
   crate: Crate | null = null
@@ -63,7 +64,7 @@ export class Crate extends MovingObject {
     this.vx = 0
     this.vy = 0
     this.vz = 0
-    this.grounded = this.hasSolidContact(4)
+    this.grounded = this.hasSolidContact(Side.Bottom)
     this.isSolid = true
     this.collidesWithSolids = true
     this.ridesPlatforms = true
@@ -88,7 +89,7 @@ export class Crate extends MovingObject {
     this.y = v
   }
   /** slot 32 0x46a0f0 */
-  hasSolidContact(side: number) {
+  hasSolidContact(side: Side) {
     return this.contacts.some(c => c.other.isSolid && c.side === side)
   }
   ladderBelowQ() {
@@ -110,9 +111,9 @@ export class Crate extends MovingObject {
       other = 0,
       found = false
     for (const c of this.contacts) {
-      if (!c.other.isSolid && !(c.other.isLadder && c.side === 4)) continue
+      if (!c.other.isSolid && !(c.other.isLadder && c.side === Side.Bottom)) continue
       found = true
-      if (c.side === 4) {
+      if (c.side === Side.Bottom) {
         const g = c.other.groundFactor()
         if (g < best) best = g
       } else other = c.other.groundFactor()
@@ -158,7 +159,7 @@ export class Crate extends MovingObject {
     if (!this.touched) this.fresh = true
     this.touched = false
     this.mgoUpdate(dt)
-    this.grounded = this.hasSolidContact(4)
+    this.grounded = this.hasSolidContact(Side.Bottom)
     const below = this.ladderBelowQ(),
       onLadder = this.onLadderQ()
     this.grounded = this.grounded || (below && !this.thrown)
@@ -277,7 +278,7 @@ export class Crate extends MovingObject {
       this.contacts.push(rec)
       const m = o as unknown as MovingObject
       switch (rec.side) {
-        case 1:
+        case Side.Left:
           if (!o.pushesCrates) {
             if (4 < rec.b) o.setRight(this.getRect().x)
           } else if (m.lastExt.x + o.getVel().x < 0) {
@@ -292,7 +293,7 @@ export class Crate extends MovingObject {
             }
           }
           break
-        case 2:
+        case Side.Right:
           if (!o.pushesCrates) {
             if (4 < rec.b) {
               const Q = this.getRect()
@@ -310,10 +311,10 @@ export class Crate extends MovingObject {
             }
           }
           break
-        case 3:
+        case Side.Top:
           if (this.grounded && 1 < rec.a && rec.a < 29) o.setBottom(R.y)
           break
-        case 4:
+        case Side.Bottom:
           if (0 < this.vy) (o as unknown as { crushed?: () => void }).crushed?.()
           break
       }

@@ -7,13 +7,14 @@ import { parseXml, at, child } from './xml.ts'
 import type { Progress } from './types.ts'
 import { pages } from './ui.ts'
 import { node } from './db.ts'
+import { MarkAccess, ShopItem } from './game/codes.ts'
 
 export type MapNode = {
   n: number
   x: number
   y: number
   next: number[]
-  access: number
+  access: MarkAccess
   gateFrom: number | null
   unlockedBy?: number
 }
@@ -59,7 +60,7 @@ export function getWorld(name: string): World {
       x: +k.attrs.x,
       y: +k.attrs.y,
       next: [+(m?.attrs.prev ?? 0), +(m?.attrs.next ?? 0)].filter(Boolean),
-      access: 0,
+      access: MarkAccess.Open,
       gateFrom: null,
       unlockedBy: parseInt(k.attrs.unlocked_by ?? '0', 10) || 0,
     })
@@ -90,18 +91,18 @@ export function unlockedNode(p: Progress | null, n: number, w: World = curWorld(
   return n === 1 && w.index === 0 ? true : !!p?.levels[recKey(w.index, n)]?.unlocked
 }
 /** 0x4673c0's step test: a dot behind a closed gate (its +0x40 is the dot coming from, the record's +0x100 clear) is closed from
-    that side, and the gate's own dot cannot be left towards it either; a mark's access 1 needs the Walking Stick or the Jetpack
-    (DAT_004ef6dc / 6e0), access 2 the Jetpack */
+    that side, and the gate's own dot cannot be left towards it either; a mark's access says what it needs (the Walking Stick,
+    DAT_004ef6dc; the Jetpack, 6e0) */
 function passable(w: World, p: Progress | null, a: number, b: number) {
   const gateOpen = (n: number) => !!p?.gates?.includes(recKey(w.index, n))
   const B = w.nodes.get(b),
     A = w.nodes.get(a)
   if (B?.gateFrom === a && !gateOpen(b)) return false
   if (A?.gateFrom === b && !gateOpen(a)) return false
-  const stick = (p?.owned[6] ?? 0) !== 0,
-    jet = (p?.owned[7] ?? 0) !== 0
-  if (B?.access === 1 && !stick && !jet) return false
-  if (B?.access === 2 && !jet) return false
+  const stick = (p?.owned[ShopItem.WalkingStick] ?? 0) !== 0,
+    jet = (p?.owned[ShopItem.Jetpack] ?? 0) !== 0
+  if (B?.access === MarkAccess.StickOrJetpack && !stick && !jet) return false
+  if (B?.access === MarkAccess.Jetpack && !jet) return false
   return true
 }
 /** the dots Granny walks through to reach `to`, excluding where she stands; null when it cannot be reached */

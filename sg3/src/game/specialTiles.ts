@@ -4,6 +4,7 @@ import type { Rect } from './geom.ts'
 import { AnimSet } from './anim.ts'
 import { GrassTile, LandTile, RockTile, type GameMap, type GameObject, type Rec } from './world.ts'
 import { FadingParticleEffect, vector } from './fx.ts'
+import { Side, TileType } from './codes.ts'
 
 /** MapCoin (107): 0x4545d0 place, 0x4547d0 touched by Granny, 0x455a80 update. Each coin of a level has a <number>; a coin taken
     once stays taken in the profile and is not shown again. Taking one: "fast_spin" (its sounds), +10 coins. */
@@ -15,7 +16,7 @@ export class MapCoin extends LandTile {
   spinT = 0 // +0x64: ticks since the spin started (raises the sparkle source)
   constructor() {
     super()
-    this.type = 107
+    this.type = TileType.MapCoin
   }
   init() {
     const t = this.game.data.types[107],
@@ -29,7 +30,7 @@ export class MapCoin extends LandTile {
     this.num = parseInt(this.cell.number ?? '-1', 10)
   }
   typeId() {
-    return 107
+    return TileType.MapCoin
   }
   /** slot 13 0x4548b0: the cell's rect (0x46c1d0: col*32, row*32, 32, 30) shrunk to (x + 4, y + 8, w - 8, h - 8) */
   getRect(): Rect {
@@ -99,12 +100,12 @@ export class MapCoin extends LandTile {
 export class MonkeyBarsTile extends LandTile {
   constructor() {
     super()
-    this.type = 5
+    this.type = TileType.MonkeyBars
     this.isMonkeyBars = true
     this.isSolid = false
   }
   typeId() {
-    return 5
+    return TileType.MonkeyBars
   }
   getRect(): Rect {
     return { x: single(this.col * 32.0), y: single(32.0 * this.row), w: 32, h: single(6.4) }
@@ -121,7 +122,7 @@ export class MonkeyBarsTile extends LandTile {
 export class IcyTile extends RockTile {
   constructor() {
     super()
-    this.type = 56
+    this.type = TileType.Icy
     this.reportsTouches = true
   }
   typeId() {
@@ -142,7 +143,7 @@ export class IcyTile extends RockTile {
     this.secondOccupant = null
     this.stage = 0
     this.refilling = false
-    this.type = 0x38
+    this.type = TileType.Icy
   }
   touchedByGranny(g: GameObject) {
     ;(g as unknown as { onIce: boolean }).onIce = true
@@ -161,7 +162,7 @@ export class IcyTile extends RockTile {
 export class SuperRockTile extends RockTile {
   constructor() {
     super()
-    this.type = 60
+    this.type = TileType.SuperRock
   }
   typeId() {
     return this.type
@@ -199,11 +200,11 @@ export class FakeGrassTile extends GrassTile {
   found = 'skin_discoveredfakegrass'
   constructor() {
     super()
-    this.type = 6
+    this.type = TileType.FakeGrass
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.type = 6
+    this.type = TileType.FakeGrass
     this.discovered = false
   }
   /** slot 52 0x446110 is dirt's (1, 200 dug, 202 destroyed): it passes for dirt; slot 51 0x446100: never dug */
@@ -217,7 +218,7 @@ export class FakeGrassTile extends GrassTile {
   onContact(rec: Rec) {
     super.onContact(rec)
     const o = rec.other
-    if (this.isSolid && o.collidesWithSolids && rec.side === 3) {
+    if (this.isSolid && o.collidesWithSolids && rec.side === Side.Top) {
       const a = this.getRect(),
         b = o.getRect()
       if (Math.abs(a.x + a.w * 0.5 - (b.x + b.w * 0.5)) < 5) {
@@ -264,17 +265,17 @@ export class FakeGrassTile extends GrassTile {
 export class FakeRockTile extends FakeGrassTile {
   constructor() {
     super()
-    this.type = 59
+    this.type = TileType.FakeRock
     this.skin = 'skin_rock'
     this.found = 'skin_discoveredfakerock'
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.type = 0x3b
+    this.type = TileType.FakeRock
   }
   /** slot 52 0x445750: rock's numbers (2, 201, 203) */
   typeId() {
-    return this.destroyed ? 203 : this.hole ? 201 : 2
+    return this.destroyed ? TileType.BlastedRock : this.hole ? TileType.DugRock : TileType.Rock
   }
   canDig(_jack = 0) {
     return false
@@ -304,7 +305,7 @@ export class FakeRockTile extends FakeGrassTile {
 export class WaterTile extends LandTile {
   constructor() {
     super()
-    this.type = 0x37
+    this.type = TileType.Water
     this.isSolid = true
     this.reportsTouches = true
     this.ridesPlatforms = false
@@ -318,14 +319,14 @@ export class WaterTile extends LandTile {
     this.secondOccupant = null
     this.stage = 0
     this.refilling = false
-    this.type = 0x37
+    this.type = TileType.Water
     this.isSolid = true
     this.ridesPlatforms = false
     this.collidesWithSolids = false
     this.reportsTouches = true
   }
   typeId() {
-    return this.destroyed ? 0xcd : this.hole ? 0xcc : 0x37
+    return this.destroyed ? TileType.BlastedWater : this.hole ? TileType.DugWater : TileType.Water
   }
   canDig(_jack = 0) {
     return !this.hole
@@ -395,7 +396,7 @@ export class LavaTile extends LandTile {
   bubbleT = 0 // +0x88
   constructor() {
     super()
-    this.type = 7
+    this.type = TileType.Lava
     this.isSolid = false
   }
   place(map: GameMap, c: number, r: number) {

@@ -23,6 +23,7 @@ let reloadNext = false
 const wIdx = () => useStore.getState().prog?.world ?? 0
 import type { Item } from './types.ts'
 import { isRepeat } from './keyRepeat.ts'
+import { ShopItem } from './game/codes.ts'
 
 type Menu = { name: string; extra: Record<string, string>; prev?: Menu } | null
 
@@ -139,7 +140,11 @@ export default function Level() {
       game.power = { shield: false, bone: false, monkey: false }
       useStore.setState({ powerups: new Array(10).fill(false) })
       const ow = useStore.getState().prog?.owned ?? []
-      if (!bonus && !data.tutorial && (0 < (ow[3] ?? 0) || 0 < (ow[5] ?? 0) || 0 < (ow[4] ?? 0)))
+      if (
+        !bonus &&
+        !data.tutorial &&
+        (0 < (ow[ShopItem.DogBone] ?? 0) || 0 < (ow[ShopItem.MonkeyOff] ?? 0) || 0 < (ow[ShopItem.Shield] ?? 0))
+      )
         open({ name: 'ingame_shop_items', extra: {} })
       if (bonus) game.showTipOnce('/tips/tips/bonus_level')
     }
@@ -331,9 +336,9 @@ export default function Level() {
         had = !!useStore.getState().powerups[n]
       now.selHudItem(n)
       if (g && !had) {
-        if (n === 4) g.power.shield = true
-        if (n === 3) g.power.bone = true
-        if (n === 5) g.power.monkey = true
+        if (n === ShopItem.Shield) g.power.shield = true
+        if (n === ShopItem.DogBone) g.power.bone = true
+        if (n === ShopItem.MonkeyOff) g.power.monkey = true
       }
       open(null)
     } else if (pages[t]) to(t)
