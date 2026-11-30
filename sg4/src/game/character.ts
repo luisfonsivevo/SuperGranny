@@ -9,13 +9,15 @@
      is held; the first update of one is its "pressed" flag. */
 import { SpriteRenderChunk } from '../engine/systems.ts'
 import { play as playSound, rand } from '../engine/sound.ts'
-import { CELL, CollisionsSystem, MessageSystem, type Vec, type CollisionChunk } from '../engine/systems.ts'
+import { CELL, CollisionsSystem, MessageSystem, inRect, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
 
 const f = Math.fround
+/** 0x42b020's name with its first letter in lower case, as the sounds are named */
+export const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 export class BaseCharacter extends BaseMovable {
   override readonly cls: string = 'BaseCharacter'
@@ -23,7 +25,7 @@ export class BaseCharacter extends BaseMovable {
   warped = false // +0x5c
   idleTime = 0 // +0x60
   touching = false // +100
-  dead = false // +0x65
+  dying = false // +0x65
   L = false // +0x66
   R = false // +0x67
   U = false // +0x68
@@ -90,8 +92,8 @@ export class BaseCharacter extends BaseMovable {
     }
     if (code === 'BOG\0') {
       const n = this.newt()
-      if (!this.dead && this.chunk('SPRT') && this.play('bog_die', true, true)) {
-        this.dead = true
+      if (!this.dying && this.chunk('SPRT') && this.play('bog_die', true, true)) {
+        this.dying = true
         if (n) n.useGravity = false
       }
     }
@@ -125,7 +127,7 @@ export class BaseCharacter extends BaseMovable {
     const c = this.coli()!
     this.landed = this.landed || (this.top !== null && this.ladder === null) || this.bars
     let started = false
-    if (this.dead && n) {
+    if (this.dying && n) {
       n.vx = 0
       n.vy = 0
     }
@@ -230,7 +232,7 @@ export class BaseCharacter extends BaseMovable {
     this.L = this.R = this.U = this.D = false
     this.pL = this.pR = this.pU = this.pD = false
     this.touching = false
-    if (!this.dead && !this.bars && !this.wasStanding) {
+    if (!this.dying && !this.bars && !this.wasStanding) {
       if (this.landed && this.side === 0 && n && n.lastVy > 50) {
         this.play('land', true, true)
         this.busy = true
@@ -251,7 +253,7 @@ export class BaseCharacter extends BaseMovable {
   animate() {
     const s = this.chunk<SpriteRenderChunk>('SPRT')
     const n = this.newt()
-    if (!s || this.dead) return
+    if (!s || this.dying) return
     if (this.busy) {
       if (s.anim.ended()) this.busy = false
       if (this.busy) return
@@ -297,6 +299,14 @@ export class BaseCharacter extends BaseMovable {
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v11?.(this, v, m as CollisionChunk, t as CollisionChunk)
   }
+  /** 0x42a520: on monkey bars (their top within -3..1 of hers) with Down held she drops 3 below them */
+  override v26 = (o: GameObj, _v: Vec, _t: CollisionChunk, m: CollisionChunk) => {
+    const bc = o.coli()!
+    if (!m.canMonkeyWalk) return
+    const top = f(bc.pos.y + bc.y0)
+    const d = f(top - f(m.pos.y + m.y0))
+    if (-3 < d && d < 1 && this.D) this.pos()!.y = f(f(top + 3) - m.y0)
+  }
   /** 0x42a5b0 */
   override v28 = () => {
     this.touching = true
@@ -305,6 +315,60 @@ export class BaseCharacter extends BaseMovable {
 
 export class Grandma extends BaseCharacter {
   override readonly cls: string = 'Grandma'
+  powerupKind = '' // +0xa8: her powerup's kind (TODO: the powerups)
+  powerup: GameObj | null = null // +0xac
+  reminder = 60 // +0xb0: a waiting granny's "<name>_reminder" every 60 seconds
+  activeTime = 0 // +0xb4: since she was switched to or teleported
+  fromX = 0 // +0xb8
+  fromY = 0 // +0xbc
+  /** 0x42cf20: a teleporter sends her to its target: there at once, standing, still; the teleporter and the target
+      play her name's animation, and she is unseen for 0.27 seconds */
+  override v18 = (o: GameObj) => {
+    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+    const target = levs.teleporters.find(
+      t => (t as unknown as { targetNo: number }).targetNo === (o as unknown as { targetId: number }).targetId,
+    ) as GameObj | undefined
+    if (!target) return
+    const n = this.newt()!,
+      tp = target.pos()!,
+      p = this.pos()!
+    this.fromX = p.x
+    this.activeTime = f(0.01)
+    this.fromY = p.y
+    p.x = tp.x
+    p.y = tp.y
+    this.landed = true
+    this.ladder = null
+    this.top = null
+    n.vx = 0
+    n.vy = 0
+    const who = this.name === 'Granny' ? 'granny' : this.name === 'Kamila' ? 'kamila' : this.name === 'Mavis' ? 'mavis' : ''
+    if (who) {
+      const ts = o.chunk<SpriteRenderChunk>('SPRT')!
+      ts.anim.setBack('idle')
+      ts.anim.play(who, false, true)
+      target.chunk<SpriteRenderChunk>('SPRT')!.anim.play(who, false, true)
+    }
+    const delay = f(0.2666666805744171)
+    this.sprite().delay = delay
+    this.busyTime = delay
+  }
+  /** 0x42cce0: an air jet blows her up with an open umbrella (not stunned): "<name>_airblow" as it starts, no gravity,
+      moved up 50 */
+  override v20 = () => {
+    if (this.powerupKind !== 'UMBR') return
+    const cur = this.sprite().anim.anim()?.name ?? ''
+    if (cur === 'stunned_l' || cur === 'stunned_r') return
+    const n = this.newt()!
+    if (n.lastMoveY === 0 && !this.airControl) playSound(lowerFirst(this.name) + '_airblow')
+    n.gravity = false
+    n.moveY = -50
+    this.dropping = false
+  }
+  /** 0x430080: a toggle switch she touches is sent ACTV */
+  override v15 = (o: GameObj) => {
+    this.man.system<MessageSystem>('MSGS')!.post(o as unknown as import('../engine/systems.ts').Receiver, 'ACTV', 0)
+  }
   exiting = false // +0xa3
   noDig = false // +0x140: a tutorial's BDIG (till UDIG)
   /** 0x42c920: a cat she meets follows her (in a single-player level, the main granny) */
@@ -334,7 +398,7 @@ export class Grandma extends BaseCharacter {
     this.busyTime = 0.4
     this.busy = true
     const facing = this.pos()!.facing ? '_r' : '_l'
-    o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(this.name.toLowerCase() + facing, false, true)
+    o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(lowerFirst(this.name) + facing, false, true)
     ;(this.man.system('LEVS') as { grannyIn?: (g: GameObject) => void }).grannyIn?.(this)
   }
   act = false // +0xa0: ACTV this update
@@ -344,8 +408,8 @@ export class Grandma extends BaseCharacter {
   /** 0x42c4a0 */
   override message(code: string, param?: unknown) {
     super.message(code, param)
-    if (code === 'ACTV' && !this.dead) this.act = true
-    else if (code === 'USE\0' && !this.dead) this.use = true
+    if (code === 'ACTV' && !this.dying) this.act = true
+    else if (code === 'USE\0' && !this.dying) this.use = true
   }
   /** 0x42f6c0 (its dig): the tile below beside her, on her facing's side, dug while the key is held, when it can be
       dug (canDig1) and nothing solid that cannot be dug under is beside her there; else her "cannot dig" sound */
@@ -381,7 +445,7 @@ export class Grandma extends BaseCharacter {
     }
     if (!ok) {
       if (!this.actWas) {
-        const who = this.name.toLowerCase()
+        const who = lowerFirst(this.name)
         playSound(who + (best && !best.canDig1 ? '_cannotdig_rock' : '_cannotdig'))
       }
       this.digging = false
@@ -398,7 +462,7 @@ export class Grandma extends BaseCharacter {
       if (!this.busy) return levs.finish().then(() => true)
       return true
     }
-    if (this.dead) {
+    if (this.dying) {
       const n = this.newt()
       this.busy = true
       if (n) {
@@ -436,7 +500,36 @@ export class Grandma extends BaseCharacter {
       if (Math.abs(n.lastVy) < f(0.1) && f(0.1) < Math.abs(n.vx)) levs.clockOn = true
       return true
     }
-    return died ? died.then(then) : then()
+    // the granny played (or both, with two players): her time as it; a waiting one: her light under her and every
+    // 60 seconds her reminder
+    const tail = () => {
+      if (levs.granny === this || levs.multi) {
+        this.reminder = 60
+        if (this.activeTime === 0) {
+          const from = levs.granny2 ? levs.granny2.chunk<import('../engine/systems.ts').PositionChunk>('POSI')! : this.pos()!
+          this.fromX = from.x
+          this.fromY = from.y
+        }
+        this.activeTime = f(this.activeTime + dt)
+      } else {
+        const s = this.chunk<SpriteRenderChunk>('SPRT', 'GARR')
+        if (s) {
+          s.anim.play('underlight', true, false)
+          if (this.reminder < f(59.9900016784668)) s.alpha = 1
+          s.scale = 1
+          s.visible = true
+        }
+        this.reminder = f(this.reminder - dt)
+        if (this.reminder < 0) {
+          playSound(lowerFirst(this.name) + '_reminder')
+          this.idleTime = -1
+          this.reminder = 60
+        }
+        this.activeTime = 0
+      }
+      return true
+    }
+    return died ? died.then(then).then(tail) : (then(), tail())
   }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v10?.(this, v, m as CollisionChunk, t as CollisionChunk)
@@ -471,12 +564,12 @@ export class Cat extends BaseCharacter {
       const ok = this.characterUpdate(dt)
       const p = this.pos()!
       const alive = this.movableUpdate()
-      if (this.dead && s.anim.ended()) this.respawn = true
+      if (this.dying && s.anim.ended()) this.respawn = true
       if (!alive || !ok || this.respawn) {
         p.x = this.startX
         p.y = this.startY
         ai.target = null
-        this.dead = false
+        this.dying = false
         n.useGravity = true
         this.respawn = false
       }
@@ -506,23 +599,6 @@ export class Cat extends BaseCharacter {
   override collidedBy(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v23?.(this, v, m as CollisionChunk, t as CollisionChunk)
   }
-}
-
-/** 0x4327d0: the others' chunks in the cells a rectangle covers (x, y its top left), as the cells list them */
-export function inRect(coli: CollisionsSystem, x: number, y: number, w: number, h: number) {
-  const cl = (v: number, hi: number) => Math.min(hi, Math.max(0, v))
-  const x0 = cl(Math.trunc(Math.floor(x / CELL)), 24),
-    x1 = cl(Math.trunc(Math.floor((x + w) / CELL)), 24),
-    y0 = cl(Math.trunc(Math.floor(y / CELL)), 16),
-    y1 = cl(Math.trunc(Math.floor((y + h) / CELL)), 16)
-  const out: CollisionChunk[] = []
-  for (let cx = x0; cx <= x1; cx++)
-    for (let cy = y0; cy <= y1; cy++)
-      for (const c of coli.cell(cx, cy)) {
-        const p = c.pos
-        if (!c.disabled && c.x0 + p.x <= x + w && x <= c.x1 + p.x && c.y0 + p.y <= y + h && y <= c.y1 + p.y) out.push(c)
-      }
-  return out
 }
 
 /** AICatChunk (ctor: +0x2c -1, active +0x3a; think 0x426ac0): a cat following a granny keeps near her, some way behind

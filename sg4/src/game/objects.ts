@@ -11,7 +11,9 @@
 import { GameObject } from '../engine/objects.ts'
 import type { Chunk } from '../engine/objects.ts'
 import {
+  CollisionsSystem,
   CollisionChunk,
+  inRect,
   PositionChunk,
   MessageSystem,
   SpriteRenderChunk,
@@ -270,7 +272,7 @@ export class Slide extends Ladder {
       t.top = true
       if (n.vy < 0) n.vy = 0
       if (f(0.1) <= Math.abs(n.vy)) {
-        if (this.stillWas) playSound(o.name.toLowerCase() + '_slide')
+        if (this.stillWas) playSound(o.name.charAt(0).toLowerCase() + o.name.slice(1) + '_slide')
         n.gravity = true
         this.stillWas = false
       }
@@ -404,6 +406,215 @@ export class Cage extends BaseCollidable {
       return false
     }
     return !this.dead
+  }
+}
+
+/** Switch (LoadData 0x4410e0: id, className): what touches it visits its v29 (0x444bf0). LEVS 0x4510a0 sends SWCH
+    with its id to the level's objects of its className. */
+export class Switch extends GameObj {
+  override readonly cls: string = 'Switch'
+  switchNo = 0 // +0x40 (its id)
+  className = '' // +0x44
+  pressed = false // +0x64
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'id') this.switchNo = int(c)
+      else if (k === 'className') this.className = c.str()
+    }
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v29')(this, o, v, t, m)
+  }
+  /** 0x4510a0 */
+  send() {
+    for (const o of [...this.man.objects]) if (o.creator === this.className) o.message('SWCH', this.switchNo)
+  }
+}
+/** PressSwitch (v7 / v10 0x43d970, update 0x4415f0): pressed by a movable or a granny each update she is on it (SWCH
+    each update), "push" while pressed, else "idle" */
+export class PressSwitch extends Switch {
+  override readonly cls: string = 'PressSwitch'
+  override v7: V = () => this.press()
+  override v10: V = () => this.press()
+  press() {
+    this.send()
+    this.pressed = true
+  }
+  override update() {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.anim.play(this.pressed ? 'push' : 'idle', true, true)
+    this.pressed = false
+    return true
+  }
+}
+/** ToggleSwitch (LoadData 0x441270, message 0x441420, update 0x43d950): starts "on"; ACTV (a granny using it, her v15)
+    sends SWCH once a press and turns it "off" (and, with (multi 1), back "on") */
+export class ToggleSwitch extends Switch {
+  override readonly cls: string = 'ToggleSwitch'
+  pressedWas = false // +0x65
+  multi = false // +0x66
+  override loadData(l: SList | null) {
+    super.loadData(l)
+    for (const [k, c] of data(l)) if (k === 'multi') this.multi = int(c) !== 0
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.when(() => s.anim.play('on', true, false))
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v15')(this, o, v, t, m)
+  }
+  override message(code: string) {
+    if (code !== 'ACTV') return
+    if (!this.pressedWas) {
+      const s = this.chunk<SpriteRenderChunk>('SPRT')!
+      this.send()
+      const cur = s.anim.anim()?.name ?? ''
+      if (cur === 'on') s.anim.play('off', true, false)
+      else if (cur === 'off' && this.multi) s.anim.play('on', true, false)
+    }
+    this.pressed = true
+  }
+  override update() {
+    this.pressedWas = this.pressed
+    this.pressed = false
+    return !this.dead
+  }
+}
+
+/** Door (LoadData 0x43e8b0, message 0x443040, v12 0x43d690): solid while shut; SWCH with its switchId opens it
+    (0x440b20: "opening" then "open", it collides no more); one with no switch a granny with a key opens (her v19).
+    Something inside it when it shuts is put out on a free side. */
+export class Door extends BaseCollidable {
+  override readonly cls: string = 'Door'
+  open = false // +0x48
+  switchId = 0 // +0x4c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v19')(this, o, v, t, m)
+  }
+  override message(code: string, param: unknown) {
+    if (code === 'SWCH' && param === this.switchId) this.openIt()
+  }
+  /** 0x440b20: true when it opens now */
+  openIt() {
+    if (this.open) return false
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.anim.setBack('open')
+    s.anim.play('opening', false, true)
+    const c = this.coli()!
+    c.ai = 0
+    c.othersCollide = false
+    this.open = true
+    return true
+  }
+  /** 0x440cb0 */
+  shut() {
+    if (!this.open) return
+    this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('idle', true, false)
+    const c = this.coli()!
+    c.ai = 1
+    c.othersCollide = true
+    this.open = false
+  }
+  override v12: V = (o, v, t, m) => {
+    if (this.open) return
+    if (!inside(m, t)) {
+      solid(this, o, v, t, m)
+      return
+    }
+    const p = t.pos,
+      w = f(t.x1 - t.x0),
+      h = f(f(t.y1 - t.y0) - 2),
+      y = f(p.y + t.y0)
+    const coli = this.man.system<CollisionsSystem>('COLI')!
+    if (0 < v.x && free(coli, f(f(f(m.pos.x + m.x1) + 1)), y, w, h)) {
+      p.x = f(f(m.pos.x + m.x1) - t.x0)
+      return
+    }
+    if (!free(coli, f(f(f(m.pos.x + m.x0) - w) - 1), y, w, h)) {
+      solid(this, o, v, t, m)
+      return
+    }
+    p.x = f(f(m.pos.x + m.x0) - t.x1)
+  }
+}
+/** Gate (message 0x43d830, update 0x440d80): a door open while its press switch is held */
+export class Gate extends Door {
+  override readonly cls: string = 'Gate'
+  held = false // +0x54
+  override message(code: string, param: unknown) {
+    if (code === 'SWCH' && param === this.switchId) this.held = true
+  }
+  override update() {
+    if (!this.held) this.shut()
+    else this.openIt()
+    this.held = false
+    return true
+  }
+}
+/** 0x433cc0: nothing solid (that others collide with, not a helper) in the rectangle */
+function free(coli: CollisionsSystem, x: number, y: number, w: number, h: number) {
+  for (const c of inRect(coli, x, y, w, h)) if (!c.helper && c.solid && c.othersCollide) return false
+  return true
+}
+
+/** TeleporterTarget (LoadData 0x43eb00: id): where a teleporter sends; Teleporter (LoadData 0x43ec20: targetId): what
+    touches it visits its v18 (0x445a50) */
+export class TeleporterTarget extends GameObj {
+  override readonly cls: string = 'TeleporterTarget'
+  targetNo = 0 // +0x44 (its id)
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'id') this.targetNo = int(c)
+  }
+}
+export class Teleporter extends TeleporterTarget {
+  override readonly cls: string = 'Teleporter'
+  targetId = 0 // +0x4c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'targetId') this.targetId = int(c)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v18')(this, o, v, t, m)
+  }
+}
+
+/** Spring (v8 0x43d640, v12 0x440860): what lands on it (a cat while its AI is on) is thrown up and on (vx -150 or 150 by
+    its way or facing, vy -250, no friction, dropping), the spring playing "<granny>_jump_l/_r" */
+export class Spring extends GameObj {
+  override readonly cls: string = 'Spring'
+  override v8: V = (o, v, t, m) => {
+    const ai = o.chunk<import('./physics.ts').AIChunk & { active?: boolean }>('AISY')
+    if (ai && ai.active) this.v12(o, v, t, m)
+  }
+  override v12: V = o => {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    const n = o.newt()!,
+      p = o.pos()!
+    const mv = o as GameObj & { dropping: boolean; landed: boolean }
+    mv.dropping = true
+    mv.landed = false
+    p.x = this.pos()!.x
+    p.y = f(p.y - 2)
+    const who = o.name === 'Granny' ? 'granny_' : o.name === 'Kamila' ? 'kamila_' : o.name === 'Mavis' ? 'mavis_' : ''
+    if (n.vx < 0 || (n.vx === 0 && p.facing === 0)) {
+      n.vx = -150
+      n.vy = -250
+      s.anim.play(who + 'jump_l', false, true)
+    } else if (0 < n.vx || (n.vx === 0 && p.facing !== 0)) {
+      n.vx = 150
+      n.vy = -250
+      s.anim.play(who + 'jump_r', false, true)
+    }
+    n.friction = 0
+  }
+}
+
+/** AirJet (collided-by 0x445230: the other's v20): a granny with an umbrella is blown up */
+export class AirJet extends GameObj {
+  override readonly cls: string = 'AirJet'
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v20')(this, o, v, t, m)
   }
 }
 
