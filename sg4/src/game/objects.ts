@@ -185,6 +185,32 @@ export class Land extends BaseCollidable {
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v27')(this, o, v, t, m)
   }
+  /** v9 0x443190 (every land's, Rock's to RockWater's): an enemy meeting it. Grown back over it this update, the enemy
+      is buried (BURY, its attacker the one who dug the hole); within the hole (by 3 up and down, by 13 across) it is held
+      there, put at the tile's position (HOLD); else as a movable (v12) */
+  override v9: V = (o, v, t, m) => {
+    const theirs = o.coli()!
+    const msgs = this.man.system<MessageSystem>('MSGS')!
+    if (this.regrown && inside(m, theirs)) {
+      ;(o as GameObj & { attacker: GameObject | null }).attacker = this.digger
+      msgs.post(o as unknown as Receiver, 'BURY', 0)
+    }
+    const within =
+      f(m.y0 + m.pos.y) <= f(f(theirs.y0 + theirs.pos.y) + 3) &&
+      f(f(theirs.y1 + theirs.pos.y) - 3) <= f(m.y1 + m.pos.y) &&
+      f(m.x0 + m.pos.x) <= f(f(theirs.x0 + theirs.pos.x) + 13) &&
+      f(f(theirs.x1 + theirs.pos.x) - 13) <= f(m.x1 + m.pos.x)
+    if (0 < this.timer && within) {
+      const mp = this.pos()!,
+        op = o.pos()!
+      op.x = mp.x
+      op.y = mp.y
+      this.hold = true
+      msgs.post(o as unknown as Receiver, 'HOLD', 0)
+      return
+    }
+    this.v12(o, v, t, m)
+  }
   /** 0x43c690: a movable's push out of it, unless it is a hole */
   override v12: V = (o, v, t, m) => {
     if (0 <= this.timer && !this.hold) return
