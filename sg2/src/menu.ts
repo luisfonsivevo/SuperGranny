@@ -144,6 +144,14 @@ export class MenuDialog {
         return
       }
   }
+  /** a UIInputText is shown: its keyboard listener is then the first of the app's, an exclusive one (0x42a290 ->
+      0x454520), and the key dispatch (0x456690, 0x456730, 0x4565f0) stops at an exclusive listener. So the page's keys
+      (0x43c4b0: Enter/Space on the selection, the arrows), the links' keys and the app's (0x41a780: Escape, F, H, P,
+      Q) do not run while a name is typed; only the field gets the keys, and it types the chars (Enter does nothing:
+      its key handler 0x441320 is empty) */
+  typingNow() {
+    return (this.cur ?? []).some(w => w.cls === 'UIInputText' && w.on)
+  }
   /** a typed character, for the page's UIInputText (its listener 0x42a1c0) */
   char(c: string) {
     for (const w of this.cur ?? []) if (w.cls === 'UIInputText' && w.on) typeInto(w, c)

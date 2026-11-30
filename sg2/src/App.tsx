@@ -111,9 +111,15 @@ export default function App({ app }: { app: Application }) {
     const key = (e: KeyboardEvent) => {
       // WM_CHAR (0x45a4c0, repeats too): a typed character for the page's text input
       const ch = e.key === 'Backspace' ? '\b' : e.key === 'Enter' ? '\r' : e.key.length === 1 ? e.key : ''
+      const typing = app.menu.typingNow()
       if (ch) {
         if (e.key === 'Backspace') e.preventDefault()
         app.menu.char(ch)
+      }
+      if (typing) {
+        // the name field's exclusive listener takes every key (menu.ts typingNow)
+        if (e.code === 'Space' || e.code === 'Enter') e.preventDefault()
+        return
       }
       if (isRepeat(e)) return // the window procedure drops auto-repeat
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'BrowserBack'].includes(e.code))
