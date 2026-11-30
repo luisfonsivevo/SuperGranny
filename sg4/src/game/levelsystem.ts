@@ -35,9 +35,21 @@ export class LevelSystem extends System {
   clockOn = false // +0xb8: a granny has moved along the ground (0x44ff50): a bonus level's time runs
   lostTime = -1 // +0xbc
   /** +0xc0..+0xf0: the tutorials the level's events show (0x453f80: TODO), 0 for none */
+  showOnBmod = 0 // +0xc0 (BMOD)
+  showOnBmoe = 0 // +0xc4 (BMOE)
+  showOnCatFollow = 0 // +0xcc (CCAT)
+  showOnAccc = 0 // +0xd0 (ACCC)
+  showOnCatIn = 0 // +0xd4 (RCAT)
+  showOnAllCats = 0 // +0xd8 (ACAT)
   showOnCollectible = 0 // +0xdc (CCOL)
   showOnAll = 0 // +0xe0 (ACOL)
-  showOnBonus = 0 // +0xf0
+  showOnPwat = 0 // +0xe4 (PWAT)
+  showOnWvin = 0 // +0xe8 (WVIN)
+  showOnSwitch = 0 // +0xec (WSWC)
+  showOnBonus = 0 // +0xf0 (BALL)
+  current = 0 // +0x94: the granny played, of the grannies
+  f185 = true // +0x185 (URSP / BRSP)
+  f186 = true // +0x186 (EBUR clears it)
   finishing = 0 // +0x180: 1 asked (by the HUD), 2 drawn once, then the level done
   started = false // +0x184
   multi = false // +0x187: two players
@@ -73,7 +85,11 @@ export class LevelSystem extends System {
     this.rescued = this.rescued2 = this.dispatched = this.dispatched2 = this.livesUsed = this.livesUsed2 = 0
     this.clockOn = false
     this.granny2 = null
-    this.showOnCollectible = this.showOnAll = this.showOnBonus = 0
+    this.showOnBmod = this.showOnBmoe = this.showOnCatFollow = this.showOnAccc = this.showOnCatIn = 0
+    this.showOnAllCats = this.showOnCollectible = this.showOnAll = this.showOnPwat = this.showOnWvin = 0
+    this.showOnSwitch = this.showOnBonus = 0
+    this.current = 0
+    this.f185 = this.f186 = true
     // (+0x3c, +0x4c and +0x6c are not cleared here: their objects' removal takes them out)
   }
   /** 0x44bc30: the level's first Tutorial is a true tutorial */
@@ -81,8 +97,122 @@ export class LevelSystem extends System {
     const t = this.tutorials[0] as (GameObject & { trueTutorial?: boolean }) | undefined
     return !!t?.trueTutorial
   }
-  /** 0x450250: the tutorial `n` shown and the others hidden (-1: all hidden). TODO: Tutorial's show/hide */
-  showTutorial(_n: number) {}
+  /** 0x450250: the tutorial `n` shown and the others hidden (-1: all hidden) */
+  showTutorial(n: number) {
+    this.tutorials.forEach((t, i) => {
+      const tu = t as GameObject & { show(): void; hide(): void }
+      if (i === n) tu.show()
+      else tu.hide()
+    })
+  }
+  /** 0x4503c0: a cat starts following: the tutorial its CCAT asked for */
+  catFollows() {
+    if (this.showOnCatFollow !== 0) {
+      this.showTutorial(this.showOnCatFollow)
+      this.showOnCatFollow = 0
+    }
+  }
+  /** 0x4502d0 (BMOD's), 0x450310 (BMOE's), 0x4503e0 (PWAT's), 0x450400 (WVIN's): their tutorials (TODO: who calls) */
+  /** 0x453f80: the level's events (the level passes on those it does not take): the player's switch key (keys[5])
+      the next granny; the tutorials' events note the step to show when it happens; BDIG/UDIG stop and let Granny
+      dig, BRSP/URSP and EBUR flags */
+  message(code: string, param: unknown) {
+    const n = typeof param === 'number' ? param : 0
+    const g = this.granny as (GameObject & { noDig: boolean; frozen: boolean }) | null
+    if (player && code === String(player.keys[5]) && param === 'PRES') {
+      if (!this.multi) this.switchGranny()
+      return
+    }
+    switch (code) {
+      case 'BMOD':
+        if (g) {
+          g.noDig = false
+          g.frozen = true
+        }
+        this.showOnBmod = n
+        return
+      case 'BMOE':
+        if (g) g.frozen = true
+        this.showOnBmoe = n
+        return
+      case 'EBUR':
+        this.f186 = false
+        return
+      case 'CCAT':
+        this.showOnCatFollow = n
+        return
+      case 'RCAT':
+        this.showOnCatIn = n
+        return
+      case 'ACAT':
+        this.showOnAllCats = n
+        return
+      case 'ACCC':
+        this.showOnAccc = n
+        return
+      case 'CCOL':
+        this.showOnCollectible = n
+        return
+      case 'ACOL':
+        this.showOnAll = n
+        return
+      case 'BDIG':
+        if (g) g.noDig = true
+        return
+      case 'UDIG':
+        if (g) g.noDig = false
+        return
+      case 'BRSP':
+        this.f185 = false
+        return
+      case 'URSP':
+        this.f185 = true
+        return
+      case 'PWAT':
+        this.showOnPwat = n
+        return
+      case 'WVIN':
+        this.showOnWvin = n
+        return
+      case 'WSWC':
+        this.showOnSwitch = n
+        if (g) g.frozen = true
+        return
+      case 'BALL':
+        this.showOnBonus = n
+        return
+    }
+  }
+  /** 0x453f40: the next granny (of a single player's several) */
+  switchGranny() {
+    if (this.grannies.length) this.selectGranny((this.current + 1) % this.grannies.length)
+  }
+  /** 0x453be0: granny `i` the one played: her keys, her arrow, an FxPulseScale on her (TODO), the switch sounds;
+      WSWC's tutorial */
+  selectGranny(i: number) {
+    if (this.current === i) return
+    this.granny2 = this.granny
+    const was = this.granny?.chunk<KeyboardChunk>('KEYB')
+    if (was) was.enabled = false
+    this.current = i
+    const g = this.grannies[i]
+    this.granny = g
+    const k = g.chunk<KeyboardChunk>('KEYB')
+    if (k) k.enabled = true
+    grannyKeys(g, this.multi)
+    const s = g.chunk<SpriteRenderChunk>('SPRT', 'GARR')
+    if (s) {
+      s.anim.setBack('hidden')
+      s.anim.play('small_jump_game', true, false)
+    }
+    playSound('switch_grandma')
+    playSound(g.name + '_switch_grandma')
+    if (this.showOnSwitch !== 0) {
+      this.showTutorial(this.showOnSwitch)
+      this.showOnSwitch = 0
+    }
+    ;(g as GameObject & { frozen: boolean }).frozen = false
+  }
   /** 0x4517e0: a collectible taken (by player 2's granny: theirs); all of them bring menus/collectibles_bonus.txt and
       500 points (once a level: its record's bonus taken), a new flair menus/flairs_bonus.txt and 1000 */
   collectibleGained(g: GameObject) {
@@ -257,8 +387,31 @@ export class LevelSystem extends System {
       this.tutorials.push(o)
       if (this.tutorials.length === 1) this.showTutorial(0)
     } else if (o.creator === 'Grandma') {
+      // the first granny is played (her arrow jumping); a single player's others wait, their keys off, their arrow
+      // a light under them (TODO: two players' second granny's sprites, 0x463d00)
       this.grannies.push(o)
-      if (this.grannies.length === 1) this.granny = o
+      const s = o.chunk<SpriteRenderChunk>('SPRT', 'GARR')
+      if (this.grannies.length !== 1) {
+        if (this.multi) {
+          if (s) {
+            s.anim.play('small_jump_game', true, false)
+            s.alpha = 1
+          }
+        } else {
+          const k = o.chunk<KeyboardChunk>('KEYB')
+          if (k) k.enabled = false
+          if (s) {
+            s.anim.setBack('hidden')
+            s.anim.play('underlight', true, false)
+          }
+        }
+      } else {
+        this.granny = o
+        if (s) {
+          s.anim.play('small_jump_game', true, false)
+          s.alpha = 1
+        }
+      }
       grannyKeys(o, this.grannies.length === 2 && this.multi)
     }
   }
@@ -333,18 +486,33 @@ export class ParticleRenderSystem extends System {
 
 /** 0x4505f0: a cat in at a cat door (its `n`th): its points; the last one opens the exit and shows the hidden
     ladders (0x43cae0) */
-export function catIn(levs: LevelSystem, _g: GameObject | null, n: number) {
+export function catIn(levs: LevelSystem, g: GameObject | null, n: number) {
   levs.catsLeft--
   if (levs.catsLeft === 0) {
-    if (levs.exit) (levs.exit as GameObject & { open: boolean }).open = true
+    if (levs.exit) (levs.exit as GameObject & { setOpen(b: boolean): void }).setOpen(true)
     for (const h of levs.hidden) {
       h.chunk<LandRenderChunk>('LRND')?.show()
       const c = h.chunk<CollisionChunk>('COLI')
       if (c) c.othersCollide = true
     }
+    if (levs.showOnAllCats !== 0) {
+      levs.showTutorial(levs.showOnAllCats)
+      levs.showOnAllCats = 0
+    }
   }
-  levs.rescued++
-  levs.points += n * 10
+  let second = false
+  if (levs.multi && g !== levs.grannies[0]) {
+    if (g === levs.grannies[1]) {
+      second = true
+      levs.rescued2++
+    }
+  } else levs.rescued++
+  if (second) levs.points2 += n * 10
+  else levs.points += n * 10
+  if (levs.showOnCatIn !== 0) {
+    levs.showTutorial(levs.showOnCatIn)
+    levs.showOnCatIn = 0
+  }
 }
 
 /** 0x4306b0: a granny's keys (her keyboard chunk's map), the profile's single-player ones or the second player's */

@@ -326,6 +326,7 @@ export class BaseCharacter extends BaseMovable {
 export class Grandma extends BaseCharacter {
   override readonly cls: string = 'Grandma'
   exiting = false // +0xa3
+  noDig = false // +0x140: a tutorial's BDIG (till UDIG)
   /** 0x42c920: a cat she meets follows her (in a single-player level, the main granny) */
   override v23 = (o: GameObj) => {
     const ai = o.chunk<AICatChunk>('AISY')
@@ -342,6 +343,7 @@ export class Grandma extends BaseCharacter {
       ai.target = this
     }
     o.chunk<SpriteRenderChunk>('SPRT', 'LAST')?.anim.play('empty', true, true)
+    levs.catFollows()
     playSound('kitty_follow')
   }
   /** 0x42d3a0: an open exit takes her in */
@@ -436,11 +438,14 @@ export class Grandma extends BaseCharacter {
     }
     if (!this.characterUpdate(dt)) return true
     if (!this.landed) this.act = this.use = this.digging = false
-    if (this.act) {
+    if (this.act && !this.noDig) {
       this.digging = true
       this.newt()!.vx = 0
     }
-    if (this.lU || this.lD || this.lL || this.lR) this.digging = false
+    if (this.lU || this.lD || this.lL || this.lR) {
+      this.digging = false
+      this.chunk<SpriteRenderChunk>('SPRT', 'GARR')?.anim.play('hidden', true, true)
+    }
     if (this.digging) this.dig()
     this.actWas = this.act
     this.act = this.use = false

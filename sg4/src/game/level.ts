@@ -147,7 +147,7 @@ export class Level extends ObjectsManager {
     if (code === 'RLOD') await this.charactersAgain()
     else if (code === 'HRLO') {
       if (this.file) await this.load(this.file, true)
-    }
+    } else this.levs().message(code, param)
   }
   /** 0x44dbf0: the characters, the land and the powerups out and again from the level's file; bombs, throwables and
       knock-out effects gone; the cats as at the start (0x451ec0) */
@@ -179,6 +179,10 @@ let back: UserInterface | null = null // DAT_0053a5a0
 let hud: UserInterface | null = null // DAT_0053a5a4
 let top: UserInterface | null = null // DAT_0053a5ac
 export const theLevel = () => level
+/** a file loaded into the top manager (a tutorial's) */
+export const topLoad = async (file: string) => {
+  await top?.load(file, true)
+}
 /** the top manager (DAT_0053a5ac) cleared (vtable +0x18) */
 export const clearTop = () => top?.clear()
 

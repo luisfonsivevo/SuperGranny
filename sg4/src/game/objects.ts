@@ -10,7 +10,16 @@
    Grandma collide v10; Cat collide v8, collided-by v23. */
 import { GameObject } from '../engine/objects.ts'
 import type { Chunk } from '../engine/objects.ts'
-import { CollisionChunk, PositionChunk, type Vec } from '../engine/systems.ts'
+import {
+  CollisionChunk,
+  PositionChunk,
+  MessageSystem,
+  SpriteRenderChunk,
+  drawFrame,
+  type Vec,
+  type Receiver,
+} from '../engine/systems.ts'
+import { Player, animSet } from '../engine/anim.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 import { catIn, LevelSystem } from './levelsystem.ts'
@@ -245,6 +254,17 @@ export class CatExit extends GameObj {
 export class GrandmaExit extends GameObj {
   override readonly cls: string = 'GrandmaExit'
   open = false // +0x44
+  /** 0x4402a0: open, it grows into its "active" animation and its second sprite points at it; shut, "idle" */
+  setOpen(b: boolean) {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    this.open = b
+    if (!b) s.anim.play('idle', true, true)
+    else {
+      s.anim.setBack('active')
+      s.anim.play('growing', false, true)
+      this.chunk<SpriteRenderChunk>('SPRT', '   2')?.anim.play('map_pointer', true, false)
+    }
+  }
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v13')(this, o, v, t, m)
   }
@@ -262,12 +282,80 @@ export class Collectible extends GameObj {
     playSound('collectible_gained')
   }
 }
-/** Tutorial (LoadData 0x4446d0: TODO the rest of its entries and its update) */
+/** Tutorial (LoadData 0x4446d0, update 0x43df50, draw 0x43ef40, show 0x443430, hide 0x43df70): a level's tutorial
+    step, by its number. Shown (0x450250: the level's first one when it is made, then by the level's events), its file
+    is loaded into the top manager, its event sent the level with its next step (number - 1 then: the step the event
+    is to show), its oevents sent too, and its arrows drawn (gfx/interface/ui_arrows.ani's "tutorial"). A shown one
+    with no event that Granny meets (v10, 0x43df80) shows its next step and, with (stop 1), stops her. */
 export class Tutorial extends GameObj {
   override readonly cls: string = 'Tutorial'
+  shown = false // +0x44
+  stop = false // +0x47
   trueTutorial = false // +0x48: the level is a tutorial (its first Tutorial's: dying costs no life, RSTR skips it)
+  event = '' // +0x4c
+  oevents: string[] = [] // +0x50
+  arrows: { x: number; y: number }[] = [] // +0x70
+  file = '' // +0x9c
+  number = 0 // +0x138
+  next = 0 // +0x13c
+  arrow = new Player() // +0xb8
+  pending: Promise<unknown>[] = []
   override loadData(l: SList | null) {
-    for (const [k, c] of data(l)) if (k === 'trueTutorial') this.trueTutorial = int(c) !== 0
+    for (const [k, c] of data(l)) {
+      if (k === 'file') this.file = c.str()
+      else if (k === 'number') this.number = int(c)
+      else if (k === 'next') this.next = int(c)
+      else if (k === 'event') this.event = c.str().slice(0, 4)
+      else if (k === 'stop') this.stop = int(c) !== 0
+      else if (k === 'oevent') this.oevents.push(c.str().slice(0, 4))
+      else if (k === 'arrow') {
+        const x = c.num()
+        this.arrows.push({ x, y: c.num() })
+      } else if (k === 'trueTutorial') this.trueTutorial = int(c) !== 0
+    }
+    this.pending.push(
+      animSet('gfx/interface/ui_arrows.ani').then(s => {
+        this.arrow.setFile(s)
+        this.arrow.play('tutorial', true, true)
+      }),
+    )
+  }
+  /** 0x443430 */
+  show() {
+    this.shown = true
+    const msgs = this.man.system<MessageSystem>('MSGS')!
+    const level = this.man as unknown as Receiver
+    if (this.file) {
+      const file = this.file
+      this.man.waits.push(async () => {
+        await import('./level.ts').then(m => m.topLoad(file))
+      })
+    }
+    if (this.event) msgs.post(level, this.event, this.next - 1)
+    for (const e of this.oevents) msgs.post(level, e, 0)
+  }
+  /** 0x43df70 */
+  hide() {
+    this.shown = false
+  }
+  override update(dt: number) {
+    this.arrow.update(dt)
+    return true
+  }
+  override v10: V = o => {
+    if (!this.shown) return
+    if (!this.event) {
+      this.man.system<LevelSystem>('LEVS')!.showTutorial(this.next - 1)
+      if (this.stop) {
+        const n = o.newt()
+        if (n) n.vx = 0
+      }
+    }
+    this.shown = false
+  }
+  override draw() {
+    if (!this.shown) return
+    for (const a of this.arrows) drawFrame(this.arrow, a.x, a.y, 0, 1, 1, 1, 0, 0xffffff)
   }
 }
 
