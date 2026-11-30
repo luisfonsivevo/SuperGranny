@@ -1581,7 +1581,7 @@ export class KittyGate extends Door {
       if (0 < this.wanted && cat.wasStanding && !cat.wasLadder) {
         const ai = o.chunk<import('./physics.ts').AIChunk & { active: boolean; timer: number; target: unknown }>('AISY')!
         o.message(0 <= v.x ? 'RGHT' : 'LEFT', 0)
-        if (ai.active && -1 < v.y) {
+        if (ai.active && -1 <= v.y) {
           ai.timer = -1
           ai.target = null
           this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('cat_enter', false, true)
