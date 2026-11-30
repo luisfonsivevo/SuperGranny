@@ -15,6 +15,8 @@ import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 import { catIn, LevelSystem } from './levelsystem.ts'
 import { play as playSound } from '../engine/sound.ts'
+import { data, int } from '../ui.ts'
+import type { SList } from '../sexp.ts'
 
 const f = Math.fround
 type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
@@ -260,8 +262,13 @@ export class Collectible extends GameObj {
     playSound('collectible_gained')
   }
 }
+/** Tutorial (LoadData 0x4446d0: TODO the rest of its entries and its update) */
 export class Tutorial extends GameObj {
   override readonly cls: string = 'Tutorial'
+  trueTutorial = false // +0x48: the level is a tutorial (its first Tutorial's: dying costs no life, RSTR skips it)
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'trueTutorial') this.trueTutorial = int(c) !== 0
+  }
 }
 
 export class BaseMovable extends GameObj {

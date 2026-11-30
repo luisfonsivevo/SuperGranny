@@ -55,12 +55,15 @@ export abstract class System {
   postDraw() {}
   /** +0x1c: an object joined the world */
   objectAdded(_o: GameObject) {}
+  /** an object leaves its manager */
+  objectRemoved(_o: GameObject) {}
 }
 
 export class GameObject {
   /** its C++ class's name (0x462c10, set by its constructor through 0x462220) */
   readonly cls: string = 'Object'
   name = '' // +0x18: its template's name
+  creator = '' // its OCreator's (class's) name (0x462c10)
   id = '' // +0x34: (Name X)
   man!: ObjectsManager
   chunks = new Map<string, Chunk[]>()
@@ -80,8 +83,8 @@ export class GameObject {
   collide(_other: GameObject, _v: { x: number; y: number }, _theirs: Chunk, _mine: Chunk) {}
   /** vtable +0x10: another's colliding chunk met its chunk */
   collidedBy(_other: GameObject, _v: { x: number; y: number }, _theirs: Chunk, _mine: Chunk) {}
-  /** vtable +0x84: false when it is done (then removed) */
-  update(_dt: number): boolean {
+  /** vtable +0x84: false when it is done (then removed); a promise when it runs a modal screen */
+  update(_dt: number): boolean | Promise<boolean> {
     return true
   }
   /** vtable +0x88: before the frame, after the systems */
@@ -123,6 +126,16 @@ export class ObjectsManager {
     }
   }
 
+  /** 0x467a30: the class a template name makes ('' for none) */
+  className(name: string) {
+    let n = name
+    while (!this.classes.has(n)) {
+      const d = this.defs.get(n)
+      if (!d || !d.parent) return ''
+      n = d.parent
+    }
+    return n
+  }
   /** 0x467bb0 */
   create(name: string): GameObject {
     let n = name
@@ -134,6 +147,7 @@ export class ObjectsManager {
     const d = this.defs.get(name)
     const o = new (this.classes.get(n)!)()
     o.man = this
+    o.creator = n
     o.name = name
     if (d) this.apply(o, d.node, false)
     return o
@@ -204,8 +218,9 @@ export class ObjectsManager {
   loaded() {}
 
   /** 0x468830: an objects file's objects, each made by name, its own entries applied, added and updated once (with
-      no time); `clear` first removes all there are (vtable +0x18) */
-  async load(file: string, clear: boolean): Promise<GameObject[]> {
+      no time); `clear` first removes all there are (vtable +0x18). 0x468030 (`only`): just the objects of those
+      classes, nothing removed first */
+  async load(file: string, clear: boolean, only?: Set<string>): Promise<GameObject[]> {
     if (clear) this.clear()
     const root = parse(file)
     const out: GameObject[] = []
@@ -221,6 +236,7 @@ export class ObjectsManager {
         for (let k = 1; k < sec.length; k++) {
           const l = sec[k]
           if (!Array.isArray(l) || typeof l[0] !== 'string') continue
+          if (only && !only.has(this.className(l[0]))) continue
           let o: GameObject
           try {
             o = this.create(l[0])
@@ -254,11 +270,23 @@ export class ObjectsManager {
 
   /** 0x465640 */
   async update(dt: number) {
-    for (const s of this.systems.values()) await s.update(dt)
+    for (const s of this.systems.values()) {
+      await s.update(dt)
+      await this.flush()
+    }
     for (let i = 0; i < this.objects.length; i++) {
       const o = this.objects[i]
-      if (!o.update(dt)) o.dead = true
+      let r = o.update(dt)
+      if (typeof r !== 'boolean') r = await r
+      if (!r) o.dead = true
+      await this.flush()
     }
+  }
+  /** what a collision (called as it is found, and not waited for) runs then, as a modal screen: here run once the
+      system that found it is done */
+  waits: (() => Promise<void>)[] = []
+  async flush() {
+    while (this.waits.length) await this.waits.shift()!()
   }
   /** 0x4657a0: the objects marked dead removed */
   sweep() {
@@ -266,6 +294,7 @@ export class ObjectsManager {
   }
   /** vtable +0xc: removes an object and its chunks */
   remove(o: GameObject) {
+    for (const s of this.systems.values()) s.objectRemoved(o)
     for (const list of o.chunks.values()) for (const c of list) c.sys.remove(c)
     const i = this.objects.indexOf(o)
     if (i >= 0) this.objects.splice(i, 1)

@@ -33,15 +33,15 @@ export function drawCursor() {
 export const hover = { claimed: false }
 
 /** each (key ...) list of a Data list */
-function* data(l: SList | null): Generator<[string, Cur]> {
+export function* data(l: SList | null): Generator<[string, Cur]> {
   if (!l) return
   for (let i = 1; i < l.length; i++) {
     const e = l[i]
     if (Array.isArray(e) && e.length && typeof e[0] === 'string') yield [e[0], new Cur(e)]
   }
 }
-const int = (c: Cur) => Math.trunc(c.num())
-const code4 = (s: string) => s.slice(0, 4)
+export const int = (c: Cur) => Math.trunc(c.num())
+export const code4 = (s: string) => s.slice(0, 4)
 
 /** the fades of UIStatic (0x47cea0) and UIBitmapButton (0x483b70): the alpha from 1 (times the base) */
 function fade(t: number, fis: number, fit: number, fos: number, fot: number, base: number, mul: boolean) {

@@ -35,6 +35,8 @@ import { UserInterface, hud as hudValues } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
 import { pressed, down } from '../engine/input.ts'
 import { H, W, ctx } from '../engine/gfx.ts'
+import { mine, record, world } from '../progress.ts'
+import { tr } from '../engine/strings.ts'
 
 export type Skin = SpriteSkin & TileSet & { tileFiles: Map<string, string>; music: string[]; bonusMusic: string; loaded: boolean }
 
@@ -130,9 +132,35 @@ export class Level extends ObjectsManager {
     if (m) music(m)
     levs.started = true
   }
-  /** 0x44e670: the level's events (RLOD: the level again) */
-  async message(code: string, _param: unknown) {
-    if (code === 'RLOD') await this.load(this.levelFile, true)
+  /** 0x44e670: the level's events: Esc the in-game options (in the editor's test, back to it); RLOD the characters
+      again (0x44dbf0); HRLO the whole level again (0x468f20). TODO: the cheats (DAT_0052c314) */
+  async message(code: string, param: unknown) {
+    if (code === '27' && param === 'PRES') {
+      if (this.levs().editing) {
+        this.result = 1
+        return
+      }
+      const { showModal } = await import('../menu.ts')
+      await showModal('menus/ingame_options_menu.txt', '', false)
+      return
+    }
+    if (code === 'RLOD') await this.charactersAgain()
+    else if (code === 'HRLO') {
+      if (this.file) await this.load(this.file, true)
+    }
+  }
+  /** 0x44dbf0: the characters, the land and the powerups out and again from the level's file; bombs, throwables and
+      knock-out effects gone; the cats as at the start (0x451ec0) */
+  async charactersAgain() {
+    const names = new Set(RELOADED)
+    for (const n of RELOADED) this.removeNamed(n)
+    for (const n of ['Bomb', 'Throwable', 'KnockOutFX']) this.removeNamed(n)
+    if (this.file) await this.load(this.file, false, names)
+    this.levs().charactersAgain()
+  }
+  /** 0x465200: every object of that class removed */
+  removeNamed(name: string) {
+    for (const o of [...this.objects]) if (o.creator === name) this.remove(o)
   }
   levelFile = '' // the level file played
   /** 0x44ba70 */
@@ -141,23 +169,74 @@ export class Level extends ObjectsManager {
   }
 }
 
+/* 0x44dbf0's names */
+const RELOADED = ['Grandma', 'Enemy', 'Diver', 'Bat', 'Magician', 'Mummy', 'RegularMouse', 'Punk', 'Dog', 'Land']
+RELOADED.push('UmbrellaPowerup', 'JackhammerPowerup', 'KeyPowerup', 'BombPowerup', 'ShoppingBagPowerup', 'PanPowerup')
+RELOADED.push('SneakersPowerup', 'AtomicPowerup', 'KittyCarierPowerup', 'WatercanPowerup', 'WhistlePowerup')
+
 let level: Level | null = null // DAT_00531cbc
 let back: UserInterface | null = null // DAT_0053a5a0
 let hud: UserInterface | null = null // DAT_0053a5a4
 let top: UserInterface | null = null // DAT_0053a5ac
 export const theLevel = () => level
+/** the top manager (DAT_0053a5ac) cleared (vtable +0x18) */
+export const clearTop = () => top?.clear()
 
-/** 0x48a2e0 (in part): LIVE, PNTS, COLS, LVNM, GRAn (the granny shown), COLn (the world's collectible) */
+/** 0x48a2e0 (in part): the level's values for the HUD and the summaries */
 hudValues.value = code => {
   const L = level
   if (!L) return undefined
   const s = L.levs()
-  if (code === 'LIVE') return String(s.lives)
-  if (code === 'PNTS') return String(s.points + s.bonusPoints)
-  if (code === 'COLS') return String(s.got)
-  if (code === 'LVNM') return L.name
+  switch (code) {
+    case 'LIVE':
+      return String(mine().lives)
+    case 'PNTS':
+      return String(s.points2 + s.points)
+    case 'COLS':
+      return String(s.got2 + s.got)
+    case 'LVNM':
+      return L.name
+    case 'MP1S':
+      return String(s.points)
+    case 'MP1E':
+      return String(s.dispatched)
+    case 'MP1C':
+      return String(s.got)
+    case 'MP1B':
+      return record(L.number).bonusTaken ? '+500' : ''
+    case 'MP1F': {
+      const n = record(L.number).flairs
+      let won = 0
+      for (let k = 0; k < 4; k++) if (mine().flairs[world * 4 + k]) won++
+      return n < 1 ? '' : `+${n * 1000} ${won}/4`
+    }
+    case 'MP1K':
+      return String(s.rescued)
+    case 'MP1L':
+      return String(s.livesUsed)
+    case 'MP1T':
+      return String(mine().score)
+    case 'MP2S':
+      return String(s.points2)
+    case 'MP2E':
+      return String(s.dispatched2)
+    case 'MP2C':
+      return String(s.got2)
+    case 'MP2K':
+      return String(s.rescued2)
+    case 'MP2L':
+      return String(s.livesUsed2)
+    case 'MP2T':
+      return String(mine().c8)
+    case 'MPSU': {
+      const p = mine()
+      return String(p.c + p.c8 + p.score)
+    }
+    case 'RSTR':
+      return tr(s.tutorial() ? 'Skip Tutorial' : 'Restart Level')
+  }
   const g = /^GRA([1-3])$/.exec(code)
-  if (g) return ['Granny', 'Kamila', 'Mavis'][+g[1] - 1] === s.granny?.name ? '1' : '0'
+  if (g) return s.granny ? (['Granny', 'Kamila', 'Mavis'][+g[1] - 1] === s.granny.name ? '1' : '0') : ''
   const c = /^COL([1-6])$/.exec(code)
   if (c) return +c[1] - 1 === L.theme ? '1' : '0'
   return undefined

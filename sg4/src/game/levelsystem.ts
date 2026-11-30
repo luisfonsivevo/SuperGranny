@@ -6,105 +6,303 @@ import { PositionChunk, KeyboardChunk, CollisionChunk } from '../engine/systems.
 import { LandRenderChunk } from './land.ts'
 import type { GameObject } from '../engine/objects.ts'
 import { player } from '../profiles.ts'
+import { MessageSystem, SpriteRenderChunk, type Receiver } from '../engine/systems.ts'
+import { NewtonChunk, AIChunk } from './physics.ts'
+import { play as playSound } from '../engine/sound.ts'
+import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
+
+const f = Math.fround
 
 export class LevelSystem extends System {
   editing = false // +0x18: the editor's test run
-  bonus = false // +0xa0: a bonus level
+  grannies: GameObject[] = [] // +0x1c
+  teleporters: GameObject[] = [] // +0x2c
+  hidden: GameObject[] = [] // +0x3c: hidden ladders, shown when the last cat is in
+  enemies: GameObject[] = [] // +0x4c
+  tutorials: GameObject[] = [] // +0x5c
+  cats: GameObject[] = [] // +0x6c
+  exit: GameObject | null = null // +0x88
+  granny: GameObject | null = null // +0x8c
+  granny2: GameObject | null = null // +0x90
+  catsTotal = 0 // +0x98
+  catsLeft = 0 // +0x9c
+  bonus = 0 // +0xa0: the level's Bonus objects (a bonus level)
+  bonusLeft = 0 // +0xa4
+  collectibles = 0 // +0xa8
+  collectiblesTotal = 0 // +0xac: +0xa8 at the first update
+  inited = false // +0xb0
   bonusTime = -1 // +0xb4
+  clockOn = false // +0xb8: a granny has moved along the ground (0x44ff50): a bonus level's time runs
+  lostTime = -1 // +0xbc
+  /** +0xc0..+0xf0: the tutorials the level's events show (0x453f80: TODO), 0 for none */
+  showOnCollectible = 0 // +0xdc (CCOL)
+  showOnAll = 0 // +0xe0 (ACOL)
+  showOnBonus = 0 // +0xf0
+  finishing = 0 // +0x180: 1 asked (by the HUD), 2 drawn once, then the level done
   started = false // +0x184
   multi = false // +0x187: two players
-  grannies: GameObject[] = [] // +0x1c
-  granny: GameObject | null = null // +0x8c
-  exit: GameObject | null = null // +0x88
-  cats: GameObject[] = [] // +0x6c (+0x98 their count)
-  collectibles = 0 // +0xa8
-  hidden: GameObject[] = [] // +0x3c: hidden ladders, shown when the last cat is in
-  catsLeft = 0 // +0x9c
-  rescued = 0 // +0x1d4
   points = 0 // +0x1c0
-  finished = false
-  got = 0 // +0x1cc: collectibles taken
+  points2 = 0 // +0x1c4
   bonusPoints = 0 // +0x1c8
-  bonusPending = false
-  lives = 5
-  /** vtable +0x2c (0x44bc80 calls it when the level is cleared): the level's counts start again */
-  reset() {
-    this.grannies = []
-    this.granny = null
-    this.exit = null
-    this.cats = []
-    this.collectibles = 0
-    this.hidden = []
-    this.catsLeft = 0
-    this.rescued = 0
-    this.got = 0
-    this.finished = false
-    this.started = false
-    this.bonusPending = false
-  }
-  /** 0x4517e0: a collectible taken; the level's last one brings menus/collectibles_bonus.txt and 500 points */
-  collectibleGained(_g: GameObject) {
-    this.got++
-    if (this.got === this.collectibles) this.bonusPending = true
-  }
-  override async update() {
-    if (this.bonusPending) {
-      this.bonusPending = false
-      const { showModal } = await import('../menu.ts')
-      await showModal('menus/collectibles_bonus.txt', '', true)
-      this.bonusPoints += 500
-    }
-  }
+  got = 0 // +0x1cc: collectibles taken
+  got2 = 0 // +0x1d0
+  rescued = 0 // +0x1d4
+  rescued2 = 0 // +0x1d8
+  dispatched = 0 // +0x1dc
+  dispatched2 = 0 // +0x1e0
+  livesUsed = 0 // +0x1e4
+  livesUsed2 = 0 // +0x1e8
   constructor() {
     super('LEVS')
   }
-  /** 0x453560: a granny lost: in the editor's test, back to it; with no lives left, menus/game_over.txt (its answers:
-      3 the menu, 2 again, 4 the high scores: the level's results 2, 9, 10); else a life less and the level again
-      (RLOD) */
-  async grannyDied(_g: GameObject) {
-    const L = this.man as unknown as { result: number; message(c: string): Promise<void> }
+  private level() {
+    return this.man as unknown as { result: number; number: number; message(c: string): Promise<void> }
+  }
+  /** 0x451270 (vtable +0x2c; 0x44bc80 calls it when the level is cleared) */
+  reset() {
+    this.grannies = []
+    this.teleporters = []
+    this.tutorials = []
+    this.bonusTime = -1
+    this.lostTime = -1
+    this.exit = null
+    this.granny = null
+    this.catsTotal = this.catsLeft = this.bonus = this.bonusLeft = this.collectibles = 0
+    this.inited = false
+    this.points = this.points2 = this.bonusPoints = this.got = this.got2 = 0
+    this.rescued = this.rescued2 = this.dispatched = this.dispatched2 = this.livesUsed = this.livesUsed2 = 0
+    this.clockOn = false
+    this.granny2 = null
+    this.showOnCollectible = this.showOnAll = this.showOnBonus = 0
+    // (+0x3c, +0x4c and +0x6c are not cleared here: their objects' removal takes them out)
+  }
+  /** 0x44bc30: the level's first Tutorial is a true tutorial */
+  tutorial() {
+    const t = this.tutorials[0] as (GameObject & { trueTutorial?: boolean }) | undefined
+    return !!t?.trueTutorial
+  }
+  /** 0x450250: the tutorial `n` shown and the others hidden (-1: all hidden). TODO: Tutorial's show/hide */
+  showTutorial(_n: number) {}
+  /** 0x4517e0: a collectible taken (by player 2's granny: theirs); all of them bring menus/collectibles_bonus.txt and
+      500 points (once a level: its record's bonus taken), a new flair menus/flairs_bonus.txt and 1000 */
+  collectibleGained(g: GameObject) {
+    if (this.multi && g !== this.grannies[0] && g === this.grannies[1]) this.got2++
+    else this.got++
+    if (this.showOnCollectible !== 0) {
+      this.showTutorial(this.showOnCollectible)
+      this.showOnCollectible = 0
+    }
+    const got = this.got,
+      got2 = this.got2
+    this.man.waits.push(() => this.gainedMenus(got, got2))
+  }
+  private async gainedMenus(got: number, got2: number) {
+    const { showModal } = await import('../menu.ts')
+    if (got2 + got === this.collectiblesTotal) {
+      if (this.showOnAll !== 0) {
+        this.showTutorial(this.showOnAll)
+        this.showOnAll = 0
+      }
+      if (!record(this.level().number).bonusTaken) {
+        await showModal('menus/collectibles_bonus.txt', '', true)
+        this.bonusPoints += 500
+      }
+    }
+    if (!this.multi) {
+      const more = Math.max(0, got - record(this.level().number).collectibles)
+      if (flairReached(worldCollected(world) + more)) {
+        await showModal('menus/flairs_bonus.txt', '', true)
+        this.bonusPoints += 1000
+      }
+    }
+  }
+  /** 0x452b20 */
+  override async update(dt: number) {
+    if (!this.inited) {
+      this.catsLeft = this.catsTotal
+      this.inited = true
+      this.bonusLeft = this.bonus
+      if (this.bonus !== 0 && this.bonusTime < 0) this.bonusTime = 90
+      this.collectiblesTotal = this.collectibles
+    }
+    if (0 < this.bonusTime && this.clockOn) {
+      this.bonusTime = f(this.bonusTime - dt)
+      if (this.bonusTime <= 0) await this.finish()
+    }
+    // one cat left lost (following no one, standing): its "lost_cat" call, every 10 seconds
+    let lost = 0,
+      cat: GameObject | null = null
+    for (const c of this.cats) {
+      const ai = c.chunk<AIChunk & { target: unknown }>('AISY')
+      const n = c.chunk<NewtonChunk>('NEWT')!
+      if (ai && ai.target === null && Math.abs(n.vx) < f(0.1)) {
+        cat = c
+        lost++
+      }
+    }
+    if (lost === 1) {
+      this.lostTime = f(this.lostTime - dt)
+      if (this.lostTime < 0) {
+        playSound('lost_cat')
+        const s = cat!.chunk<SpriteRenderChunk>('SPRT', 'LAST')!
+        s.anim.setBack('empty')
+        s.anim.play('lost_cat', false, true)
+        this.lostTime = 10
+      }
+    } else this.lostTime = -1
+    if (this.finishing === 2) {
+      this.finishing = 0
+      await this.finish()
+    }
+  }
+  /** 0x454120 (in part): the frame drawn with the level done asked: done at the next update */
+  override postDraw() {
+    if (this.finishing === 1) this.finishing = 2
+  }
+  /** 0x453560: a granny lost: in the editor's test, back to it; in a bonus level, the level done; with no lives
+      left, menus/game_over.txt (its answers: 3 the menu, 2 again, 4 the high scores: the level's results 2, 9, 10;
+      the game's points lost, 0x41b420); else (not in a true tutorial) a life less and the characters again (RLOD; a
+      tutorial's HRLO: the whole level), and menus/granny_died.txt (3: back to the menu) */
+  async grannyDied(g: GameObject) {
+    const L = this.level()
     if (this.editing) {
       L.result = 2
       return
     }
-    if (this.bonus) {
-      this.finish()
+    if (this.bonus !== 0) {
+      await this.finish()
       return
     }
-    if (this.lives === 0) {
-      const { showModal } = await import('../menu.ts')
+    const { showModal } = await import('../menu.ts')
+    const p = mine()
+    const n = p.lives
+    if (n === 0) {
+      // TODO: the high score sent (0x44a9a0, 0x4498e0)
       const r = await showModal('menus/game_over.txt', '', true)
-      L.result = r === 3 ? 2 : r === 2 ? 9 : r === 4 ? 10 : L.result
+      if (r === 3) L.result = 2
+      else if (r === 2) L.result = 9
+      else if (r === 4) L.result = 10
+      gameOver()
+      saveProgress()
       return
     }
-    this.lives--
-    this.man
-      .system<import('../engine/systems.ts').MessageSystem>('MSGS')!
-      .post(this.man as unknown as import('../engine/systems.ts').Receiver, 'RLOD', 0)
+    const msgs = this.man.system<MessageSystem>('MSGS')!
+    const to = this.man as unknown as Receiver
+    if (!this.tutorial()) {
+      p.lives = n - 1
+      msgs.post(to, 'RLOD', 0)
+    } else msgs.post(to, 'HRLO', 0)
+    if (!this.multi) {
+      if (!this.tutorial()) this.livesUsed++
+    } else if (g !== this.grannies[0]) this.livesUsed2++
+    else this.livesUsed++
+    saveProgress()
+    const r = await showModal('menus/granny_died.txt', '', true)
+    if (r === 3) L.result = 2
   }
-  /** 0x451dc0: a granny in the exit (TODO: her points) */
-  grannyIn(_g: GameObject) {}
-  /** 0x451ab0: the level done (TODO: menus/single_summary.txt first): the level's result 1 */
-  finish() {
-    if (this.finished) return
-    this.finished = true
-    ;(this.man as unknown as { result: number }).result = 1
+  /** 0x451dc0: a granny in the exit: the others warp out; the tutorials hidden */
+  grannyIn(g: GameObject) {
+    for (const o of this.grannies)
+      if (o !== g) {
+        ;(o as GameObject & { play(n: string, a: boolean, b: boolean): boolean }).play('warp_out', true, false)
+        ;(o as GameObject & { exiting: boolean }).exiting = true
+      }
+    this.showTutorial(-1)
+  }
+  /** 0x452e20: a bonus level's Bonus taken: 10 points; the last (with no cat left) ends the level */
+  async bonusGained() {
+    this.bonusLeft--
+    this.points += 10
+    if (this.bonusLeft === 0 && this.catsLeft === 0) await this.finish()
+    if (this.bonusLeft === this.bonus - 0x1c && this.showOnBonus !== 0) {
+      this.showTutorial(this.showOnBonus)
+      this.showOnBonus = 0
+    }
+  }
+  /** 0x451ab0: the level done: the top manager cleared; the level's record (0x421750) and the save; then
+      menus/single_summary.txt (a bonus level's menus/congratulations.txt); the level's result 1, or the world it
+      unlocked + 2 (3..8: its cutscene) */
+  async finish() {
+    const L = this.level()
+    const { clearTop } = await import('./level.ts')
+    clearTop()
+    // TODO: two players' scores (0x41a400)
+    const all = this.got2 + this.got === this.collectiblesTotal && !record(L.number).bonusTaken
+    let w = 0
+    if (!this.editing) {
+      if (!this.multi) {
+        w = levelDone(L.number, this.points, this.got, this.bonusPoints, all)
+        saveProgress()
+      }
+      const { showModal } = await import('../menu.ts')
+      if (this.bonus === 0) await showModal(this.multi ? 'menus/multi_summary.txt' : 'menus/single_summary.txt', '', true)
+      else await showModal('menus/congratulations.txt', '', true)
+    }
+    L.result = w < 1 ? 1 : w + 2
   }
   /** 0x4543e0 (in part): the level's objects counted as they come */
   override objectAdded(o: GameObject) {
-    if (o.cls === 'GrandmaExit') this.exit = o
-    else if (o.cls === 'Cat') {
+    if (o.creator === 'GrandmaExit') this.exit = o
+    else if (o.creator === 'Cat') {
+      this.catsTotal++
       this.cats.push(o)
-      this.catsLeft++
-    } else if (o.cls === 'HiddenLadder') {
+    } else if (o.creator === 'Bonus') this.bonus++
+    else if (o.creator === 'TeleporterTarget') this.teleporters.push(o)
+    else if (o.creator === 'HiddenLadder') {
       this.hidden.push(o)
       o.chunk<LandRenderChunk>('LRND')?.hide()
-    } else if (o.cls === 'Collectible') this.collectibles++
-    else if (o.cls === 'Grandma') {
+    } else if (['Enemy', 'Punk', 'RegularMouse', 'Diver', 'Mummy', 'Magician', 'Dog'].includes(o.creator)) this.enemies.push(o)
+    else if (o.creator === 'Collectible') this.collectibles++
+    else if (o.creator === 'Tutorial') {
+      this.tutorials.push(o)
+      if (this.tutorials.length === 1) this.showTutorial(0)
+    } else if (o.creator === 'Grandma') {
       this.grannies.push(o)
       if (this.grannies.length === 1) this.granny = o
       grannyKeys(o, this.grannies.length === 2 && this.multi)
     }
+  }
+  /** 0x450720 (in part): and taken out as they go */
+  override objectRemoved(o: GameObject) {
+    const out = (l: GameObject[]) => {
+      const i = l.indexOf(o)
+      if (i >= 0) l.splice(i, 1)
+    }
+    if (o.creator === 'Grandma') {
+      out(this.grannies)
+      if (this.granny === o) this.granny = null
+      if (this.granny2 === o) this.granny2 = null
+      if (!this.granny && this.grannies.length) {
+        this.granny = this.grannies[0]
+        if (!this.multi) {
+          const k = this.granny.chunk<KeyboardChunk>('KEYB')
+          if (k) k.enabled = true
+        }
+      }
+    } else if (o.creator === 'Cat') out(this.cats)
+    else if (o.creator === 'GrandmaExit') {
+      if (this.exit === o) this.exit = null
+    } else if (o.creator === 'TeleporterTarget') out(this.teleporters)
+    else if (o.creator === 'HiddenLadder') out(this.hidden)
+    else if (['Enemy', 'Punk', 'RegularMouse', 'Diver', 'Mummy', 'Magician', 'Dog'].includes(o.creator)) out(this.enemies)
+    else if (o.creator === 'Collectible') this.collectibles--
+  }
+  /** 0x451ec0 (vtable +0x30): after RLOD, the cats as at the start: following no one, falling, shown */
+  charactersAgain() {
+    for (const c of this.cats) {
+      ;(c as GameObject & { respawn: boolean }).respawn = true
+      const ai = c.chunk<AIChunk & { target: unknown; timer: number; active: boolean }>('AISY')!
+      ai.timer = -1
+      ai.active = true
+      ai.target = null
+      c.chunk<NewtonChunk>('NEWT')!.useGravity = true
+      c.chunk<SpriteRenderChunk>('SPRT')!.visible = true
+      const s = c.chunk<SpriteRenderChunk>('SPRT', 'LAST')!
+      s.anim.setBack('empty')
+      s.anim.play('empty', true, true)
+    }
+    this.granny2 = null
+    this.lostTime = -1
   }
   make(): Chunk {
     throw new Error('LEVS has no chunks')

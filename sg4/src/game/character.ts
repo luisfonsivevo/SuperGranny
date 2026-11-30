@@ -310,7 +310,7 @@ export class BaseCharacter extends BaseMovable {
     this.play(name, true, false)
     this.idleTime = (rand() % 2) + 5
   }
-  override update(dt: number) {
+  override update(dt: number): boolean | Promise<boolean> {
     if (!this.characterUpdate(dt)) return true
     return this.movableUpdate()
   }
@@ -408,14 +408,14 @@ export class Grandma extends BaseCharacter {
     this.busy = true
     this.play('dig', true, true)
   }
-  override update(dt: number) {
+  override update(dt: number): boolean | Promise<boolean> {
+    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
     if (this.exiting) {
       this.busyTime = f(this.busyTime - dt)
       this.busy = this.busyTime > 0
-      if (!this.busy) (this.man.system('LEVS') as { finish?: () => void }).finish?.()
+      if (!this.busy) return levs.finish().then(() => true)
       return true
     }
-    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
     if (this.dead) {
       const n = this.newt()
       this.busy = true
@@ -424,9 +424,8 @@ export class Grandma extends BaseCharacter {
         n.gravity = false
       }
       if (this.sprite().anim.ended()) {
-        levs.grannyDied(this)
         this.dead = true
-        return false
+        return levs.grannyDied(this).then(() => false)
       }
     }
     const c = this.coli()!
@@ -445,8 +444,14 @@ export class Grandma extends BaseCharacter {
     if (this.digging) this.dig()
     this.actWas = this.act
     this.act = this.use = false
-    if (!this.movableUpdate()) levs.grannyDied(this)
-    return true
+    const died = this.movableUpdate() ? null : levs.grannyDied(this)
+    // moving along the ground starts the level's clock (0x44ff50)
+    const then = () => {
+      const n = this.newt()!
+      if (Math.abs(n.lastVy) < f(0.1) && f(0.1) < Math.abs(n.vx)) levs.clockOn = true
+      return true
+    }
+    return died ? died.then(then) : then()
   }
   override collide(o: GameObject, v: Vec, t: import('../engine/objects.ts').Chunk, m: import('../engine/objects.ts').Chunk) {
     ;(o as GameObj).v10?.(this, v, m as CollisionChunk, t as CollisionChunk)
