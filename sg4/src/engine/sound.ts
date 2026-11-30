@@ -21,15 +21,28 @@ const buffers = new Map<string, Promise<AudioBuffer | null>>()
 let sfxVolume = 1,
   musicVolume = 1
 
+/* not the game's: the sound effects and the music both go through one master gain, silent while the page is out of
+   focus (another window or tab in front) and back on when it returns */
+let master: GainNode | null = null
+const focused = () => !document.hidden && document.hasFocus()
+const muteForFocus = () => {
+  if (master) master.gain.value = focused() ? 1 : 0
+}
+for (const ev of ['focus', 'blur']) addEventListener(ev, muteForFocus)
+document.addEventListener('visibilitychange', muteForFocus)
+
 function context() {
   if (!ac) {
     ac = new AudioContext()
+    master = ac.createGain()
+    master.connect(ac.destination)
+    muteForFocus()
     sfxGain = ac.createGain()
     sfxGain.gain.value = sfxVolume
-    sfxGain.connect(ac.destination)
+    sfxGain.connect(master)
     musicGain = ac.createGain()
     musicGain.gain.value = musicVolume
-    musicGain.connect(ac.destination)
+    musicGain.connect(master)
   }
   return ac
 }
