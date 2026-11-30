@@ -35,6 +35,7 @@ type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => v
 export class GameObj extends GameObject {
   override readonly cls: string = 'Object'
   /* the visits (vtable slots 7..29), each given the visitor, its position less ours, its chunk, ours */
+  v6: V = () => {}
   v7: V = (o, v, t, m) => this.v12(o, v, t, m)
   v8: V = (o, v, t, m) => this.v11(o, v, t, m)
   v9: V = (o, v, t, m) => this.v11(o, v, t, m)
@@ -83,6 +84,10 @@ export class BaseCollidable extends GameObj {
   }
   /** 0x43c380: a movable is pushed out */
   override v12: V = (o, v, t, m) => solid(this, o, v, t, m)
+  /** 0x43c600: a throwable hitting it is gone */
+  override v6: V = o => {
+    o.dead = true
+  }
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v28')(this, o, v, t, m)
   }

@@ -2,6 +2,7 @@ import type { GameObject } from '../engine/objects.ts'
 import * as O from './objects.ts'
 import * as C from './character.ts'
 import * as P from './powerups.ts'
+import * as E from './enemies.ts'
 
 /** the level's classes (their OCreators) */
 export const GAME_CLASSES: Record<string, new () => GameObject> = {
@@ -54,4 +55,8 @@ export const GAME_CLASSES: Record<string, new () => GameObject> = {
   BaseCharacter: C.BaseCharacter,
   Grandma: C.Grandma,
   Cat: C.Cat,
+  Enemy: E.Enemy,
+  Dog: E.Dog,
+  KnockOutFX: E.KnockOutFX,
+  Throwable: E.Throwable,
 }

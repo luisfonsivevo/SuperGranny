@@ -13,6 +13,7 @@ import { CELL, CollisionsSystem, MessageSystem, inRect, type Vec, type Collision
 import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
 import { pickup, type Effect, type Granny, type Powerup } from './powerups.ts'
+import { mouse } from '../engine/input.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
 
@@ -330,6 +331,16 @@ export class Grandma extends BaseCharacter {
     vine.grow()
     if (this.powerup) this.powerup.timer = -1
   }
+  /** 0x4300f0: an enemy she meets (not its helper box) while her powerup protects her: BANG with the purse or the
+      atom, else KICK */
+  override v24 = (o: GameObj, _v: Vec, t: CollisionChunk) => {
+    if (!this.powerup || !this.powerup.protects() || t.helper) return
+    ;(o as GameObj & { attacker: GameObject | null }).attacker = this
+    const k = this.powerup.kind()
+    this.man
+      .system<MessageSystem>('MSGS')!
+      .post(o as unknown as import('../engine/systems.ts').Receiver, k !== 'PAN\0' && k !== 'ATOM' ? 'KICK' : 'BANG', 0)
+  }
   /** 0x42cb10: a powerup she meets */
   override v21 = (o: GameObj) => pickup(this as unknown as Granny, o as Powerup)
   /** 0x42a5c0: a door with no switch opens for her key, which is then used up */
@@ -431,6 +442,26 @@ export class Grandma extends BaseCharacter {
     super.message(code, param)
     if (code === 'ACTV' && !this.dying) this.act = true
     else if (code === 'USE\0' && !this.dying) this.use = true
+    else if (code === 'KICK') {
+      // kicked: dead, unless her powerup protects her
+      if (this.dying || (this.powerup && this.powerup.protects())) return
+      this.act = false
+      this.busy = false
+      this.dying = true
+      this.play('die', true, true)
+    } else if (code === 'PUSH') {
+      if (!this.busy && !this.dying) {
+        this.play('stunned', true, true)
+        this.busy = true
+      }
+    } else if (code === 'LMBD') {
+      // a click on her: she is the one played (0x454c10)
+      if (this.coli()!.contains(mouse.x, mouse.y)) {
+        const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+        if (this !== levs.granny && !levs.multi && levs.grannies.length > 1)
+          levs.selectGranny(Math.max(0, levs.grannies.indexOf(this)))
+      }
+    }
   }
   /** 0x42f6c0 (its dig): the tile below beside her, on her facing's side, dug while the key is held, when it can be
       dug (canDig1) and nothing solid that cannot be dug under is beside her there; else her "cannot dig" sound */

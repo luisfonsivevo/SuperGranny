@@ -183,6 +183,26 @@ export class LevelSystem extends System {
         return
     }
   }
+  /** 0x450310: an enemy held (HOLD): BMOE's tutorial */
+  holdCaught() {
+    this.f185 = true
+    if (this.showOnBmoe !== 0) {
+      const g = this.granny as (GameObject & { frozen: boolean; noDig: boolean }) | null
+      if (g) {
+        g.frozen = false
+        g.noDig = false
+      }
+      this.showTutorial(this.showOnBmoe)
+      this.showOnBmoe = 0
+      this.f185 = true
+      this.f186 = false
+    }
+  }
+  /** 0x450370: an enemy knocked out, by the second player's granny or the first's */
+  enemyDispatched(by: GameObject | null) {
+    if (this.multi && by !== this.grannies[0]) this.dispatched2++
+    else this.dispatched++
+  }
   /** 0x4511f0: every enemy, its attacker `by`, sent `code` */
   kickAll(code: string, by: GameObject) {
     for (const e of [...this.enemies]) {
