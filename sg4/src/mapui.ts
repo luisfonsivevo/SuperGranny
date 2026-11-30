@@ -2,13 +2,25 @@
    won (UIFlyInFX); a world map's level dots (UILevelDot, UIBigLevelDot its template), the arrow that walks between them
    (UILevelArrow) and their fade-in (UIMapBlendFX). */
 import { GameObject } from './engine/objects.ts'
-import type { SList } from './sexp.ts'
+import { parse, type SList } from './sexp.ts'
+import { Emitter } from './engine/particles.ts'
 import { PositionChunk, SpriteRenderChunk, drawFrame } from './engine/systems.ts'
 import { Player, animSet } from './engine/anim.ts'
 import { view, ctx, texture, stretch, type Tex } from './engine/gfx.ts'
 import { fonts } from './engine/font.ts'
 import { mouse } from './engine/input.ts'
-import { play, stop, isPlaying, ownEvent, addSample, playEvent, stopEvent, type SoundEvent } from './engine/sound.ts'
+import {
+  play,
+  play as playSound,
+  rand,
+  stop,
+  isPlaying,
+  ownEvent,
+  addSample,
+  playEvent,
+  stopEvent,
+  type SoundEvent,
+} from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
 import { UIObject, UIStatic, UIBitmapButton, UILabel, data, code4, type UIReceiver } from './ui.ts'
 import { adventures, adventure, advLevel, record, world } from './progress.ts'
@@ -565,11 +577,103 @@ export class UIShiftBkgFX extends UIObject {
   }
 }
 
-/** UIFireworksFX (LoadData 0x47d8a0, update 0x47dd30, draw 0x47d460). TODO: its fireworks (particles, and the
-    rand() calls they make) */
+/** the time added to the first firework's wait (DAT_0053a56c): none for the game's first fireworks, a second for
+    all after */
+let fireworksLag = 0
+/** UIFireworksFX (ctor 0x423990, LoadData 0x47d8a0, update 0x47dd30, draw 0x47d460): twelve emitters: particles1,
+    particles2, particles3 and the first of five particles4 the bursts (slots 0..3), the other four particles4 their
+    second bursts, four particles5 the rockets. A firework, a second in and then every 0.3 to 0.5 seconds for the
+    first four (after them timeGap times 0.75 to 1.25), at a random place (150..650, 150..450), in the slot of its
+    number (after four, a random slot): its rocket rises 200 a second from 100 below for 0.25 seconds, then it bursts
+    (its scales 0.4..0.9 and 0.3..0.9) till half a second in ("fireworks") */
 export class UIFireworksFX extends UIObject {
   override readonly cls: string = 'UIFireworksFX'
-  override loadData() {}
+  em: Emitter[] = Array.from({ length: 12 }, () => new Emitter()) // +0x5c
+  t = 0 // +0x48
+  wait = 1 // +0x4c
+  burst = 0 // +0x50
+  rise = 0 // +0x58
+  ys = [0, 0, 0, 0] // +0x4dcc
+  n4 = 0 // +0x4ddc
+  timeGap = 2 // +0x4de0
+  slot = 0 // +0x4de4
+  count = 0 // +0x4de8
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      const load = (i: number[]) => {
+        const file = parse(c.str())
+        for (const n of i) this.em[n].load(file)
+      }
+      if (k === 'particles1') load([0])
+      else if (k === 'particles2') load([1])
+      else if (k === 'particles3') load([2])
+      else if (k === 'particles4') load([3, 4, 5, 6, 7])
+      else if (k === 'particles5') load([8, 9, 10, 11])
+      else if (k === 'timeGap') this.timeGap = c.num()
+    }
+    for (const e of this.em) e.active = false
+  }
+  override update(dt: number) {
+    this.t = f(dt + this.t)
+    if (0 < this.wait) {
+      this.wait = f(this.wait - dt)
+      if (this.wait < 0) {
+        this.slot = 3 < this.count ? rand() & 3 : this.count
+        const x = f((rand() % 500) + 150)
+        const y = f((rand() % 300) + 150)
+        let r = f((rand() % 10) * 0.1)
+        const a = this.em[this.slot]
+        a.x = x
+        a.y = y
+        a.flag = true
+        a.scale = r > 0.4 ? r : 0.4000000059604645
+        r = f((rand() % 10) * 0.1)
+        const b = this.em[this.slot + 4]
+        b.y = y
+        b.x = x
+        b.flag = true
+        b.scale = r > 0.30000001192092896 ? r : 0.30000001192092896
+        const c = this.em[this.slot + 8]
+        const ry = f(y + 100)
+        c.x = x
+        c.flag = true
+        c.y = ry
+        this.ys[this.slot] = ry
+        c.active = true
+        this.burst = 0.5
+        this.n4 = 4
+        this.rise = 0.25
+        const k = f(f(f(rand() / 32767) * 0.5) + 0.75)
+        this.wait = f(f(this.count < 4 ? k * 0.4 : k * this.timeGap) + fireworksLag)
+        fireworksLag = 1
+        playSound('fireworks')
+        this.count++
+      }
+    }
+    const s = this.slot
+    if (this.burst <= 0) {
+      this.em[s].active = false
+      this.em[s + 4].active = false
+      this.em[s + 8].active = false
+    } else {
+      this.burst = f(this.burst - dt)
+      for (let i = 0; i < 4; i++) {
+        const r = this.em[8 + i]
+        r.active = s === i
+        r.y = this.ys[i]
+        r.flag = true
+      }
+      if (this.rise <= 0) for (let i = 0; i < 12; i++) this.em[i].active = s === i % 4
+      else this.rise = f(this.rise - dt)
+    }
+    const up = f(200 * dt)
+    for (let i = 0; i < 4; i++) this.ys[i] = f(this.ys[i] - up)
+    for (const e of this.em) e.update(dt)
+    return true
+  }
+  override draw() {
+    for (const e of this.em) e.draw()
+  }
 }
 
 export const MAP_CLASSES: Record<string, new () => GameObject> = {
