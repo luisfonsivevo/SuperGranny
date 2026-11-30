@@ -24,6 +24,9 @@ import * as prof from './profiles.ts'
 import { KeyBinder } from './keys.ts'
 import { loadScores, saveScores, addScore, scoreName, scoreOf } from './highscores.ts'
 
+/** the two players' choice: DAT_0053a250 and DAT_00525a90 their grannies (0 Granny, 1 Mavis, 2 Kamila), DAT_0053a24a
+    and DAT_0053a24b their being ready */
+const multi = { p1: 0, p2: 1, ready1: false, ready2: false }
 /** DAT_0053a254: the high scores table shown (0 the local one) */
 const scoreSet = { n: 0 }
 import { Background } from './game/objects.ts'
@@ -34,6 +37,7 @@ import {
   record,
   mine,
   readAdventures,
+  readMultiAdventure,
   loadProgress,
   saveProgress,
   resetProgress,
@@ -334,6 +338,32 @@ export class Menu extends ObjectsManager implements UIReceiver {
       } else await this.showFlair()
     }
   }
+  /** MPLC (0x45e190): the two players' game: levels_multi's levels from the first, each followed (while there is a
+      next one) by menus/ask_next_multi.txt (yes: the next one); then the main menu. 10 lives, the grannies the ones
+      chosen */
+  async playMulti(n: number) {
+    levelNumber.n = n
+    readMultiAdventure()
+    loadProgress(prof.player!.slot)
+    mine().lives = 10
+    const names = ['Granny', 'Mavis', 'Kamila']
+    this.clear()
+    await showModal('menus/loading.txt', '', true, true)
+    const { playLevel, clearTop } = await import('./game/level.ts')
+    let i = 1
+    for (;;) {
+      resetTimer()
+      const file = 'levels_multi/' + i + '.txt'
+      await playLevel(file, i, [names[multi.p1], names[multi.p2]])
+      resetTimer()
+      clearTop()
+      i++
+      if (!has('levels_multi/' + i + '.txt')) break
+      const r = await showModal('menus/ask_next_multi.txt', tr(''), true)
+      if (r !== 2) break
+    }
+    await this.load('menus/main_menu.txt', true)
+  }
   /** 0x45b180 (SKIP): a cutscene's captions past and the one showing done (its voice stopped), and every object
       moved on to where that one fades out */
   async skip() {
@@ -405,6 +435,15 @@ export class Menu extends ObjectsManager implements UIReceiver {
         return 0 < this.page ? '1' : '0'
       case 'HSLC':
         return '0'
+      case 'MPLC':
+        return multi.ready1 && multi.ready2 ? '1' : '0'
+    }
+    const mu = /^(MU|CU)([12])([1-3])$/.exec(code)
+    if (mu) {
+      const one = mu[2] === '1'
+      const on = (one ? multi.p1 : multi.p2) === +mu[3] - 1
+      if (mu[1] === 'MU') return on ? '1' : '0'
+      return on && !(one ? multi.ready1 : multi.ready2) ? '1' : '0'
     }
     const ad = /^AD0(\d)$/.exec(code)
     if (ad) {
@@ -637,7 +676,11 @@ export class Menu extends ObjectsManager implements UIReceiver {
         await this.load('menus/profiles.txt', true)
         return
       case 'MPLA':
+        multi.ready1 = multi.ready2 = false
         await this.load('menus/multi_choose_granny.txt', false)
+        return
+      case 'MPLC':
+        await this.playMulti(Number(param ?? 0))
         return
       case 'HELP':
         // ShellExecute "open" on help/introduction.htm in the game's folder: the help pages, as the game shipped them
@@ -681,6 +724,46 @@ export class Menu extends ObjectsManager implements UIReceiver {
       if (prof.choose(+pl[1] - 1)) await this.message('BACK')
       return
     }
+    // the two players choosing their grannies: their left/right keys (or MU1L...) the next one not the other's,
+    // their use keys (MU1U, MU2U) ready (their FLI1/FLI2 flying in)
+    const k = prof.player?.keys
+    const press = (i: number, ev: string) => code === ev || (k !== undefined && code === String(k[i]) && param === 'PRES')
+    if (press(6, 'MU1L')) {
+      if (!multi.ready1)
+        do {
+          multi.p1--
+          if (multi.p1 < 0) multi.p1 = 2
+        } while (multi.p1 === multi.p2)
+      return
+    }
+    if (press(7, 'MU1R')) {
+      if (!multi.ready1)
+        do multi.p1 = (multi.p1 + 1) % 3
+        while (multi.p1 === multi.p2)
+      return
+    }
+    if (press(11, 'MU2L')) {
+      if (!multi.ready2)
+        do {
+          multi.p2--
+          if (multi.p2 < 0) multi.p2 = 2
+        } while (multi.p1 === multi.p2)
+      return
+    }
+    if (press(12, 'MU2R')) {
+      if (!multi.ready2)
+        do multi.p2 = (multi.p2 + 1) % 3
+        while (multi.p1 === multi.p2)
+      return
+    }
+    if (press(10, 'MU1U') || press(15, 'MU2U')) {
+      const one = press(10, 'MU1U')
+      if (one) multi.ready1 = !multi.ready1
+      else multi.ready2 = !multi.ready2
+      const fx = this.byId(one ? 'FLI1' : 'FLI2')
+      if (fx && (one ? multi.ready1 : multi.ready2)) fx.message('ZOE1', 0)
+      return
+    }
     const ap = /^AP0(\d)$/.exec(code)
     if (ap) {
       // an adventure picked (there are none here to pick: menus/select_level.txt and its PRAL, NEAL, STAL are not
@@ -706,7 +789,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
         const r = await showModal('menus/message4.txt', tr('Do you want to'), false)
         if (r === 2) {
           prof.remove(i)
-          for (let k = 0; k < 5; k++) if (prof.choose(k)) return
+          for (let s = 0; s < 5; s++) if (prof.choose(s)) return
           this.newSlot = 0
           this.onOk = 'CCPM'
           this.onCancel = 'PROF'

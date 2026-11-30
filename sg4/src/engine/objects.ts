@@ -194,6 +194,26 @@ export class ObjectsManager {
     if (!data && own) o.loadData(null)
   }
 
+  /** 0x463d00: template `name`'s (and its parents') entries for the chunk of system `sys` (id `id`) of `o` again */
+  applyOnly(o: GameObject, name: string, sys: string, id: string) {
+    const d = this.defs.get(name)
+    if (!d) return
+    const l = d.node
+    for (let i = 1; i < l.length; i++) {
+      const e: SNode = l[i]
+      if (!Array.isArray(e)) {
+        if (typeof e === 'string' && this.defs.has(e)) this.applyOnly(o, e, sys, id)
+        continue
+      }
+      if (!e.length) continue
+      const n = head(e)
+      if (n.slice(0, 4) === 'Data' || n === 'Name' || n === 'Label') continue
+      if (code4(n) !== sys) continue
+      const cid = typeof e[1] === 'string' ? code4(e[1]) : ''
+      if (cid !== id) continue
+      o.chunk(sys, id)?.init(e)
+    }
+  }
   /** 0x463b80: a new chunk of system `sys` (id `id`) on `o`, in the system (its dependencies by resolve) */
   addChunk<T extends Chunk>(o: GameObject, sys: string, id: string): T {
     const s = this.systems.get(sys)!

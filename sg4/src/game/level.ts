@@ -312,9 +312,12 @@ export class GameProc extends Process {
 }
 
 /** a level file played (the level select's 0x45e190 STLV, without its menus): loaded, then the game run */
-export async function playLevel(file: string, n = 1) {
+export async function playLevel(file: string, n = 1, multi: [string, string] | null = null) {
   const p = new GameProc()
   level!.number = n
+  const levs = level!.levs()
+  levs.multi = multi !== null
+  if (multi) [levs.name1, levs.name2] = multi
   if (!has(file)) throw new Error('no level ' + file)
   level!.levelFile = file
   await level!.load(file, true)

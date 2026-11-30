@@ -79,7 +79,7 @@ export function advLevel(a: Adventure, n: number) {
 }
 
 /** 0x423ac0 */
-function readAdventure(name: string, folder: string, data: string): Adventure {
+export function readAdventure(name: string, folder: string, data: string): Adventure {
   const a: Adventure = { name: folder, folder: name + folder, data, levels: new Map() }
   const desc = a.folder + '/desc.adv'
   if (!has(desc)) return a
@@ -146,6 +146,12 @@ function blank(id: number): Progress {
 
 /** 0x426130: the adventures: the game's own first (`own`), then the saved-games folder's adventures/ ones (none
     here) */
+/** 0x4259e0 + 0x423ac0: the two players' adventure (levels_multi) alone */
+export function readMultiAdventure() {
+  adventures.length = 0
+  adventures.push(readAdventure('', 'levels_multi', 'data/#multi'))
+  adventure = 0
+}
 export function readAdventures(own = true) {
   adventures.length = 0
   if (own) adventures.push(readAdventure('', 'levels', 'data/'))

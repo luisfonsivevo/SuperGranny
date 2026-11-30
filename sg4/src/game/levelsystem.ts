@@ -123,6 +123,8 @@ export class LevelSystem extends System {
   finishing = 0 // +0x180: 1 asked (by the HUD), 2 drawn once, then the level done
   started = false // +0x184: the level just loaded (the first frame drawn is its thumbnail, 0x416be0: not here)
   multi = false // +0x187: two players
+  name1 = '' // +0x188: the first player's granny (her template)
+  name2 = '' // +0x1a4: the second's
   points = 0 // +0x1c0
   points2 = 0 // +0x1c4
   bonusPoints = 0 // +0x1c8
@@ -481,7 +483,13 @@ export class LevelSystem extends System {
     const L = this.level()
     const { clearTop } = await import('./level.ts')
     clearTop()
-    // TODO: two players' scores (0x41a400)
+    // 0x41a400: two players' points into the game's
+    if (this.multi) {
+      const p = mine()
+      p.score += this.points
+      p.c8 += this.points2
+      p.c += this.bonusPoints
+    }
     const all = this.got2 + this.got === this.collectiblesTotal && !record(L.number).bonusTaken
     let w = 0
     if (!this.editing) {
@@ -513,15 +521,21 @@ export class LevelSystem extends System {
       if (this.tutorials.length === 1) this.showTutorial(0)
     } else if (o.creator === 'Grandma') {
       // the first granny is played (her arrow jumping); a single player's others wait, their keys off, their arrow
-      // a light under them (TODO: two players' second granny's sprites, 0x463d00)
+      // a light under them
       this.grannies.push(o)
       const s = o.chunk<SpriteRenderChunk>('SPRT', 'GARR')
+      // with two players, each granny looks like the one her player chose (her template's sprite, and its name)
+      const as = (name: string) => {
+        this.man.applyOnly(o, name, 'SPRT', '')
+        o.name = name
+      }
       if (this.grannies.length !== 1) {
         if (this.multi) {
           if (s) {
             s.anim.play('small_jump_game', true, false)
             s.alpha = 1
           }
+          as(this.name2)
         } else {
           const k = o.chunk<KeyboardChunk>('KEYB')
           if (k) k.enabled = false
@@ -536,6 +550,7 @@ export class LevelSystem extends System {
           s.anim.play('small_jump_game', true, false)
           s.alpha = 1
         }
+        if (this.multi) as(this.name1)
       }
       const two = this.grannies.length === 2 && this.multi
       if (this.granny) grannyKeys(this.granny, two)
