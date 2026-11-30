@@ -138,7 +138,8 @@ export class Level extends ObjectsManager {
     levs.started = true
   }
   /** 0x44e670: the level's events: Esc the in-game options (in the editor's test, back to it); RLOD the characters
-      again (0x44dbf0); HRLO the whole level again (0x468f20). TODO: the cheats (DAT_0052c314) */
+      again (0x44dbf0); HRLO the whole level again (0x468f20). (The cheats, DAT_0052c314, are on only with the
+      settings' dev_mode, off as the game ships: not here) */
   async message(code: string, param: unknown) {
     if (code === '27' && param === 'PRES') {
       if (this.levs().editing) {

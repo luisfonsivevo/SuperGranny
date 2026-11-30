@@ -104,7 +104,7 @@ export class LevelSystem extends System {
   bonusTime = -1 // +0xb4
   clockOn = false // +0xb8: a granny has moved along the ground (0x44ff50): a bonus level's time runs
   lostTime = -1 // +0xbc
-  /** +0xc0..+0xf0: the tutorials the level's events show (0x453f80: TODO), 0 for none */
+  /** +0xc0..+0xf0: the tutorials the level's events show (0x453f80), 0 for none */
   showOnBmod = 0 // +0xc0 (BMOD)
   showOnBmoe = 0 // +0xc4 (BMOE)
   showOnCatFollow = 0 // +0xcc (CCAT)
