@@ -19,15 +19,6 @@ const f = Math.fround
 
 export class BaseCharacter extends BaseMovable {
   override readonly cls: string = 'BaseCharacter'
-  landed = false // +0x40
-  ladder: GameObj | null = null // +0x44
-  top: GameObj | null = null // +0x48
-  bars = false // +0x4c
-  dropping = false // +0x4d
-  landedWas = false // +0x4e
-  ladderWas: GameObj | null = null // +0x50
-  topWas = false // +0x54
-  barsWas = false // +0x55
   climbTime = 0 // +0x58
   warped = false // +0x5c
   idleTime = 0 // +0x60
@@ -122,17 +113,6 @@ export class BaseCharacter extends BaseMovable {
     return s.anim.play(name, loop, false)
   }
   /** 0x43c610 */
-  movableUpdate() {
-    this.landedWas = this.landed
-    this.ladderWas = this.ladder
-    this.topWas = this.top !== null
-    this.barsWas = this.bars
-    this.landed = false
-    this.ladder = null
-    this.top = null
-    this.bars = false
-    return this.pos()!.y <= 816
-  }
   /** 0x42b700 */
   characterUpdate(dt: number): boolean {
     if (!this.warped && dt > 0) {

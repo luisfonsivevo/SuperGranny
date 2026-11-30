@@ -23,7 +23,7 @@ import { Player, animSet } from '../engine/anim.ts'
 import { NewtonChunk } from './physics.ts'
 import { LandRenderChunk } from './land.ts'
 import { catIn, LevelSystem } from './levelsystem.ts'
-import { play as playSound } from '../engine/sound.ts'
+import { play as playSound, stop as stopSound } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
 import type { SList } from '../sexp.ts'
 
@@ -79,6 +79,8 @@ export class BaseCollidable extends GameObj {
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v13')(this, o, v, t, m)
   }
+  /** 0x43c380: a movable is pushed out */
+  override v12: V = (o, v, t, m) => solid(this, o, v, t, m)
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v28')(this, o, v, t, m)
   }
@@ -171,17 +173,30 @@ export class Land extends BaseCollidable {
 export class Rock extends Land {
   override readonly cls: string = 'Rock'
 }
+/** Ice (message 0x43c9a0): only a DIG2 digs it (at 96, and it is gone after); BLOW destroys it */
+export class Ice extends Rock {
+  override readonly cls: string = 'Ice'
+  override message(code: string) {
+    if (code === 'DIG2') {
+      this.digSpeed = 96
+      this.digging = true
+      this.breaks = true
+      this.hard = true
+    } else if (code === 'BLOW') this.dead = true
+  }
+}
 export class SuperRock extends Land {
   override readonly cls: string = 'SuperRock'
 }
 
-/** 0x43c380: `o` pushed out of the solid `self` along the axis it is less into (its box's half-sizes against the
+/** 0x43c380: `o` (within it: put on its top) pushed out of the solid `self` along the axis it is less into (its box's half-sizes against the
     distance, the x ratio less 0.1); standing on it, its Newton friction at least the tile's and its move the tile's */
 export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) {
   const oc = o.coli()!,
     op = o.pos()!
-  if (helperTop(m, oc)) {
-    op.y = m.pos.y + m.y0 - oc.y1
+  if (inside(m, oc)) {
+    // within it: put on its top
+    op.y = f(f(m.pos.y + m.y0) - oc.y1)
     return
   }
   const hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
@@ -219,9 +234,15 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
   op.y = f(op.y - dy)
 }
 
-/** 0x431a50: `mine` is a helper box the other stands on the top of (TODO: the helper test) */
-function helperTop(mine: CollisionChunk, _o: CollisionChunk) {
-  return mine.helper && false
+/** 0x431a50: box `b` (nearly: by 3) inside box `a` */
+export function inside(a: CollisionChunk, b: CollisionChunk) {
+  const k = 3
+  return (
+    f(a.y0 + a.pos.y) <= f(f(b.y0 + b.pos.y) + k) &&
+    f(f(b.y1 + b.pos.y) - k) <= f(a.y1 + a.pos.y) &&
+    f(a.x0 + a.pos.x) <= f(f(b.x0 + b.pos.x) + k) &&
+    f(f(b.x1 + b.pos.x) - k) <= f(a.x1 + a.pos.x)
+  )
 }
 
 /** Ladder, HiddenLadder (0x429990) */
@@ -234,6 +255,226 @@ export class Ladder extends BaseCollidable {
 }
 export class HiddenLadder extends Ladder {
   override readonly cls: string = 'HiddenLadder'
+}
+/** Slide (v12 0x440030, update 0x43cb10): a ladder whose climbers, their feet 2 or more below its top (or already
+    falling), slide: their top touching, no climbing up, gravity on; "<name>_slide" when one starts moving */
+export class Slide extends Ladder {
+  override readonly cls: string = 'Slide'
+  stillWas = false // +0x4c
+  still = false // +0x4d
+  override v12: V = (o, v, t, m) => {
+    ladderVisit(this, o, v, m, t)
+    const n = o.newt()!
+    const top = f(m.pos.y + m.y0)
+    if (2 <= f(f(t.pos.y + t.y1) - top) || n.gravityWas) {
+      t.top = true
+      if (n.vy < 0) n.vy = 0
+      if (f(0.1) <= Math.abs(n.vy)) {
+        if (this.stillWas) playSound(o.name.toLowerCase() + '_slide')
+        n.gravity = true
+        this.stillWas = false
+      }
+      this.still = !(f(0.1) <= Math.abs(n.vy))
+    }
+  }
+  override update() {
+    this.stillWas = this.still
+    this.still = false
+    return !this.dead
+  }
+}
+
+/** MonkeyBars: a character that can monkey-walk, its box's top within 3 of the bars', hangs from them (+0x4c): its
+    top half a pixel under theirs, its gravity off, its fall stopped, its friction at least theirs (v11, 0x43cb30).
+    What collides with them visits its v26 (0x429cf0). */
+export class MonkeyBars extends BaseCollidable {
+  override readonly cls: string = 'MonkeyBars'
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v26')(this, o, v, t, m)
+  }
+  override v11: V = (o, _v, t, m) => {
+    const p = o.pos()!,
+      n = o.newt()
+    if (!t.canMonkeyWalk) return
+    const d = f(f(m.pos.y + m.y0) - f(t.pos.y + t.y0))
+    if (!(-3 < d && d < 3)) return
+    ;(o as GameObj & { bars: boolean }).bars = true
+    p.y = f(f(f(m.pos.y + m.y0) + 0.5) - t.y0)
+    if (n) {
+      n.gravity = false
+      n.vy = 0
+      if (n.friction < this.friction) n.friction = this.friction
+    }
+  }
+}
+
+/** Conveyour (LoadData 0x43e740, message 0x440760, v12 0x43d420): solid (pushes as 0x43c380 does, but sets no
+    touching flags, stops any sideways push, and its standers move at its rollSpeed); SWCH with its switchId turns it
+    round ("left" / "right") */
+export class Conveyour extends BaseCollidable {
+  override readonly cls: string = 'Conveyour'
+  rollSpeed = 0 // +0x48
+  switchId = 0 // +0x4c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) {
+      if (k === 'rollSpeed') this.rollSpeed = c.num()
+      else if (k === 'switchId') this.switchId = int(c)
+    }
+  }
+  override message(code: string, param: unknown) {
+    if (code !== 'SWCH' || param !== this.switchId) return
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    this.rollSpeed = f(this.rollSpeed * -1)
+    s.anim.play(this.rollSpeed <= 0 ? 'left' : 'right', true, false)
+  }
+  override v12: V = (o, v, _t, m) => {
+    const oc = o.coli()!,
+      op = o.pos()!
+    if (inside(m, oc)) {
+      op.y = f(f(m.pos.y + m.y0) - oc.y1)
+      return
+    }
+    let hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
+    let hx = v.x <= 0 ? -f(Math.abs(m.x0) + Math.abs(oc.x1)) : f(Math.abs(m.x1) + Math.abs(oc.x0))
+    let rx = v.x / hx
+    rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+    const on = o.newt()
+    if (Math.abs(rx) <= Math.abs(v.y / hy)) {
+      if (Math.abs(hx - v.x) <= 1) return
+      hy = f(hy - v.y)
+      hx = 0
+      if (on) on.vy = 0
+      if (0 < v.y) {
+        ;(o as BaseMovable).landed = true
+        if (on) {
+          if (on.friction < this.friction) on.friction = this.friction
+          on.moveX = this.rollSpeed
+        }
+      }
+    } else {
+      hx = f(hx - v.x)
+      hy = 0
+      if (on) on.vx = 0
+    }
+    op.x = f(op.x - hx)
+    op.y = f(op.y - hy)
+  }
+}
+
+/** Cage (LoadData 0x43e9e0, message 0x443020, v12 0x43d850, update 0x43d900): solid, and what is inside it (a cat)
+    held at its place; SWCH with its switchId opens it ("opening", once), and then it is gone */
+export class Cage extends BaseCollidable {
+  override readonly cls: string = 'Cage'
+  opened = false // +0x48
+  opening = false // +0x49
+  switchId = 0 // +0x4c
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
+  }
+  override message(code: string, param: unknown) {
+    if (code === 'SWCH' && param === this.switchId) this.open()
+  }
+  /** 0x440db0 */
+  open() {
+    if (this.opening || this.opened) return
+    this.opening = true
+    this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('opening', false, false)
+  }
+  override v12: V = (o, v, t, m) => {
+    if (this.opened) return
+    const oc = o.coli()!
+    if (!inside(m, oc)) {
+      solid(this, o, v, t, m)
+      return
+    }
+    ;(o as BaseMovable).landed = true
+    const p = o.pos()!,
+      mp = this.pos()!
+    p.x = mp.x
+    p.y = mp.y
+    const n = o.newt()
+    if (n) {
+      n.vx = 0
+      n.vy = 0
+    }
+  }
+  override update() {
+    if (this.opening && this.chunk<SpriteRenderChunk>('SPRT')!.anim.ended()) {
+      this.opened = true
+      return false
+    }
+    return !this.dead
+  }
+}
+
+/** FakeLand (LoadData 0x43c8e0, v12 0x43c900): solid till something lands on it within 15 of its middle; then its
+    second look ("   1", hidden till then) shows, "fake_tile" sounds, and it is solid no more */
+export class FakeLand extends BaseCollidable {
+  override readonly cls: string = 'FakeLand'
+  revealed = false // +0x48
+  override loadData() {
+    this.chunk<LandRenderChunk>('LRND', '   1')?.hide()
+  }
+  override v12: V = (o, v, t, m) => {
+    if (this.revealed) return
+    if (0 < v.y && Math.abs(v.x) < 15) {
+      this.revealed = true
+      this.chunk<LandRenderChunk>('LRND', '   1')?.show()
+      playSound('fake_tile')
+      return
+    }
+    solid(this, o, v, t, m)
+  }
+}
+
+/** CrumblingTile (v12 0x440fb0, update 0x440e60): stood on, it crumbles ("crumbling", once); crumbled, it lets all
+    through for 10 seconds ("crumbled"), then is back ("idle") */
+export class CrumblingTile extends BaseCollidable {
+  override readonly cls: string = 'CrumblingTile'
+  timer = 0 // +0x48
+  override v12: V = (o, v, t, m) => {
+    if (this.timer > 0) return
+    this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('crumbling', false, false)
+    solid(this, o, v, t, m)
+  }
+  override update(dt: number) {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    if (this.timer <= 0) {
+      if (s.anim.ended()) {
+        this.timer = 10
+        s.anim.play('crumbled', true, true)
+      }
+    } else {
+      this.timer = f(this.timer - dt)
+      if (this.timer <= 0) s.anim.play('idle', true, true)
+    }
+    return true
+  }
+}
+
+/** Bog (v11 0x4432e0): a character in it is sent BOG\0 */
+export class Bog extends GameObj {
+  override readonly cls: string = 'Bog'
+  override v11: V = o => {
+    this.man.system<MessageSystem>('MSGS')!.post(o as unknown as Receiver, 'BOG\0', 0)
+  }
+}
+
+/** Bonus (v10 0x43fba0, update 0x43def0): Granny takes it ("pop", once, it collides no more); when that ends it is
+    gone and the level counts it (0x452e20) */
+export class Bonus extends GameObj {
+  override readonly cls: string = 'Bonus'
+  override v10: V = () => {
+    this.coli()!.othersCollide = false
+    this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('pop', false, false)
+  }
+  override update(): boolean | Promise<boolean> {
+    if (!this.chunk<SpriteRenderChunk>('SPRT')!.anim.ended()) return true
+    return this.man
+      .system<LevelSystem>('LEVS')!
+      .bonusGained()
+      .then(() => false)
+  }
 }
 
 export class CatExit extends GameObj {
@@ -359,10 +600,156 @@ export class Tutorial extends GameObj {
   }
 }
 
+/** BaseMovable (ctor 0x4315d0): what moves; its flags from the collisions, fresh each update (0x43c610 keeps them as
+    the previous ones and clears them; below y 816 it is gone): landed (+0x40, standing on something solid), ladder
+    (+0x44, the ladder it overlaps to climb), top (+0x48, the ladder it can stand on), bars (+0x4c) */
 export class BaseMovable extends GameObj {
   override readonly cls: string = 'BaseMovable'
+  landed = false // +0x40
+  ladder: GameObj | null = null // +0x44
+  top: GameObj | null = null // +0x48
+  bars = false // +0x4c
+  dropping = false // +0x4d
+  landedWas = false // +0x4e
+  ladderWas: GameObj | null = null // +0x50
+  topWas = false // +0x54
+  barsWas = false // +0x55
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v12')(this, o, v, t, m)
+  }
+  /** 0x43c610 */
+  movableUpdate() {
+    this.landedWas = this.landed
+    this.ladderWas = this.ladder
+    this.topWas = this.top !== null
+    this.barsWas = this.bars
+    this.landed = false
+    this.ladder = null
+    this.top = null
+    this.bars = false
+    return this.pos()!.y <= 816
+  }
+  override update(_dt: number): boolean | Promise<boolean> {
+    return this.movableUpdate()
+  }
+}
+
+/** Crate (ctor 0x445280, update 0x4404c0; what meets it visits it through v7 0x43e720, a granny v10 0x43e700, a movable
+    v12 0x43e6e0, all 0x43cff0): pushed along the ground by what walks into it (its friction then at least the
+    crate's pushing one, 3), stood on (that one's friction at least 6, its move the crate's), falls straight ("crate_drop"
+    starting, "crate_crash" landing), "move" while it slides; on a ladder's top it rests on the tile grid; fallen out of
+    the level, it is back where it was made */
+export class Crate extends BaseMovable {
+  override readonly cls: string = 'Crate'
+  pushFriction = 3 // +0x5c
+  standFriction = 6 // +0x60
+  wasLandedU = true // +0x64
+  constructor() {
+    super()
+    this.landed = true
+  }
+  override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v7')(this, o, v, t, m)
+  }
+  override v7: V = (o, v) => this.push(o, v, true, true)
+  override v10: V = (o, v) => this.push(o, v, false, false)
+  override v12: V = (o, v) => this.push(o, v, true, false)
+  /** 0x43cff0: `o` against the crate */
+  push(o: GameObj, v: Vec, notGranny: boolean, flags: boolean) {
+    const oc = o.coli()!,
+      op = o.pos()!,
+      mp = this.pos()!,
+      mc = this.coli()!
+    if (inside(mc, oc)) {
+      op.y = f(f(mc.pos.y + mc.y0) - oc.y1)
+      return
+    }
+    let hy = v.y >= 0 ? f(Math.abs(mc.y0) + Math.abs(oc.y1)) : -f(Math.abs(mc.y1) + Math.abs(oc.y0))
+    let hx = v.x <= 0 ? -f(Math.abs(mc.x0) + Math.abs(oc.x1)) : f(Math.abs(mc.x1) + Math.abs(oc.x0))
+    let rx = v.x / hx
+    rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+    const on = o.newt()!,
+      mine = this.newt()!
+    if (Math.abs(rx) <= Math.abs(v.y / hy)) {
+      if (Math.abs(hx - v.x) <= f(Math.abs(on.vx) * 0.03333333507180214 + 1)) return
+      hy = f(hy - v.y)
+      hx = 0
+      if (0 < v.y * on.vy) on.vy = 0
+      if (v.y <= 0) {
+        if (flags) {
+          mc.bottom = true
+          mine.vy = 0
+          return
+        }
+        if (f(f(mc.y1 + mc.pos.y) - f(oc.pos.y + oc.y0)) <= 16) return
+        op.y = f(f(mc.y0 + mc.pos.y) - oc.y1)
+      } else {
+        ;(o as BaseMovable).landed = true
+        if (on.friction < this.standFriction) on.friction = this.standFriction
+        on.moveX = mine.vx
+        on.moveY = mine.vy
+        if (flags) {
+          mc.top = true
+          mc.right = true
+          mc.left = true
+          on.vy = 0
+        }
+      }
+    } else {
+      const pushing = on.lastMoveX + on.lastVx
+      if (this.wasLandedU && !notGranny && (pushing <= 0 || !mc.rightWas) && (0 <= pushing || !mc.leftWas)) {
+        mp.x = v.x <= 0 ? f(f(oc.pos.x + oc.x0) - Math.abs(mc.x1)) : f(f(Math.abs(mc.x0) + oc.pos.x) + oc.x1)
+        if (on.friction < this.pushFriction && 0 <= f(pushing * v.x)) on.friction = this.pushFriction
+        if (Math.abs(on.vx) < Math.abs(mine.vx)) return
+        mine.vx = on.vx
+        return
+      }
+      hx = f(hx - v.x)
+      hy = 0
+      if (0 < on.lastVx * v.x) on.vx = 0
+      if (flags) {
+        if (v.x <= 0) {
+          mc.right = true
+          oc.left = true
+        } else {
+          mc.left = true
+          oc.right = true
+        }
+      }
+    }
+    op.x = f(op.x - hx)
+    op.y = f(op.y - hy)
+  }
+  override update(dt: number) {
+    const n = this.newt()!,
+      c = this.coli()!,
+      p = this.pos()!,
+      s = this.chunk<SpriteRenderChunk>('SPRT')!
+    this.landed = this.landed || (this.top !== null && this.ladder === null) || this.bars
+    if (!this.landed && this.wasLandedU && 0 < dt) playSound('crate_drop')
+    if (this.landed) {
+      if (!this.wasLandedU && 0 < dt) {
+        playSound('crate_crash')
+        stopSound('crate_drop')
+      }
+      this.dropping = false
+    }
+    if (this.dropping) n.airFriction = 0
+    if (!this.landed && this.top === null && !this.dropping) n.vx = 0
+    if (!this.landed || Math.abs(n.vx) <= f(0.1)) s.anim.play('idle', true, false)
+    else s.anim.play('move', true, false)
+    if (this.top !== null && this.ladder === null) {
+      n.vy = 0
+      p.y = f(Math.floor(p.y / 32) * 32 + Math.abs(c.y1))
+    }
+    this.wasLandedU = this.landed
+    if (!this.movableUpdate()) {
+      p.x = p.x0
+      p.y = p.y0
+      this.landed = true
+      this.wasLandedU = true
+    }
+    return true
   }
 }
 
