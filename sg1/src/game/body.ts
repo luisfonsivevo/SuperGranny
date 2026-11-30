@@ -2,6 +2,7 @@
    something (+0x29), and the map helpers 0x41c240 .. 0x41c720 that look at the cells around their feet. */
 import { ftol, cellOf, single } from './float.ts'
 import type { GameMap } from './map.ts'
+import { TileType } from './codes.ts'
 
 export abstract class Body {
   x = 0 // +4
@@ -70,7 +71,7 @@ export abstract class Body {
   /** 0x41c390: lava where it will be this frame */
   protected lavaAhead(dt: number) {
     const c = this.map.cell(ftol(this.x * 0.03125), cellOf(ftol(dt * this.vy + this.y)))
-    return !!c && c.typeId() === 7
+    return !!c && c.typeId() === TileType.Lava
   }
   /** 0x41c240: ground under its feet (x - 10 and x + 10), a ladder counting with `ladders`; while it moves up or down,
       only once it reaches it this frame */

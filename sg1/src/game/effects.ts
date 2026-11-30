@@ -11,6 +11,7 @@ import type { Effect } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
 import type { Font } from '../ui.ts'
 import type { Text } from '../menu.ts'
+import { PlayMode, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
 
@@ -24,7 +25,7 @@ export class AnimEffect implements Effect {
     this.p = [...p]
     this.v = [...v]
     this.a = [...a]
-    this.anim.play(name, 1)
+    this.anim.play(name, PlayMode.Once)
   }
   /** 0x407120: false once its animation has ended (it is not drawn that frame) */
   update(g: CanvasRenderingContext2D, dt: number) {
@@ -61,9 +62,9 @@ export class Sparkle implements Effect {
   }
 }
 
-/** what a thrown item reaches: the locked door (type 0x11), a vine base (0x13) or a trap (0x14) */
+/** what a thrown item reaches: the locked door, a vine base or a trap */
 export type Target = {
-  typeId(): number
+  typeId(): TileType
   /** 0x41d250 (the door opens), 0x41e0a0 (the vine grows), 0x41e780 (the trap grows) */
   reached(): void
 }
@@ -88,7 +89,7 @@ export class Thrown implements Effect {
     private fx: Img, // +0x2c
     private game: ThrowGame,
   ) {
-    this.anim.play('idle', 1)
+    this.anim.play('idle', PlayMode.Once)
   }
   /** 0x407600: a sparkle from where it is */
   private sparkle(v: V3) {
@@ -150,7 +151,7 @@ export class Thrown implements Effect {
     }
     const t = this.target.typeId()
     this.target.reached()
-    if ((t === 0x13 || t === 0x14) && this.game.thirsty()) this.spawn?.respawn()
+    if ((t === TileType.VineBase || t === TileType.AgentTrap) && this.game.thirsty()) this.spawn?.respawn()
     return false
   }
 }

@@ -11,6 +11,7 @@
      LavaLandTile          vtable 0x435aa8  type 7 (start 0x417d70, passes 0x417db0 / 0x417e70 / 0x418180) */
 import { drawTile, Debris, MapObject, type Effect, type GameMap, type Lava } from './map.ts'
 import { ftol, randUnit, single } from './float.ts'
+import { TileType } from './codes.ts'
 
 /** what the tiles need of the game */
 export type TileGame = {
@@ -89,7 +90,7 @@ function holeArt(g: TileGame, screen: CanvasRenderingContext2D, col: number, row
 }
 
 export class Grass extends MapObject {
-  type = 1
+  type = TileType.Grass
   dug = false // +0x30
   private refill = 0 // +0x2c
   stage = 0 // +0x34
@@ -141,7 +142,7 @@ export class Grass extends MapObject {
   }
   /** 0x417450: 100 while it is a hole */
   typeId() {
-    return this.dug ? 100 : 1
+    return this.dug ? TileType.DugGrass : TileType.Grass
   }
   /** 0x4146a0: being dug */
   slot9() {
@@ -195,7 +196,7 @@ export class FakeGrass extends Grass {
 }
 
 export class Rock extends MapObject {
-  type = 2
+  type = TileType.Rock
   broken = false // +0x1c
   cracks = 0 // +0x18
   constructor(private game: TileGame) {
@@ -219,7 +220,7 @@ export class Rock extends MapObject {
   }
   /** 0x414720: 101 once broken */
   typeId() {
-    return this.broken ? 0x65 : this.type
+    return this.broken ? TileType.BrokenRock : this.type
   }
   /** 0x417820: cracked to `stage`, its pieces flying */
   crack(stage: number, rows: number) {
@@ -233,7 +234,7 @@ export class Rock extends MapObject {
 }
 
 export class Ladder extends MapObject {
-  type = 3
+  type = TileType.Ladder
   /** 0x417c70 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     drawTile(this, map, g, this.col, this.row, map.skin.ladder)
@@ -244,7 +245,7 @@ export class Ladder extends MapObject {
 }
 
 export class HiddenLadder extends MapObject {
-  type = 4
+  type = TileType.HiddenLadder
   private shown = false // +0x18
   constructor(private game: TileGame) {
     super()
@@ -270,7 +271,7 @@ export class HiddenLadder extends MapObject {
 }
 
 export class MonkeyBars extends MapObject {
-  type = 5
+  type = TileType.MonkeyBars
   /** 0x417d40 */
   draw(map: GameMap, g: CanvasRenderingContext2D) {
     drawTile(this, map, g, this.col, this.row, map.skin.bars)
@@ -292,7 +293,7 @@ type Bubble = {
   sy: number
 }
 export class LavaTile extends MapObject implements Lava {
-  type = 7
+  type = TileType.Lava
   private wait = 0 // +0x28
   private bubbles: Bubble[] = [] // +0x1c
   constructor(private clock: { t: number }) {

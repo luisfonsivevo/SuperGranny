@@ -26,9 +26,10 @@ import { Cat, cats } from './cat.ts'
 import { Dog } from './dog.ts'
 import { Hud } from './hud.ts'
 import { Tips } from './tips.ts'
+import { ActorKind, Item, TileType } from './codes.ts'
 
 type V3 = [number, number, number]
-type Actor = { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): number; dispose?(): void }
+type Actor = { update(g: CanvasRenderingContext2D, dt: number): boolean; kind(): ActorKind; dispose?(): void }
 
 export class Game implements ThrowGame {
   private node!: XNode // +8
@@ -230,11 +231,11 @@ export class Game implements ThrowGame {
         const o = nd && (await this.make(nd))
         if (!o) throw new Error(`Error in ${file}... bad map object`)
         const ty = o.typeId()
-        if (ty === 8) {
+        if (ty === TileType.GrannySpawn) {
           if (granny) throw new Error(`Error in ${file}... has multiple granny spawn points`)
           granny = true
-        } else if (ty === 0xc) respawn = true
-        else if (ty === 0xb) agents = true
+        } else if (ty === TileType.AgentRespawn) respawn = true
+        else if (ty === TileType.AgentSpawn) agents = true
         map.grid[r + c * 14] = o
       }
     if (!granny) throw new Error(`Error in ${file}... has no granny spawn point!`)
@@ -242,7 +243,7 @@ export class Game implements ThrowGame {
     for (let r = 0; r < 14; r++)
       for (let c = 0; c < 20; c++) {
         const o = map.grid[r + c * 14]
-        if (o && o.typeId() === 7) map.lava.push(o)
+        if (o && o.typeId() === TileType.Lava) map.lava.push(o)
       }
     map.loaded = true
     return true
@@ -325,7 +326,7 @@ export class Game implements ThrowGame {
     this.frozen = false
     this.tips.closeAll()
     await this.tips.level()
-    const i = this.actors.findIndex(a => a.kind() === 0)
+    const i = this.actors.findIndex(a => a.kind() === ActorKind.Granny)
     if (0 <= i) this.actors.push(...this.actors.splice(i, 1))
     this.busy = false
   }
@@ -448,8 +449,8 @@ export class Game implements ThrowGame {
         const o = this.map.cell(c, r)
         if (!o) continue
         const t = o.typeId()
-        if (t === 0x13 && !(o as O.VineBase).watered) return true
-        if (t === 0x14 && !(o as O.AgentTrap).watered) return true
+        if (t === TileType.VineBase && !(o as O.VineBase).watered) return true
+        if (t === TileType.AgentTrap && !(o as O.AgentTrap).watered) return true
       }
     return false
   }
@@ -520,7 +521,7 @@ export class Game implements ThrowGame {
   died(a: string, b: string, c: string) {
     this.app.grannyDied(a, b, c)
   }
-  pickedUp(item: number) {
+  pickedUp(item: Item) {
     this.tips.pickedUp(item)
   }
   itemTimedOut() {
@@ -549,7 +550,7 @@ export class Game implements ThrowGame {
     this.map.update(g, dt, this.clock)
     for (let i = 0; i < this.digging.length; i++) {
       const t = this.digging[i]
-      if (t.typeId() === 1 && !t.digDraw(g, dt)) this.digging.splice(i--, 1)
+      if (t.typeId() === TileType.Grass && !t.digDraw(g, dt)) this.digging.splice(i--, 1)
     }
     const run = <T extends { update(g: CanvasRenderingContext2D, dt: number): boolean }>(l: T[], gone: (e: T) => void) => {
       for (let i = 0; i < l.length; i++) {

@@ -9,13 +9,14 @@ import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { ftol, randUnit, single } from './float.ts'
 import type { LevelSkin } from './skin.ts'
+import { TileType } from './codes.ts'
 
 export const COLS = 20
 export const ROWS = 14
 
 export abstract class MapObject {
   node: XNode | null = null // +8: its /tiles/<n> node
-  type = 0 // +0xc
+  type: TileType = TileType.None // +0xc
   col = 0 // +0x10
   row = 0 // +0x14
   /** slot 0: made from its node (the factory has set +8) */
@@ -40,7 +41,7 @@ export abstract class MapObject {
   /** slot 7: Granny is on it */
   touched() {}
   /** slot 8 */
-  typeId() {
+  typeId(): TileType {
     return this.type
   }
   /** slot 9 */
@@ -94,7 +95,7 @@ export class GameMap {
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < COLS; c++) {
         const o = this.grid[r + c * ROWS]
-        if (o && o.typeId() !== 7) o.draw(this, g, dt)
+        if (o && o.typeId() !== TileType.Lava) o.draw(this, g, dt)
       }
   }
 }
