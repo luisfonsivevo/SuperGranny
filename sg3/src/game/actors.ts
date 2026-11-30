@@ -161,6 +161,10 @@ export class Character extends MovingObject {
   }
 
   readInput() {}
+  /** slot 40 0x401690: the cat gate it is at (only Granny's says) */
+  gateQ(): GameObject | null {
+    return null
+  }
   /** slot 36 0x46b640 (plain names only; the powerup variants never occur in tutorial 1) */
   setAnim(name: string) {
     const cur = this.left?.cur
@@ -538,7 +542,7 @@ export class Grandma extends Character {
   gateNow = false
   gateLast = false // +0xe7c this frame, +0xe7d last frame
   /** slot 40 0x41c310 */
-  gateQ() {
+  override gateQ() {
     return this.gateLast ? this.gate : null
   }
   caughtFlag = false // +0xe95
@@ -1439,7 +1443,10 @@ export class Cat extends Character {
     if (this.offX < 0 !== t.facing) this.offX = single(this.offX * -1.0)
     let tx = t.x,
       ty = t.y
+    // what it follows is at a cat gate (slot 40: Granny's, touched last frame): to the gate's x, at its height
+    const gate = t.gateQ()
     if (0 < this.doorX) tx = this.doorX
+    else if (gate) tx = gate.x
     else {
       tx = single(this.offX + tx)
       ty = single(this.offY + ty)
