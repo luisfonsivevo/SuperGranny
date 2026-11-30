@@ -40,7 +40,7 @@ export abstract class System {
   /** vtable +0x14: a new chunk of this system (`id`: the id word it is named with) */
   abstract make(id: string): Chunk
   add(c: Chunk) {
-    this.chunks.push(c)
+    if (!this.chunks.includes(c)) this.chunks.push(c)
   }
   remove(c: Chunk) {
     const i = this.chunks.indexOf(c)
@@ -194,6 +194,19 @@ export class ObjectsManager {
     if (!data && own) o.loadData(null)
   }
 
+  /** 0x463b80: a new chunk of system `sys` (id `id`) on `o`, in the system (its dependencies by resolve) */
+  addChunk<T extends Chunk>(o: GameObject, sys: string, id: string): T {
+    const s = this.systems.get(sys)!
+    const c = s.make(id)
+    c.id = id
+    c.sys = s
+    c.obj = o
+    const list = o.chunks.get(sys) ?? []
+    list.push(c)
+    o.chunks.set(sys, list)
+    s.add(c)
+    return c as T
+  }
   /** 0x4629e0: each chunk gets the chunks it depends on; then the systems take the object's chunks */
   resolve(o: GameObject) {
     for (const list of o.chunks.values())

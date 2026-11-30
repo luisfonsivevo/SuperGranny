@@ -1,6 +1,7 @@
 import type { GameObject } from '../engine/objects.ts'
 import * as O from './objects.ts'
 import * as C from './character.ts'
+import * as P from './powerups.ts'
 
 /** the level's classes (their OCreators) */
 export const GAME_CLASSES: Record<string, new () => GameObject> = {
@@ -10,6 +11,7 @@ export const GAME_CLASSES: Record<string, new () => GameObject> = {
   SuperRock: O.SuperRock,
   Ladder: O.Ladder,
   Slide: O.Slide,
+  Vine: O.Vine,
   MonkeyBars: O.MonkeyBars,
   FakeLand: O.FakeLand,
   CrumblingTile: O.CrumblingTile,
@@ -28,6 +30,21 @@ export const GAME_CLASSES: Record<string, new () => GameObject> = {
   TeleporterTarget: O.TeleporterTarget,
   Spring: O.Spring,
   AirJet: O.AirJet,
+  Powerup: P.Powerup,
+  WatercanPowerup: P.WatercanPowerup,
+  UmbrellaPowerup: P.UmbrellaPowerup,
+  PanPowerup: P.PanPowerup,
+  KittyCarierPowerup: P.KittyCarierPowerup,
+  SneakersPowerup: P.SneakersPowerup,
+  AtomicPowerup: P.AtomicPowerup,
+  KeyPowerup: P.KeyPowerup,
+  ShoppingBagPowerup: P.ShoppingBagPowerup,
+  JackhammerPowerup: P.JackhammerPowerup,
+  BombPowerup: P.BombPowerup,
+  WhistlePowerup: P.WhistlePowerup,
+  Bomb: P.Bomb,
+  FxAnim: P.FxAnim,
+  FxPulseScale: P.FxPulseScale,
   HiddenLadder: O.HiddenLadder,
   CatExit: O.CatExit,
   GrandmaExit: O.GrandmaExit,

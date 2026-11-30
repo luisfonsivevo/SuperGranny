@@ -183,6 +183,13 @@ export class LevelSystem extends System {
         return
     }
   }
+  /** 0x4511f0: every enemy, its attacker `by`, sent `code` */
+  kickAll(code: string, by: GameObject) {
+    for (const e of [...this.enemies]) {
+      ;(e as GameObject & { attacker: GameObject | null }).attacker = by
+      e.message(code, 0)
+    }
+  }
   /** 0x453f40: the next granny (of a single player's several) */
   switchGranny() {
     if (this.grannies.length) this.selectGranny((this.current + 1) % this.grannies.length)

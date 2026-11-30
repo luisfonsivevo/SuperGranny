@@ -618,6 +618,65 @@ export class AirJet extends GameObj {
   }
 }
 
+/** Vine (LoadData 0x43de70, v12 0x43ef00, update 0x4416e0; start 0x441990): a ladder from its tile to the top, not
+    climbable till watered (a granny with the watercan meeting its "   2" box, her v14): then it grows a tile a
+    segment (its next SPRT chunk, n, 32 higher, "grow_top", the one below "grow"), up to its box's top; grown, all
+    "grown" and the top "grown_top". Climbable as high as it has grown (1.1 a segment). */
+export class Vine extends Ladder {
+  override readonly cls: string = 'Vine'
+  growing = false // +0x4c
+  segments = 0 // +0x50
+  top0 = 0 // the box's top as made (COLI +0x5c)
+  override loadData() {
+    // the box's top made a whole number of tiles above its tile's top (its init's top kept: +0x5c)
+    const c = this.coli()!
+    this.top0 = c.y0
+    c.ai &= ~2
+    c.y0 = f(-Math.abs(Math.trunc(Math.trunc(c.y0) / 32)) * 32 - 16)
+  }
+  override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
+    visit('v14')(this, o, v, t, m)
+  }
+  /** 0x441990 */
+  grow() {
+    if (this.growing) return
+    const c = this.coli()!
+    this.segments = 0
+    this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('grow_top', false, false)
+    this.growing = true
+    c.ai |= 3
+    playSound('vine_grow')
+  }
+  override v12: V = (o, v, t, m) => {
+    if (this.growing && v.y <= f(f(this.segments * 1.1) * 32)) ladderVisit(this, o, v, m, t)
+  }
+  private segment(n: number) {
+    return (this.chunks.get('SPRT') ?? [])[n] as SpriteRenderChunk | undefined
+  }
+  override update() {
+    const s = this.segment(this.segments)
+    const c = this.coli()!
+    if (s && s.anim.ended()) {
+      this.segments++
+      const top = f(-this.segments * 32)
+      if (top <= this.top0) {
+        for (let i = 0; i < this.segments - 1; i++) this.segment(i)?.anim.play('grown', true, false)
+        this.segment(this.segments - 1)?.anim.play('grown_top', true, false)
+        c.y0 = this.top0
+      } else {
+        const n = this.man.addChunk<SpriteRenderChunk>(this, 'SPRT', '')
+        this.man.resolve(this)
+        n.shiftY = top
+        c.y0 = top
+        if (s.anim.set) n.anim.setFile(s.anim.set)
+        n.anim.play('grow_top', false, false)
+        s.anim.play('grow', true, false)
+      }
+    }
+    return !this.dead
+  }
+}
+
 /** FakeLand (LoadData 0x43c8e0, v12 0x43c900): solid till something lands on it within 15 of its middle; then its
     second look ("   1", hidden till then) shows, "fake_tile" sounds, and it is solid no more */
 export class FakeLand extends BaseCollidable {

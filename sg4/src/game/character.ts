@@ -12,6 +12,7 @@ import { play as playSound, rand } from '../engine/sound.ts'
 import { CELL, CollisionsSystem, MessageSystem, inRect, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
+import { pickup, type Effect, type Granny, type Powerup } from './powerups.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
 
@@ -315,8 +316,27 @@ export class BaseCharacter extends BaseMovable {
 
 export class Grandma extends BaseCharacter {
   override readonly cls: string = 'Grandma'
-  powerupKind = '' // +0xa8: her powerup's kind (TODO: the powerups)
-  powerup: GameObj | null = null // +0xac
+  powerupKind = '' // +0xa8: her powerup's kind (WATR, DOOR)
+  powerup: Effect | null = null // +0xac
+  /** 0x42a600: with the watercan she waters a vine she meets by its "   2" box: it grows, and the watercan is used */
+  override v14 = (o: GameObj, _v: Vec, t: CollisionChunk) => {
+    const vine = o as GameObj & { growing: boolean; grow(): void }
+    if (t.id !== '   2' || this.powerupKind !== 'WATR' || vine.growing) return
+    const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+    if (levs.showOnWvin !== 0) {
+      levs.showTutorial(levs.showOnWvin)
+      levs.showOnWvin = 0
+    }
+    vine.grow()
+    if (this.powerup) this.powerup.timer = -1
+  }
+  /** 0x42cb10: a powerup she meets */
+  override v21 = (o: GameObj) => pickup(this as unknown as Granny, o as Powerup)
+  /** 0x42a5c0: a door with no switch opens for her key, which is then used up */
+  override v19 = (o: GameObj) => {
+    const d = o as GameObj & { switchId: number; openIt(): boolean }
+    if (this.powerupKind === 'DOOR' && d.switchId === 0 && d.openIt() && this.powerup) this.powerup.timer = -1
+  }
   reminder = 60 // +0xb0: a waiting granny's "<name>_reminder" every 60 seconds
   activeTime = 0 // +0xb4: since she was switched to or teleported
   fromX = 0 // +0xb8
@@ -376,6 +396,7 @@ export class Grandma extends BaseCharacter {
     const ai = o.chunk<AICatChunk>('AISY')
     if (!ai) return
     const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
+    this.powerup?.onCat(o)
     const t = ai.target
     if (t && t.cls === 'Grandma') {
       if (t === levs.granny || t === this || levs.multi || this !== levs.granny) return
@@ -461,6 +482,18 @@ export class Grandma extends BaseCharacter {
       this.busy = this.busyTime > 0
       if (!this.busy) return levs.finish().then(() => true)
       return true
+    }
+    if (this.bars) {
+      this.act = false
+      this.use = false
+      this.digging = false
+    }
+    if (!this.powerup) {
+      const t = this.chunk<import('../engine/systems.ts').TextRenderChunk>('TEXT')
+      if (t) t.text = ''
+    } else if (!this.powerup.update(dt)) {
+      this.powerup.end()
+      this.powerup = null
     }
     if (this.dying) {
       const n = this.newt()
