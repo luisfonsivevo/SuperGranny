@@ -286,6 +286,23 @@ export class LandTile extends MapObject {
   revealed = false // +0x78 (hidden ladder)
   skinKey = ''
 
+  /** slot 55 0x44c1f0 (every land tile's: a rock the jackhammer digs too), run from the game's dig list after the map update: the background region at
+      (col*32-2, row*32-4, 36x36) is drawn over the tile through a digalpha luminance mask. Returns false to leave the list. */
+  drawDig(g: CanvasRenderingContext2D, dt: number): boolean {
+    let m: number
+    if (!this.refilling) {
+      if (!(this.stage > 0 && this.stage < 4)) return true
+      m = this.stage - 1
+    } else {
+      this.refillT = single(dt + this.refillT)
+      if (6 < this.refillT) return false
+      m = 2 - ftol(this.refillT)
+      if (m < 0) m = 0
+      if (2 < m) m = 2
+    }
+    this.game.drawThroughMask(g, 'dig' + m, this.col * 32 - 2, this.row * 32 - 4)
+    return true
+  }
   /** 0x44bdf0 corner index from same-type neighbours. */
   cornerIndex(c: number, r: number) {
     const m = this.map!.col
@@ -470,23 +487,6 @@ export class GrassTile extends LandTile {
     }
     if (this.game.dirtRespawn) this.respawn = single(this.respawn - dt)
     if (!(this.respawn > 0) && !(this.respawn === 0)) this.refill()
-    return true
-  }
-  /** slot 55 0x44c1f0, run from the game's dig list after the map update: the background region at
-      (col*32-2, row*32-4, 36x36) is drawn over the tile through a digalpha luminance mask. Returns false to leave the list. */
-  drawDig(g: CanvasRenderingContext2D, dt: number): boolean {
-    let m: number
-    if (!this.refilling) {
-      if (!(this.stage > 0 && this.stage < 4)) return true
-      m = this.stage - 1
-    } else {
-      this.refillT = single(dt + this.refillT)
-      if (6 < this.refillT) return false
-      m = 2 - ftol(this.refillT)
-      if (m < 0) m = 0
-      if (2 < m) m = 2
-    }
-    this.game.drawThroughMask(g, 'dig' + m, this.col * 32 - 2, this.row * 32 - 4)
     return true
   }
 }

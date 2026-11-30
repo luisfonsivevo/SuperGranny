@@ -943,7 +943,7 @@ export class Game {
         }
       }
     }
-    for (const t of [...this.digging]) if (!(t as GrassTile).drawDig(g, dt)) this.digging = this.digging.filter(x => x !== t)
+    for (const t of [...this.digging]) if (!t.drawDig(g, dt)) this.digging = this.digging.filter(x => x !== t)
     this.runFx(this.fxBack, g, dt)
     run(false)
     run(true)
