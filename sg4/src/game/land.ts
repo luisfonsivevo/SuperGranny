@@ -149,9 +149,9 @@ export class LandRenderSystem extends System {
       y1 = Math.min(32 * (y + 1) + 16, 600)
     if (x1 <= x0 || y1 <= y0) return null
     const d = g.getImageData(x0, y0, x1 - x0, y1 - y0)
-    if (!d) return null
+    const full = g.createImageData?.(64, 64)
+    if (!d?.data || !full?.data) return null
     // within a 64 x 64 one, where it is in it
-    const full = new ImageData(64, 64)
     const ox = x0 - (32 * x - 16),
       oy = y0 - (32 * y - 16)
     for (let j = 0; j < d.height; j++)
