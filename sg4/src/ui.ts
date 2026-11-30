@@ -5,7 +5,7 @@
 import { GameObject } from './engine/objects.ts'
 import { Cur, type SList } from './sexp.ts'
 import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRenderChunk, drawFrame } from './engine/systems.ts'
-import { Player, animSet } from './engine/anim.ts'
+import { Player, animSet, roundEven } from './engine/anim.ts'
 import { mouse, pressed, down } from './engine/input.ts'
 import { addSample, music, ownEvent, play, playEvent } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
@@ -674,17 +674,133 @@ export class UICloudsFX extends UIObject {
   }
 }
 
-/* the backgrounds' other effects (UIShadowsFX 0x4855e0, UIEyesFX 0x485530, UILightsFX 0x485c30, UIFogFX 0x486560,
-   UITablesFX 0x4857c0, UICardsFX 0x485a60: their named objects' alphas over time) are not ported yet */
-class UIBackFX extends UIObject {
+const f = Math.fround
+/* the backgrounds' other effects: their named objects' sprites (alpha +0x28, scale +0x38, colour +0x100) over time
+   (+0x48) */
+abstract class UIBackFX extends UIObject {
+  t = 0 // +0x48
   override loadData() {}
+  sprite(name: string) {
+    return this.man.byId(name)?.chunk<SpriteRenderChunk>('SPRT')
+  }
+  override update(dt: number) {
+    this.t = f(dt + this.t)
+    this.fx()
+    return true
+  }
+  abstract fx(): void
 }
-export class UIShadowsFX extends UIBackFX {}
-export class UIEyesFX extends UIBackFX {}
-export class UILightsFX extends UIBackFX {}
-export class UIFogFX extends UIBackFX {}
-export class UITablesFX extends UIBackFX {}
-export class UICardsFX extends UIBackFX {}
+const sinf = (x: number) => f(Math.sin(f(x)))
+/** UIShadowsFX (update 0x4855e0): SHD1 and SHD2 at sin t, SHD3 and SHD4 at sin (t + 3.14), as alphas (none below
+    0) times 0.05 */
+export class UIShadowsFX extends UIBackFX {
+  fx() {
+    const a = (v: number) => f((0 <= v ? v : 0) * 0.05000000074505806)
+    const s1 = this.sprite('SHD1'),
+      s3 = this.sprite('SHD3'),
+      s2 = this.sprite('SHD2'),
+      s4 = this.sprite('SHD4')
+    if (s1) s1.alpha = a(sinf(this.t))
+    if (s3) s3.alpha = a(sinf(this.t + 3.140000104904175))
+    if (s2) s2.alpha = a(sinf(this.t))
+    if (s4) s4.alpha = a(sinf(this.t + 3.140000104904175))
+  }
+}
+/** UIEyesFX (update 0x485530): LEYE and REYE at |sin t| */
+export class UIEyesFX extends UIBackFX {
+  fx() {
+    const l = this.sprite('LEYE'),
+      r = this.sprite('REYE')
+    if (l) l.alpha = Math.abs(sinf(this.t))
+    if (r) r.alpha = Math.abs(sinf(this.t))
+  }
+}
+/** UILightsFX (update 0x485c30): LIG1..LIG5's colours through three phases of a second (t mod 3) */
+export class UILightsFX extends UIBackFX {
+  /** the colours' parts (the game's locals keep what they last were between phases) */
+  c = new Array<number>(15).fill(0)
+  fx() {
+    const r0 = f(this.t % 3)
+    const h = 0.5
+    // [R1 R2 R3 R4 R5, G1 .. G5, B1 .. B5]
+    const c = this.c
+    if (0 < r0 && r0 < 1) {
+      const r = r0
+      const a = r,
+        b = f(1 - r * h),
+        d = f(1 - r),
+        e = f(h - h * r)
+      c.splice(0, 15, a, a, b, d, a, b, a, e, 0, a, 0, d, a, a, d)
+    }
+    if (1 < r0 && r0 < 2) {
+      const r = f(r0 - 1)
+      const b = f(h * r + h),
+        g = f(1 - r),
+        d = f(h * r)
+      c.splice(0, 15, 1, g, b, d, g, b, 1, 0, 0, 1, 0, 0, g, 1, 0)
+    }
+    if (2 < r0 && r0 < 3) {
+      const r = f(r0 - 2)
+      const a = f(1 - r),
+        e = f(h * r),
+        d = f(h * r + h)
+      c.splice(0, 15, a, 0, 1, d, 0, 1, a, e, 0, a, 0, r, 0, a, r)
+    }
+    const byte = (v: number) => roundEven(v * 255) & 0xff
+    for (let i = 0; i < 5; i++) {
+      const s = this.sprite('LIG' + (i + 1))
+      if (s) s.color = (byte(c[i]) << 16) | (byte(c[5 + i]) << 8) | byte(c[10 + i])
+    }
+  }
+}
+/** UIFogFX (update 0x486560): FOG1 at 0.5 + 0.3 sin 0.8t, FOG2 at 0.5 + 0.3 sin (0.9t + 0.4); SMOK puffs every 10
+    seconds: for 3 of them (k of 1) at 4k(1 - k), growing from 1 to 1.5 times */
+export class UIFogFX extends UIBackFX {
+  fx() {
+    const f1 = this.sprite('FOG1'),
+      f2 = this.sprite('FOG2'),
+      sm = this.sprite('SMOK')
+    if (f1) f1.alpha = f(sinf(this.t * 0.800000011920929) * 0.30000001192092896 + 0.5)
+    if (f2) f2.alpha = f(sinf(this.t * 0.8999999761581421 + 0.4000000059604645) * 0.30000001192092896 + 0.5)
+    const r = f(this.t % 10)
+    const k = f(r / 3)
+    if (sm) {
+      sm.alpha = r < 3 ? f(k * 4 * (1 - k)) : 0
+      sm.scale = f(k * 0.5 + 1)
+    }
+  }
+}
+/** UITablesFX (update 0x4857c0): TAB1..TAB3 and CEL1..CEL3 on (alpha 1) while sin of t times 5, 10, 2, 3, 1, 2 is
+    above 0 */
+export class UITablesFX extends UIBackFX {
+  fx() {
+    const on = (name: string, k: number) => {
+      const s = this.sprite(name)
+      if (s) s.alpha = 0 < sinf(this.t * k) ? 1 : 0
+    }
+    on('TAB1', 5)
+    on('TAB2', 10)
+    on('TAB3', 2)
+    on('CEL1', 3)
+    on('CEL2', 1)
+    on('CEL3', 2)
+  }
+}
+/** UICardsFX (update 0x485a60): CAR1..CAR4 shown in turn over 4 seconds (t mod 4): CAR1 below 2, CAR2 from 1 to 3,
+    CAR3 from 2 (to 4), CAR4 but between 1 and 3 */
+export class UICardsFX extends UIBackFX {
+  fx() {
+    const r = f(this.t % 4)
+    const set = (name: string, v: number) => {
+      const s = this.sprite(name)
+      if (s) s.alpha = v
+    }
+    set('CAR1', 2 <= r ? 0 : 1)
+    set('CAR2', r < 1 || 3 < r ? 0 : 1)
+    set('CAR3', r < 2 || 4 < r ? 0 : 1)
+    set('CAR4', 1 < r && r < 3 ? 0 : 1)
+  }
+}
 
 /** the classes the menus make (their OCreators) */
 export const UI_CLASSES: Record<string, new () => GameObject> = {
