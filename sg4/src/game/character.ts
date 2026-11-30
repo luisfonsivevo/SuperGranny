@@ -7,7 +7,8 @@
      gone).
    - Its intents, LEFT RGHT "  UP" DOWN, come as messages (its keys translated by its keyboard chunk) each update one
      is held; the first update of one is its "pressed" flag. */
-import { SpriteRenderChunk } from '../engine/systems.ts'
+import { SpriteRenderChunk, drawFrame } from '../engine/systems.ts'
+import { Player, animSet } from '../engine/anim.ts'
 import { play as playSound, rand } from '../engine/sound.ts'
 import { CELL, CollisionsSystem, MessageSystem, inRect, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
@@ -352,6 +353,40 @@ export class Grandma extends BaseCharacter {
   activeTime = 0 // +0xb4: since she was switched to or teleported
   fromX = 0 // +0xb8
   fromY = 0 // +0xbc
+  trail = new Player() // +0xc0: gfx/interface/ui_arrows.ani
+  pending: Promise<unknown>[] = [
+    animSet('gfx/interface/ui_arrows.ani').then(a => {
+      if (a) this.trail.setFile(a)
+    }),
+  ]
+  /** 0x42c6a0: for 1.5 seconds after she was switched to or teleported, rings ("big_game") about her, 21 of them
+      growing by 0.15 each, the bigger ones the first to fade (over 0.2 seconds each, at most 0.3 alpha); for the first
+      quarter second they come from where she was */
+  override draw() {
+    const a = this.trail
+    a.play('big_game', true, false)
+    a.update(0)
+    if (!(0.009999999776482582 < this.activeTime) || !(this.activeTime < 1.5)) return
+    const p = this.pos()!
+    const dx = f(p.x - this.fromX),
+      dy = f(p.y - this.fromY)
+    for (let i = 0; i <= 20; i++) {
+      let x = p.x,
+        y = p.y
+      if (this.activeTime < 0.25) {
+        const k = f(this.activeTime * 4)
+        x = f(f(k * dx) + this.fromX)
+        y = f(this.fromY + f(k * dy))
+      }
+      const scale = f(0.15000000596046448 * i)
+      const t = f((1 - i * 0.05000000074505806) * 0.5)
+      if (t < this.activeTime) {
+        let al = f((1 - (this.activeTime - t) * 5) * 0.30000001192092896)
+        if (!(0 <= al)) al = 0
+        if (0 < al) drawFrame(a, x, y, 0, al, scale, 1, 0, 0xffffff)
+      }
+    }
+  }
   /** 0x42cf20: a teleporter sends her to its target: there at once, standing, still; the teleporter and the target
       play her name's animation, and she is unseen for 0.27 seconds */
   override v18 = (o: GameObj) => {
