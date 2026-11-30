@@ -191,12 +191,13 @@ export class Emitter {
         const rad = f((a * 3.1415927410125732) / 180)
         const cs = f(Math.cos(rad)),
           sn = f(Math.sin(rad))
-        let vx = f(speed * cs - sn * 0)
+        // (the game's rotation of (speed, 0): speed * cos - 0 * sin, cos * 0 + sin * speed)
+        let vx = f(speed * cs)
         p.x = this.x
         p.y = this.y
         if (this.flip) vx = -vx
         p.vx = vx
-        p.vy = f(cs * 0 + sn * speed)
+        p.vy = f(sn * speed)
         p.g = 1
         p.rot = 0
         p.flag = this.flag
