@@ -774,6 +774,11 @@ export class AirJetBase extends AnimObject {
       const v = R.h + R.y - (gr.lastDt + gr.lastDt)
       gr.setBottom(single(gr.y <= v ? gr.y : v))
       gr.setExt({ x: 0, y: single(-6), z: 0 })
+      // DEVIATION (not in 0x4537d0): the gather (0x406440) goes column by column, so walking rightward the floor to the
+      // jet's left has already been recorded as under her feet before this lift; next frame she would count as landed,
+      // stand, lose the float and drop. Forget floor this lift has carried her clear of, as when coming from the right.
+      const bottom = single(gr.getRect().h + gr.getRect().y)
+      gr.contacts = gr.contacts.filter(c => !(c.side === 4 && c.other.isSolid && c.other.getRect().y > bottom))
     }
     if (!this.active) {
       if (gr.item === 2) {
