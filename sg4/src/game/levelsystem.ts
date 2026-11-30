@@ -574,6 +574,10 @@ export class LevelSystem extends System {
 export class ParticleChunk extends Chunk {
   pos!: PositionChunk
   file = ''
+  emit = 0 // +0x48: the time it still gives off particles
+  offX = 0 // +0x6c0
+  offY = 0 // +0x6c4
+  flip = false // +0x6bc
   override init(l: SList) {
     for (let i = 1; i < l.length; i++) {
       const e = l[i]

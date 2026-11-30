@@ -177,12 +177,10 @@ export class Land extends BaseCollidable {
     return this.chunk<LandRenderChunk>('LRND')
   }
 }
+/** Rock (message 0x43c9a0, Ice's and RockWater's too): only a DIG2 digs it (at 96, and it is gone after); BLOW
+    destroys it */
 export class Rock extends Land {
   override readonly cls: string = 'Rock'
-}
-/** Ice (message 0x43c9a0): only a DIG2 digs it (at 96, and it is gone after); BLOW destroys it */
-export class Ice extends Rock {
-  override readonly cls: string = 'Ice'
   override message(code: string) {
     if (code === 'DIG2') {
       this.digSpeed = 96
@@ -192,8 +190,45 @@ export class Ice extends Rock {
     } else if (code === 'BLOW') this.dead = true
   }
 }
+export class Ice extends Rock {
+  override readonly cls: string = 'Ice'
+}
+/** SuperRock (message 0x47d350: none): nothing digs or blows it */
 export class SuperRock extends Land {
   override readonly cls: string = 'SuperRock'
+  override message() {}
+}
+/** the water tiles' visit by a granny (0x43c9d0): "water_slosh" while she moves; solid while not dug; her walking
+    along it (standing, faster than 0.2) sprays its "   2" particles behind her */
+function waterVisit(self: Land, o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) {
+  const n = o.newt()!
+  if (0.10000000149011612 < Math.abs(n.vx) && !isPlaying('water_slosh')) playSound('water_slosh')
+  if (self.timer < 0 || self.hold) solid(self, o, v, t, m)
+  if (t.bottom && 0 < v.y && 0.20000000298023224 < Math.abs(n.vx)) {
+    const p = self.chunk<import('./levelsystem.ts').ParticleChunk>('PART', '   2')
+    if (p) {
+      p.flip = 0 <= n.vx
+      p.emit = 0.10000000149011612
+      p.offY = -16
+      p.offX = -v.x
+    }
+  }
+}
+/** LandWater (LoadData 0x445160: friction 18) */
+export class LandWater extends Land {
+  override readonly cls: string = 'LandWater'
+  override loadData() {
+    this.friction = 18
+  }
+  override v10: V = (o, v, t, m) => waterVisit(this, o, v, t, m)
+}
+/** RockWater (Rock; LoadData 0x445160) */
+export class RockWater extends Rock {
+  override readonly cls: string = 'RockWater'
+  override loadData() {
+    this.friction = 18
+  }
+  override v10: V = (o, v, t, m) => waterVisit(this, o, v, t, m)
 }
 
 /** 0x43c380: `o` (within it: put on its top) pushed out of the solid `self` along the axis it is less into (its box's half-sizes against the
@@ -1327,6 +1362,205 @@ export class LightSwitch extends GameObj {
   override update() {
     this.touchingWas = this.touching
     this.touching = false
+    return true
+  }
+}
+
+/** Bridge (LoadData 0x4425c0: switchId; message 0x442510, v12 0x43dec0, update 0x441a70): while its switch is held
+    (SWCH with its id each update) it grows a piece (32) at a time towards its box's far side, left or right of it by
+    which side its box reaches past (its sprite chunks -1, -2...: prefix "left_" or "right_", "base_grow_top",
+    "grow_top", "grow_second", "grow", then "grown", "grown_top"); let go, it shrinks back ("shrink_top",
+    "shrink_second", "shrink"), a piece at a time. Solid (and walked on) only while held */
+export class Bridge extends BaseCollidable {
+  override readonly cls: string = 'Bridge'
+  pressed = false // +0x48
+  pressedWas = false // +0x49
+  growing = false // +0x4a
+  shrinking = false // +0x4c
+  n = 0 // +0x50
+  switchId = 0 // +0x54
+  prefix = '' // +0x58
+  dir = 1 // +0x74
+  private seg(i: number) {
+    return this.chunk<SpriteRenderChunk>('SPRT', i === 0 ? '' : String(i))
+  }
+  override loadData(l: SList | null) {
+    for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
+    const c = this.coli()!
+    if (c.x0 < -16 && 16 < c.x1) c.x0 = -15
+    if (-16 <= c.x0) {
+      this.prefix = 'right_'
+      this.dir = 1
+    } else {
+      this.prefix = 'left_'
+      this.dir = -1
+    }
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.when(() => s.anim.play(this.prefix + 'idle', true, false))
+  }
+  override message(code: string, param?: unknown) {
+    if (code !== 'SWCH' || param !== this.switchId) return
+    if (!this.pressedWas && this.n === 0 && !this.growing && !this.shrinking)
+      this.chunk<SpriteRenderChunk>('SPRT')!.anim.play(this.prefix + 'base_grow_top', false, false)
+    this.pressed = true
+  }
+  override v12: V = (o, v, t, m) => {
+    if (this.pressedWas) solid(this, o, v, t, m)
+  }
+  private shrinkAll() {
+    this.n--
+    for (let i = 0; i < this.n; i++) this.seg(-i)?.anim.play(this.prefix + (i === 0 ? 'base_shrink' : 'shrink'), true, false)
+    this.seg(-this.n)?.anim.play(this.prefix + (this.n === 0 ? 'base_shrink_top' : 'shrink_top'), false, false)
+  }
+  override update() {
+    const c = this.coli()!
+    const P = this.prefix
+    let skip = false
+    if (!this.growing && this.n === 0) {
+      const a = this.chunk<SpriteRenderChunk>('SPRT')!.anim
+      const ready = a.ended() || a.name === 'left_idle' || a.name === 'right_idle'
+      if (ready) {
+        a.play(P + 'idle', false, false)
+        this.shrinking = false
+        if (this.pressed) {
+          a.play(P + 'base_grow_top', false, false)
+          this.growing = true
+          skip = true
+        }
+      } else if (this.pressed) skip = true
+    } else if (this.pressed) skip = true
+    if (!skip && !this.growing && !this.shrinking && 0 < this.n) {
+      if (this.pressedWas) this.shrinkAll()
+      this.shrinking = true
+    }
+    if (this.pressed && !this.pressedWas && !this.shrinking) this.growing = true
+    c.ai = this.pressed ? 1 : 0
+    if (!this.growing) {
+      if (this.shrinking) this.shrinkStep()
+    } else this.growStep()
+    this.pressedWas = this.pressed
+    this.pressed = false
+    return !this.dead
+  }
+  private shrinkStep() {
+    const P = this.prefix
+    const top = this.seg(this.n),
+      bottom = this.seg(-this.n)
+    if (!(top && top.anim.ended()) && !(bottom && bottom.anim.ended())) return
+    if (f(this.n * 32) <= 0) {
+      this.shrinking = false
+      return
+    }
+    if (this.n < 1) this.seg(-this.n)!.anim.play(P + 'idle', true, false)
+    else this.man.removeChunk(this, 'SPRT', String(-this.n))
+    this.n--
+    const a = this.seg(1 - this.n),
+      b = this.seg(2 - this.n),
+      cc = this.seg(-this.n)!
+    cc.anim.play(P + (this.n === 0 ? 'base_shrink_top' : 'shrink_top'), false, false)
+    a?.anim.play(P + (this.n === 1 ? 'base_shrink_second' : 'shrink_second'), false, false)
+    b?.anim.play(P + (this.n !== 2 ? 'shrink' : 'base_shrink'), true, false)
+  }
+  private growStep() {
+    const P = this.prefix
+    const c = this.coli()!
+    const last = this.seg(-this.n)
+    if (!last || !last.anim.ended()) return
+    this.n++
+    const len = f(this.n * 32)
+    const ext = this.dir === 1 ? c.x1 : Math.abs(c.x0)
+    if (ext <= len) {
+      for (let i = 0; i < this.n - 1; i++) this.seg(-i)?.anim.play(P + (i === 0 ? 'base_grown' : 'grown'), true, false)
+      this.seg(1 - this.n)?.anim.play(P + (this.n === 1 ? 'base_grown_top' : 'grown_top'), true, false)
+      this.growing = false
+      if (!this.pressed && 0 < this.n) {
+        this.shrinkAll()
+        this.shrinking = true
+      }
+      return
+    }
+    const nc = this.man.addChunk<SpriteRenderChunk>(this, 'SPRT', String(-this.n))
+    const b = this.seg(2 - this.n)
+    nc.shiftX = f(this.dir * len)
+    nc.shiftY = -12
+    if (last.anim.set) nc.anim.setFile(last.anim.set)
+    nc.anim.play(P + 'grow_top', false, false)
+    this.man.resolve(this)
+    last.anim.play(P + (this.n === 1 ? 'base_grow_second' : 'grow_second'), false, false)
+    b?.anim.play(P + (this.n === 2 ? 'base_grow' : 'grow'), true, false)
+  }
+}
+
+/** KittyGate (Door; LoadData 0x4444f0: catsToOpen; message 0x443040, v8 0x444280, v12 0x43ded0, update 0x43f8e0):
+    takes in cats (one at its "   2" box's middle, standing: unseen, still, its AI off, at the box's place) till it has
+    as many as it wants (its TEXT the number still wanted); then it opens ("opening", "open") and lets them all go.
+    A cat near it walks to it ("cat_enter"), following nobody. Solid while it still wants cats. SWCH with its switch
+    id opens it as a door */
+export class KittyGate extends Door {
+  override readonly cls: string = 'KittyGate'
+  inside: GameObj[] = [] // +0x54
+  wanted = 0 // +0x60
+  /** 0x443ea0 */
+  setWanted(n: number) {
+    this.wanted = n
+    const t = this.chunk<import('../engine/systems.ts').TextRenderChunk>('TEXT')
+    if (t) t.text = String(n)
+  }
+  override loadData(l: SList | null) {
+    this.setWanted(1)
+    for (const [k, c] of data(l)) if (k === 'catsToOpen') this.setWanted(int(c))
+  }
+  override v8: V = (o, v, _t, m) => {
+    if (m.id !== '   2') return
+    const cat = o as GameObj & { wasStanding: boolean; wasLadder: boolean }
+    if (this.wanted < 1 || !(Math.abs(v.x) < 3) || v.y < -1 || Number.isNaN(v.y)) {
+      if (0 < this.wanted && cat.wasStanding && !cat.wasLadder) {
+        const ai = o.chunk<import('./physics.ts').AIChunk & { active: boolean; timer: number; target: unknown }>('AISY')!
+        o.message(0 <= v.x ? 'RGHT' : 'LEFT', 0)
+        if (ai.active && -1 < v.y) {
+          ai.timer = -1
+          ai.target = null
+          this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('cat_enter', false, true)
+        }
+      }
+      return
+    }
+    const ai = o.chunk<import('./physics.ts').AIChunk & { active: boolean }>('AISY')!
+    const n = o.newt()!,
+      c = o.coli()!
+    n.useGravity = false
+    o.chunk<SpriteRenderChunk>('SPRT')!.visible = false
+    c.collides = false
+    this.setWanted(this.wanted - 1)
+    ai.active = false
+    this.inside.push(o)
+    c.pos.x = m.pos.x
+    c.pos.y = m.pos.y
+    if (this.wanted === 0) {
+      const s = this.chunk<SpriteRenderChunk>('SPRT')!
+      s.anim.setBack('open')
+      s.anim.play('opening', false, true)
+    }
+  }
+  override v12: V = (o, v, t, m) => {
+    if (m.id === '   2' || this.wanted < 1) return
+    solid(this, o, v, t, m)
+  }
+  override update() {
+    if (this.wanted !== 0) return true
+    for (const o of this.inside) {
+      const ai = o.chunk<import('./physics.ts').AIChunk & { active: boolean }>('AISY')!
+      ai.active = true
+      o.newt()!.useGravity = true
+      o.chunk<SpriteRenderChunk>('SPRT')!.visible = true
+      o.coli()!.collides = true
+    }
+    const c = this.coli()!
+    c.ai = 0
+    c.othersCollide = false
+    const t = this.chunk<import('../engine/systems.ts').TextRenderChunk>('TEXT')
+    if (t) t.text = ''
+    this.inside = []
     return true
   }
 }

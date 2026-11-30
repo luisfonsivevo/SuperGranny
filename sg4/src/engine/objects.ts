@@ -207,6 +207,14 @@ export class ObjectsManager {
     s.add(c)
     return c as T
   }
+  /** 0x463bb0: its chunk of system `sys` with id `id` taken off it and out of the system */
+  removeChunk(o: GameObject, sys: string, id: string) {
+    const list = o.chunks.get(sys)
+    const c = o.chunk(sys, id)
+    if (!list || !c) return
+    list.splice(list.indexOf(c), 1)
+    c.sys.remove(c)
+  }
   /** 0x4629e0: each chunk gets the chunks it depends on; then the systems take the object's chunks */
   resolve(o: GameObject) {
     for (const list of o.chunks.values())
