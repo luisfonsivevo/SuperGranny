@@ -57,6 +57,12 @@ export const GAME_CLASSES: Record<string, new () => GameObject> = {
   Cat: C.Cat,
   Enemy: E.Enemy,
   Dog: E.Dog,
+  Punk: E.Punk,
+  Diver: E.Diver,
+  Mummy: E.Mummy,
+  Magician: E.Magician,
+  Bat: E.Bat,
+  RegularMouse: E.RegularMouse,
   KnockOutFX: E.KnockOutFX,
   Throwable: E.Throwable,
 }

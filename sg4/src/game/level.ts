@@ -30,7 +30,7 @@ import { LandRenderSystem, type TileSet } from './land.ts'
 import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
 import { GAME_CLASSES } from './classes.ts'
 import { AICatChunk } from './character.ts'
-import { AIFollowerChunk } from './enemies.ts'
+import { AIFollowerChunk, AIMouseChunk } from './enemies.ts'
 import { Process, current, run } from '../process.ts'
 import { UserInterface, hud as hudValues } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
@@ -87,6 +87,7 @@ export class Level extends ObjectsManager {
     const ai = new AISystem()
     ai.makers.set('CAT', () => new AICatChunk())
     ai.makers.set('ENEM', () => new AIFollowerChunk())
+    ai.makers.set('MOUS', () => new AIMouseChunk())
     this.addSystem(ai)
     this.addSystem(new PositionSystem())
     this.addSystem(new NewtonSystem())

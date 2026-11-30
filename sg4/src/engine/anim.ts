@@ -141,6 +141,8 @@ export class Player {
   set: AnimSet | null = null
   cur = 0 // +0x00: the animation's index
   back = 0 // +0x04: the one to go back to (0x4767f0 names it)
+  backName = '' // +0x08
+  name = '' // +0x24: the name it was played by
   time = 0 // +0x40
   frame = 0 // +0x44
   loop = true // +0x48 (the constructor 0x475de0 sets it)
@@ -167,6 +169,7 @@ export class Player {
     const a = this.set?.anims.get(name)
     if (!a) return false
     this.back = this.set!.list.indexOf(a)
+    this.backName = name
     return true
   }
   /** 0x476870 (0x4761b0): plays the animation `name`; false when the file has none of that name */
@@ -188,6 +191,7 @@ export class Player {
       this.cur = i
       this.finished = false
     }
+    this.name = name
     this.goBack = goBack
     this.loop = loop
     return true
@@ -218,6 +222,7 @@ export class Player {
       this.time = 0
       this.frame = 0
       this.cur = this.back
+      this.name = this.backName
       this.finished = false
     }
   }

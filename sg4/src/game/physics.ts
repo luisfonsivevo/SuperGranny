@@ -1,6 +1,6 @@
 /* The level's movement systems: NEWT (NewtonSystem 0x44ca90; its chunk's init 0x461a70, update 0x461cf0) and AISY
    (AISystem 0x44ba90, update 0x426930). */
-import { Chunk, System } from '../engine/objects.ts'
+import { Chunk, System, type GameObject } from '../engine/objects.ts'
 import { Cur, type SList } from '../sexp.ts'
 import { CollisionChunk, CollisionsSystem, PositionChunk } from '../engine/systems.ts'
 
@@ -101,6 +101,8 @@ export abstract class AIChunk extends Chunk {
   enabled = true // +0x20
   /** chunk vtable +0x10 */
   think(_dt: number) {}
+  /** chunk vtable +0x14: an object removed (0x44bb20) */
+  removed(_o: GameObject) {}
 }
 
 /** AISystem: each update, the map of what is in each of the 25 x 17 cells (the OR of the AI flags of the chunks the
@@ -111,6 +113,10 @@ export class AISystem extends System {
   makers = new Map<string, () => AIChunk>()
   constructor() {
     super('AISY', ['COLI'])
+  }
+  /** 0x44bb20: an object removed: each chunk told */
+  override objectRemoved(o: GameObject) {
+    for (const c of this.chunks) (c as AIChunk).removed(o)
   }
   /** 0x44da70: a chunk of the kind its id names */
   make(id: string): Chunk {

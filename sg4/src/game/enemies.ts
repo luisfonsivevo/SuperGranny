@@ -20,7 +20,7 @@ import {
 } from '../engine/systems.ts'
 import { animSet, loadedSet } from '../engine/anim.ts'
 import { play as playSound, isPlaying, rand } from '../engine/sound.ts'
-import { BaseCharacter } from './character.ts'
+import { BaseCharacter, AICatChunk } from './character.ts'
 import { GameObj, BaseMovable } from './objects.ts'
 import { AIChunk, AISystem } from './physics.ts'
 import { spawn } from './powerups.ts'
@@ -54,7 +54,7 @@ export class AIFollowerChunk extends AIChunk {
     this.ch().message(code, 0)
   }
   /** 0x429320 */
-  override think() {
+  override think(_dt: number) {
     const ch = this.ch()
     const p = ch.pos()!
     const x = p.x,
@@ -294,6 +294,36 @@ export class AIFollowerChunk extends AIChunk {
   }
 }
 
+/** AIMouseChunk (AISY MOUS): a follower that, with a cat after it (+0x3c), runs back to where it was put, the cat
+    let go (0x4295b0) when the 10 seconds are up or it is back (within 3) */
+export class AIMouseChunk extends AIFollowerChunk {
+  time = 0 // +0x38
+  cat: GameObject | null = null // +0x3c
+  override think(dt: number) {
+    const p = this.obj!.chunk<PositionChunk>('POSI')!
+    this.time = f(this.time - dt)
+    if (!(0 <= this.time) || !(3 <= Math.abs(p.x - p.x0))) letGo(this)
+    if (this.cat) {
+      this.tx = p.x0
+      this.ty = p.y0
+    }
+    super.think(dt)
+  }
+  /** 0x4266e0 */
+  override removed(o: GameObject) {
+    if (this.cat === o) this.cat = null
+  }
+}
+/** the mouse's cat let go: it follows nobody */
+function letGo(m: AIMouseChunk) {
+  if (m.cat) {
+    const ai = m.cat.chunk<AICatChunk>('AISY')!
+    ai.timer = -1
+    ai.target = null
+  }
+  m.cat = null
+}
+
 /** Enemy (BaseCharacter; LoadData 0x42aa90, message 0x431240, update 0x42d850, animation 0x430e50) */
 export class Enemy extends BaseCharacter {
   override readonly cls: string = 'Enemy'
@@ -419,7 +449,8 @@ export class Enemy extends BaseCharacter {
   }
   /** 0x430190: a granny touching it (from the ground, within 15 of its middle, it standing) is kicked, unless her
       powerup protects her */
-  override v10 = (o: GameObj, v: Vec) => {
+  override v10 = (o: GameObj, v: Vec, _t: CollisionChunk, _m: CollisionChunk) => this.kick(o, v)
+  kick(o: GameObj, v: Vec) {
     const levs = this.levs()
     const g = o as GameObj & { dying: boolean; powerup: Effect | null }
     if (!this.warped || !(this.spawnTime < 0) || g.dying || this.dying || !this.wasStanding) return
@@ -550,6 +581,375 @@ export class Dog extends Enemy {
       this.moveSpeed = this.runSpeed
     }
     return super.update(dt)
+  }
+}
+
+/** Punk (update 0x42ea40, v10 0x430410): wanders to cells at random (a new one when there is no path or it is in
+    its cell), not after the grannies; dances ("dance", twice over) every 5 to 15 seconds, warning (within 175 of the
+    granny played) half a second before; while dancing it kicks the granny played that touches it, whatever her
+    powerup */
+export class Punk extends Enemy {
+  override readonly cls: string = 'Punk'
+  dance = 0 // +0xcc: the time till it dances
+  pathing = false // +0xd0
+  override v10 = (o: GameObj) => {
+    const levs = this.levs()
+    if (0 <= this.dance) return
+    if (o === levs.granny && this.gone < 0 && this.spawnTime < 0 && !this.dying)
+      this.man.system<MessageSystem>('MSGS')!.post(o as unknown as Receiver, 'KICK', 0)
+  }
+  private nextDance() {
+    this.dance = f(f((rand() % 1000) / 100) + 5)
+  }
+  override update(dt: number) {
+    const p = this.pos()!,
+      s = this.sprite()
+    const levs = this.levs()
+    if (!this.warped && 0 < dt) {
+      if (!this.play('warp_in', true, true)) {
+        this.spawnTime = 2
+        const fx = spawn<GameObj>(this.man, 'FxAnim')
+        const fp = fx.pos()!
+        fp.x = p.x
+        fp.y = p.y
+        const fs = fx.chunk<SpriteRenderChunk>('SPRT')!
+        const set = loadedSet('gfx/fx/warp_in.ani')
+        if (set) fs.anim.setFile(set)
+        fs.anim.play('idle', false, false)
+        fs.z = 10
+        this.nextDance()
+      } else {
+        this.busy = true
+        this.spawnTime = 2
+      }
+      this.warped = true
+    }
+    if (0 < this.spawnTime) {
+      this.frozen = true
+      this.spawnTime = f(this.spawnTime - dt)
+    } else this.frozen = false
+    let d = 100000
+    if (levs.granny) {
+      const gp = levs.granny.chunk<PositionChunk>('POSI')!
+      d = f(Math.sqrt(f(f((gp.x - p.x) * (gp.x - p.x)) + f((gp.y - p.y) * (gp.y - p.y)))))
+    }
+    this.dance = f(this.dance - dt)
+    if (1.5 < this.dance && this.dance < 2 && d < 175 && !this.held) {
+      const w = this.warnSprite()!
+      w.anim.setBack('empty')
+      w.anim.play('warn_granny', false, true)
+      const snd = this.name + '_wander'
+      if (!isPlaying(snd)) playSound(snd)
+    }
+    if (this.dance < 0 && this.gone < 0 && !this.held && this.spawnTime < 0 && !this.dying) {
+      if (s.anim.ended()) {
+        this.busy = false
+        this.nextDance()
+      }
+      this.busy = true
+      this.play('dance', true, true)
+    }
+    const ai = this.chunk<AIFollowerChunk>('AISY')!
+    if (!ai.found || (Math.trunc(ai.tx / 32) === Math.trunc(p.x / 32) && Math.trunc(ai.ty / 32) === Math.trunc(p.y / 32))) {
+      ai.tx = f(32 * f((rand() % 25) + 0.5))
+      ai.ty = f(f((rand() % 17) + 0.5) * 32)
+      this.pathing = false
+    } else this.pathing = true
+    this.characterUpdate(dt)
+    if (0 < this.gone) {
+      this.newt()!.gravity = false
+      this.gone = f(this.gone - dt)
+      if (this.gone <= 0) {
+        this.respawn()
+        this.nextDance()
+      }
+    }
+    if (this.knocked && s.anim.ended()) {
+      this.defeat(this.attacker)
+      this.knocked = false
+    }
+    if (!this.movableUpdate()) this.defeat(null)
+    return true
+  }
+}
+
+/** Diver (update 0x42e500, v10 0x430370): a granny in its sight (its "   2" box) has it shoot ("shot"), 2 seconds
+    apart: a Harpoon (hostile) off 32 ahead of it, 100 a second its way, without gravity or friction */
+export class Diver extends Enemy {
+  override readonly cls: string = 'Diver'
+  shooting = false // +0xcc
+  reload = 2 // +0xd0
+  sees = false // +0xd4
+  override v10 = (o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) => {
+    if (m.id === '   2') {
+      this.sees = true
+      return
+    }
+    this.kick(o, v)
+  }
+  override update(dt: number) {
+    const s = this.sprite(),
+      c = this.coli()!
+    if (!this.sees || 0 < this.gone || !c.collides) {
+      this.shooting = false
+      this.busy = false
+    } else if (!this.shooting && !this.busy && !this.dying) {
+      this.reload = f(this.reload - dt)
+      if (this.reload < 0) {
+        this.busy = true
+        this.play('shot', true, true)
+        this.shooting = true
+      }
+    } else if (s.anim.ended() && this.shooting && !this.dying && c.collides) {
+      this.reload = 2
+      this.busy = false
+      this.shooting = false
+      const h = spawn<Throwable>(this.man, 'Harpoon')
+      h.hostile = true
+      const n = h.newt()!,
+        hp = h.pos()!,
+        p = this.pos()!,
+        hs = h.chunk<SpriteRenderChunk>('SPRT')!
+      if (p.facing === 0) {
+        hp.x = f(p.x - 32)
+        hs.anim.play('harpoon_l', true, false)
+      } else {
+        hp.x = f(p.x + 32)
+        hs.anim.play('harpoon_r', true, false)
+      }
+      hp.y = p.y
+      n.vx = p.facing === 0 ? -100 : 100
+      n.useGravity = false
+      n.airFriction = 0
+      n.friction = 0
+    }
+    this.sees = false
+    return super.update(dt)
+  }
+}
+
+/** Mummy (update 0x42e7e0, v10 0x430390): lies hidden ("hidden", frozen) till a granny comes in its sight (its
+    "   2" box): then it turns to her and wakes ("warp_in"), and is an enemy once that has played */
+export class Mummy extends Enemy {
+  override readonly cls: string = 'Mummy'
+  wake = false // +0xcc
+  awake = false // +0xcd
+  constructor() {
+    super()
+    this.busy = true
+  }
+  override v10 = (o: GameObj, v: Vec, t: CollisionChunk, m: CollisionChunk) => {
+    if (m.id !== '   2') {
+      this.kick(o, v)
+      return
+    }
+    if (!this.awake) {
+      const p = this.pos()!
+      p.facing = p.x < t.pos.x ? 1 : 0
+    }
+    this.wake = true
+  }
+  override update(dt: number) {
+    if (!this.warped && 0 < dt && !this.awake) {
+      this.play('hidden', false, false)
+      this.warped = true
+      this.spawnTime = 1
+    }
+    const s = this.sprite()
+    if (this.wake && !this.awake) {
+      this.play('warp_in', true, true)
+      this.awake = true
+    }
+    if (s.anim.name === 'warp_in' || !this.awake) this.spawnTime = 1
+    this.wake = false
+    return super.update(dt)
+  }
+}
+
+/** Magician (LoadData 0x42a770, update 0x42e170, v10 0x4302d0): no AI moves it, nor gravity; hidden ("hidden") till a
+    granny (the one played, with one player) comes in its sight (its "   2" box): it turns to her, comes in
+    ("warpin") and throws rabbits ("attack_start", "attack_cont" throwing a Throwable, hostile, 600 a second her way
+    and 100 up, "attack_end", over again) while she is in it; then it goes ("warpout") */
+export class Magician extends Enemy {
+  override readonly cls: string = 'Magician'
+  sees = false // +0xcc
+  saw = false // +0xcd
+  throwing = false // +0xce
+  step = 0 // +0xd0
+  override loadData() {
+    this.sees = false
+  }
+  override v10 = (o: GameObj, v: Vec, _t: CollisionChunk, m: CollisionChunk) => {
+    if (m.id === '   2') {
+      const levs = this.levs()
+      if (levs.multi || o === levs.granny) {
+        const p = this.pos()!
+        p.facing = o.pos()!.x < p.x ? 0 : 1
+        this.sees = true
+      }
+    } else this.kick(o, v)
+  }
+  override update() {
+    const s = this.sprite()
+    const done = () => {
+      this.saw = this.sees
+      this.sees = false
+      return true
+    }
+    if (this.dying) {
+      this.coli()!.collides = false
+      return done()
+    }
+    if (!this.sees) {
+      this.throwing = false
+      if (!this.saw) {
+        if (s.anim.ended()) this.play('hidden', false, false)
+      } else this.play('warpout', true, true)
+      return done()
+    }
+    if (!this.saw) {
+      this.play('warpin', true, true)
+      this.step = 0
+      return done()
+    }
+    if (this.throwing) {
+      const r = spawn<Throwable>(this.man, 'Throwable')
+      r.hostile = true
+      const n = r.newt()!,
+        rp = r.pos()!,
+        p = this.pos()!,
+        rs = r.chunk<SpriteRenderChunk>('SPRT')!
+      if (p.facing === 0) {
+        rs.anim.play('rabbit_l', true, false)
+        rp.x = f(p.x - 0)
+      } else {
+        rs.anim.play('rabbit_r', true, false)
+        rp.x = f(p.x + 0)
+      }
+      rp.y = p.y
+      n.vx = p.facing === 0 ? -600 : 600
+      n.vy = -100
+      this.throwing = false
+    }
+    if (!s.anim.ended()) return done()
+    if (this.step === 0) this.play('attack_start', true, true)
+    else if (this.step === 1) {
+      this.throwing = true
+      this.play('attack_cont', true, true)
+    } else if (this.step === 2) this.play('attack_end', true, true)
+    this.step = (this.step + 1) % 3
+    return done()
+  }
+}
+
+/** RegularMouse (update 0x42e9a0): kicks nobody; a cat touching it (v23 0x42a780: it about, no cat after it, the cat
+    following somebody else, 2 seconds since the last) follows it for 10 seconds ("kitty_follow_mouse",
+    "RegularMouse_wander") */
+export class RegularMouse extends Enemy {
+  override readonly cls: string = 'RegularMouse'
+  lure = 0 // +0xcc
+  override v10 = () => {}
+  override v23 = (o: GameObj) => {
+    if (!(this.gone <= 0)) return
+    const cai = o.chunk<AICatChunk>('AISY')!
+    const ai = this.chunk<AIMouseChunk>('AISY')!
+    if (ai.cat !== null || cai.target === null || cai.target === (this as unknown) || !(this.lure < 0)) return
+    if (!follow(cai, this)) return
+    ai.time = 10
+    ai.cat = o
+    this.lure = 2
+    playSound('kitty_follow_mouse')
+    playSound('RegularMouse_wander')
+  }
+  override update(dt: number) {
+    const ai = this.chunk<AIMouseChunk>('AISY')!
+    this.lure = f(this.lure - dt)
+    const ty = ai.ty,
+      tx = ai.tx
+    const r = super.update(dt)
+    if (ai.cat) {
+      ai.tx = tx
+      ai.ty = ty
+    }
+    if (0 < this.gone && ai.cat) letGo(ai)
+    return r
+  }
+}
+/** 0x4263a0: a cat to follow `t` (not while it turns to somebody: its 3 seconds) */
+function follow(ai: AICatChunk, t: BaseCharacter | null) {
+  if (0 <= ai.timer && t) return false
+  if (ai.target !== t && t) ai.timer = 3
+  ai.target = t
+  if (!t) ai.timer = -1
+  return true
+}
+
+/** Bat (BaseCharacter; LoadData 0x42aad0, update 0x42f180, v10 0x4304a0): flies across ("flying"), turning back at the
+    level's sides and at walls (v28 0x42a850); a granny it meets (unless her powerup is the atom) is pushed (PUSH),
+    can no longer climb or hang till she lands, and drops off the bars (4 down) */
+export class Bat extends BaseCharacter {
+  override readonly cls: string = 'Bat'
+  turned = false // +0xa0
+  speed = 0 // +0xa4
+  override loadData(l: import('../sexp.ts').SList | null) {
+    super.loadData(l)
+    this.speed = this.newt()!.vx
+    this.busy = false
+  }
+  override v28 = () => {
+    this.turned = true
+  }
+  override v10 = (o: GameObj, _v: Vec, t: CollisionChunk) => {
+    const g = o as GameObj & { powerup: Effect | null; bars: boolean; landed: boolean; wasStanding: boolean }
+    if (g.powerup && g.powerup.kind() === 'ATOM') return
+    this.man.system<MessageSystem>('MSGS')!.post(o as unknown as Receiver, 'PUSH', 0)
+    const c = o.coli()!,
+      n = o.newt()!
+    c.canStandOnLadder = false
+    c.canClimb = false
+    c.canMonkeyWalk = false
+    if (g.bars) {
+      t.pos.y = f(t.pos.y + 4)
+      g.bars = false
+      g.landed = false
+      g.wasStanding = false
+      n.gravity = true
+    }
+    if (!this.busy) {
+      this.play('attack', true, true)
+      this.busy = true
+    }
+  }
+  override update() {
+    const n = this.newt()!,
+      p = this.pos()!,
+      c = this.coli()!,
+      s = this.sprite()
+    if (p.x + c.x0 <= 0) {
+      this.turned = true
+      n.vx = -this.speed
+      p.x = -c.x0
+    }
+    if (800 <= p.x + c.x1) {
+      this.turned = true
+      n.vx = this.speed
+      p.x = f(800 - c.x1)
+    }
+    if (this.turned) {
+      n.vx = -n.vx
+      p.facing = 0 < n.vx ? 1 : 0
+    }
+    p.facing = 0 < n.vx ? 1 : 0
+    let play = true
+    if (this.busy) {
+      if (!s.anim.ended()) n.moveX = f(n.vx * -0.6000000238418579)
+      else this.busy = false
+      if (this.busy) play = false
+    }
+    if (play) this.play('flying', false, false)
+    this.turned = false
+    this.movableUpdate()
+    return true
   }
 }
 
