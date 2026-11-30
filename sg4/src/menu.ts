@@ -406,6 +406,18 @@ export class Menu extends ObjectsManager implements UIReceiver {
       case 'HSLC':
         return '0'
     }
+    const ad = /^AD0(\d)$/.exec(code)
+    if (ad) {
+      const i = this.perPage * this.page + +ad[1]
+      return i < adventures.length ? adventures[i].name : ''
+    }
+    const ln = /^LN0(\d)$/.exec(code)
+    if (ln) {
+      const i = this.perPage * this.page + +ln[1]
+      if (!(i < adventures.length)) return ''
+      const n = adventures[i].levels.size
+      return n + ' ' + tr(n === 1 ? 'level' : 'levels')
+    }
     const id = /^ID0(\d)$/.exec(code)
     if (id) return scoreName(scoreSet.n, this.perPage * this.page + +id[1])
     const hs = /^HS0(\d)$/.exec(code)
@@ -498,6 +510,14 @@ export class Menu extends ObjectsManager implements UIReceiver {
       return
     }
     switch (code) {
+      case 'MORE':
+        // the More Adventures list: the saved-games folder's adventures (none here), five a page
+        readAdventures(false)
+        this.page = 0
+        this.perPage = 5
+        this.lastPage = Math.trunc(Math.max(adventures.length - 1, 0) / 5)
+        await this.load('menus/adventures_menu.txt', false)
+        return
       case 'HIGH':
         this.page = 0
         this.perPage = 10
@@ -659,6 +679,12 @@ export class Menu extends ObjectsManager implements UIReceiver {
     const pl = /^PLA([1-5])$/.exec(code)
     if (pl) {
       if (prof.choose(+pl[1] - 1)) await this.message('BACK')
+      return
+    }
+    const ap = /^AP0(\d)$/.exec(code)
+    if (ap) {
+      // an adventure picked (there are none here to pick: menus/select_level.txt and its PRAL, NEAL, STAL are not
+      // ported)
       return
     }
     const nd = /^NDP([1-5])$/.exec(code)

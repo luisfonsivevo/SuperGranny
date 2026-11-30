@@ -144,10 +144,11 @@ function blank(id: number): Progress {
   }
 }
 
-/** 0x426130 */
-export function readAdventures() {
+/** 0x426130: the adventures: the game's own first (`own`), then the saved-games folder's adventures/ ones (none
+    here) */
+export function readAdventures(own = true) {
   adventures.length = 0
-  adventures.push(readAdventure('', 'levels', 'data/'))
+  if (own) adventures.push(readAdventure('', 'levels', 'data/'))
   adventure = 0
 }
 
