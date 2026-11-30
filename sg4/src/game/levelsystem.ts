@@ -16,6 +16,7 @@ import { fonts } from '../engine/font.ts'
 import { drawFrame } from '../engine/systems.ts'
 import { Emitter, loadEmitter } from '../engine/particles.ts'
 import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
+import { Finishing, KeySlot, LevelResult, ModalResult } from './codes.ts'
 
 const f = Math.fround
 
@@ -120,7 +121,7 @@ export class LevelSystem extends System {
   current = 0 // +0x94: the granny played, of the grannies
   f185 = true // +0x185 (URSP / BRSP)
   f186 = true // +0x186 (EBUR clears it)
-  finishing = 0 // +0x180: 1 asked (by the HUD), 2 drawn once, then the level done
+  finishing = Finishing.No // +0x180
   started = false // +0x184: the level just loaded (the first frame drawn is its thumbnail, 0x416be0: not here)
   multi = false // +0x187: two players
   name1 = '' // +0x188: the first player's granny (her template)
@@ -140,7 +141,7 @@ export class LevelSystem extends System {
     super('LEVS')
   }
   private level() {
-    return this.man as unknown as { result: number; number: number; message(c: string): Promise<void> }
+    return this.man as unknown as { result: LevelResult; number: number; message(c: string): Promise<void> }
   }
   /** 0x451270 (vtable +0x2c; 0x44bc80 calls it when the level is cleared) */
   reset() {
@@ -207,13 +208,13 @@ export class LevelSystem extends System {
     this.showTutorial(this.showOnBmod)
     this.showOnBmod = 0
   }
-  /** 0x453f80: the level's events (the level passes on those it does not take): the player's switch key (keys[5])
+  /** 0x453f80: the level's events (the level passes on those it does not take): the player's switch key (keys[KeySlot.Switch])
       the next granny; the tutorials' events note the step to show when it happens; BDIG/UDIG stop and let Granny
       dig, BRSP/URSP and EBUR flags */
   message(code: string, param: unknown) {
     const n = typeof param === 'number' ? param : 0
     const g = this.granny as (GameObject & { noDig: boolean; frozen: boolean }) | null
-    if (player && code === String(player.keys[5]) && param === 'PRES') {
+    if (player && code === String(player.keys[KeySlot.Switch]) && param === 'PRES') {
       if (!this.multi) this.switchGranny()
       return
     }
@@ -405,8 +406,8 @@ export class LevelSystem extends System {
         this.lostTime = 10
       }
     } else this.lostTime = -1
-    if (this.finishing === 2) {
-      this.finishing = 0
+    if (this.finishing === Finishing.Drawn) {
+      this.finishing = Finishing.No
       await this.finish()
     }
   }
@@ -426,7 +427,7 @@ export class LevelSystem extends System {
     }
     // a bonus level's clock: its whole seconds left at (400, 20)
     if (0 < this.bonusTime) fonts.main.draw(String(Math.trunc(this.bonusTime)), 400, 20, 1, 0xffffff, 1)
-    if (this.finishing === 1) this.finishing = 2
+    if (this.finishing === Finishing.Asked) this.finishing = Finishing.Drawn
   }
   /** 0x453560: a granny lost: in the editor's test, back to it; in a bonus level, the level done; with no lives
       left, menus/game_over.txt (its answers: 3 the menu, 2 again, 4 the high scores: the level's results 2, 9, 10;
@@ -435,7 +436,7 @@ export class LevelSystem extends System {
   async grannyDied(g: GameObject) {
     const L = this.level()
     if (this.editing) {
-      L.result = 2
+      L.result = LevelResult.MainMenu
       return
     }
     if (this.bonus !== 0) {
@@ -450,9 +451,9 @@ export class LevelSystem extends System {
       if (player) addScore(player.name, p.score)
       saveScores()
       const r = await showModal('menus/game_over.txt', '', true)
-      if (r === 3) L.result = 2
-      else if (r === 2) L.result = 9
-      else if (r === 4) L.result = 10
+      if (r === ModalResult.No) L.result = LevelResult.MainMenu
+      else if (r === ModalResult.Yes) L.result = LevelResult.MapAgain
+      else if (r === ModalResult.HighScores) L.result = LevelResult.HighScores
       gameOver()
       saveProgress()
       return
@@ -469,7 +470,7 @@ export class LevelSystem extends System {
     else this.livesUsed++
     saveProgress()
     const r = await showModal('menus/granny_died.txt', '', true)
-    if (r === 3) L.result = 2
+    if (r === ModalResult.No) L.result = LevelResult.MainMenu
   }
   /** 0x451dc0: a granny in the exit: the others warp out; the tutorials hidden */
   grannyIn(g: GameObject) {
@@ -491,8 +492,8 @@ export class LevelSystem extends System {
     }
   }
   /** 0x451ab0: the level done: the top manager cleared; the level's record (0x421750) and the save; then
-      menus/single_summary.txt (a bonus level's menus/congratulations.txt); the level's result 1, or the world it
-      unlocked + 2 (3..8: its cutscene) */
+      menus/single_summary.txt (a bonus level's menus/congratulations.txt); the level's result Done, or WorldOpened for the
+      world it unlocked (+ its number - 1: its cutscene) */
   async finish() {
     lights.on = true
     const L = this.level()
@@ -516,7 +517,7 @@ export class LevelSystem extends System {
       if (this.bonus === 0) await showModal(this.multi ? 'menus/multi_summary.txt' : 'menus/single_summary.txt', '', true)
       else await showModal('menus/congratulations.txt', '', true)
     }
-    L.result = w < 1 ? 1 : w + 2
+    L.result = w < 1 ? LevelResult.Done : LevelResult.WorldOpened + (w - 1)
   }
   /** 0x4543e0 (in part): the level's objects counted as they come */
   override objectAdded(o: GameObject) {
@@ -702,11 +703,11 @@ export function grannyKeys2(o: GameObject) {
   if (!k || !player) return
   k.map.clear()
   const keys = player.keys
-  k.map.set(String(keys[11]), 'LEFT')
-  k.map.set(String(keys[12]), 'RGHT')
-  k.map.set(String(keys[13]), '  UP')
-  k.map.set(String(keys[14]), 'DOWN')
-  k.map.set(String(keys[15]), 'ACTV')
+  k.map.set(String(keys[KeySlot.P2Left]), 'LEFT')
+  k.map.set(String(keys[KeySlot.P2Right]), 'RGHT')
+  k.map.set(String(keys[KeySlot.P2Up]), '  UP')
+  k.map.set(String(keys[KeySlot.P2Down]), 'DOWN')
+  k.map.set(String(keys[KeySlot.P2Use]), 'ACTV')
 }
 /** 0x4306b0: a granny's keys (her keyboard chunk's map), the profile's single-player ones or (`second`: 1) the first
     of two players' */
@@ -715,7 +716,7 @@ export function grannyKeys(o: GameObject, second: boolean) {
   if (!k || !player) return
   k.map.clear()
   const keys = player.keys
-  const b = second ? 6 : 0
+  const b = second ? KeySlot.P1Left : KeySlot.Left
   k.map.set(String(keys[b]), 'LEFT')
   k.map.set(String(keys[b + 1]), 'RGHT')
   k.map.set(String(keys[b + 2]), '  UP')

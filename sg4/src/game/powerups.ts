@@ -14,6 +14,7 @@ import { play as playSound, isPlaying, rand } from '../engine/sound.ts'
 import { GameObj } from './objects.ts'
 import type { NewtonChunk } from './physics.ts'
 import type { LevelSystem } from './levelsystem.ts'
+import { Facing } from './codes.ts'
 
 const f = Math.fround
 
@@ -319,9 +320,9 @@ class ShoppingBagEffect extends Effect {
       const s = b.chunk<SpriteRenderChunk>('SPRT')!
       const name = 'p' + String.fromCharCode(0x31 + (rand() & 3))
       s.when(() => s.anim.play(name, true, false))
-      bp.x = p.facing === 0 ? f(p.x - 20) : f(p.x + 20)
+      bp.x = p.facing === Facing.Left ? f(p.x - 20) : f(p.x + 20)
       bp.y = p.y
-      n.vx = p.facing === 0 ? -900 : 900
+      n.vx = p.facing === Facing.Left ? -900 : 900
       n.vy = -100
       g.busy = true
       g.play('bag_throw', true, true)

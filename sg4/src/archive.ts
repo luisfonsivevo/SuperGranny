@@ -7,8 +7,9 @@
    Names are matched without regard to case, as Windows' files are, and with either slash (the game also reads a loose
    "data" folder, 0x402c20, which the port has no use for). */
 import { bunzip2 } from './bzip2.ts'
+import { PackMethod } from './game/codes.ts'
 
-type Entry = { off: number; size: number; method: number; end: number; data?: Uint8Array }
+type Entry = { off: number; size: number; method: PackMethod; end: number; data?: Uint8Array }
 let raw = new Uint8Array()
 let files = new Map<string, Entry>()
 
@@ -53,7 +54,7 @@ export function bytes(path: string): Uint8Array {
   if (!e) throw new Error('missing from pack.boo: ' + path)
   if (!e.data) {
     const packed = raw.subarray(e.off, e.end)
-    e.data = e.method === 2 ? (e.size ? bunzip2(packed, e.size) : new Uint8Array()) : packed.subarray(0, e.size)
+    e.data = e.method === PackMethod.Bzip2 ? (e.size ? bunzip2(packed, e.size) : new Uint8Array()) : packed.subarray(0, e.size)
   }
   return e.data
 }

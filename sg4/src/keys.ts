@@ -5,25 +5,26 @@
    key's text is its name (GetKeyNameTextA), hidden while it waits and its blink is off (the menu's: the first half
    of each second; the modal manager's never on). */
 import * as prof from './profiles.ts'
+import { KeySlot, Vk } from './game/codes.ts'
 
 /** the profile's keys (+0x30...) by their buttons' events: [index, the two players' set] */
 const BUTTONS: Record<string, [number, boolean]> = {
-  LEKE: [0, false],
-  RIKE: [1, false],
-  UPKE: [2, false],
-  DOKE: [3, false],
-  USKE: [4, false],
-  SWKE: [5, false],
-  LEFM: [6, true],
-  RIFM: [7, true],
-  UPFM: [8, true],
-  DOFM: [9, true],
-  USFM: [10, true],
-  LESM: [11, true],
-  RISM: [12, true],
-  UPSM: [13, true],
-  DOSM: [14, true],
-  USSM: [15, true],
+  LEKE: [KeySlot.Left, false],
+  RIKE: [KeySlot.Right, false],
+  UPKE: [KeySlot.Up, false],
+  DOKE: [KeySlot.Down, false],
+  USKE: [KeySlot.Use, false],
+  SWKE: [KeySlot.Switch, false],
+  LEFM: [KeySlot.P1Left, true],
+  RIFM: [KeySlot.P1Right, true],
+  UPFM: [KeySlot.P1Up, true],
+  DOFM: [KeySlot.P1Down, true],
+  USFM: [KeySlot.P1Use, true],
+  LESM: [KeySlot.P2Left, true],
+  RISM: [KeySlot.P2Right, true],
+  UPSM: [KeySlot.P2Up, true],
+  DOSM: [KeySlot.P2Down, true],
+  USSM: [KeySlot.P2Use, true],
 }
 
 export class KeyBinder {
@@ -55,24 +56,58 @@ export class KeyBinder {
     if (!p) return 0
     if (code === 'SDEF') {
       if (this.key === -1)
-        [p.keys[0], p.keys[1], p.keys[2], p.keys[3], p.keys[4], p.keys[5]] = [0x25, 0x27, 0x26, 0x28, 0x20, 0x11]
+        [
+          p.keys[KeySlot.Left],
+          p.keys[KeySlot.Right],
+          p.keys[KeySlot.Up],
+          p.keys[KeySlot.Down],
+          p.keys[KeySlot.Use],
+          p.keys[KeySlot.Switch],
+        ] = [Vk.Left, Vk.Right, Vk.Up, Vk.Down, Vk.Space, Vk.Control]
       return 0
     }
     if (code === 'M1DF') {
-      if (this.key === -1) [p.keys[9], p.keys[8], p.keys[6], p.keys[7], p.keys[10]] = [0x53, 0x57, 0x41, 0x44, 0x20]
+      if (this.key === -1)
+        [p.keys[KeySlot.P1Down], p.keys[KeySlot.P1Up], p.keys[KeySlot.P1Left], p.keys[KeySlot.P1Right], p.keys[KeySlot.P1Use]] = [
+          Vk.S,
+          Vk.W,
+          Vk.A,
+          Vk.D,
+          Vk.Space,
+        ]
       return 0
     }
     if (code === 'M2DF') {
-      if (this.key === -1) [p.keys[14], p.keys[13], p.keys[11], p.keys[12], p.keys[15]] = [0x28, 0x26, 0x25, 0x27, 0x11]
+      if (this.key === -1)
+        [p.keys[KeySlot.P2Down], p.keys[KeySlot.P2Up], p.keys[KeySlot.P2Left], p.keys[KeySlot.P2Right], p.keys[KeySlot.P2Use]] = [
+          Vk.Down,
+          Vk.Up,
+          Vk.Left,
+          Vk.Right,
+          Vk.Control,
+        ]
       return 0
     }
     // a key itself (its code below 256)
     if (!/^\d+$/.test(code)) return 0
     const k = +code
-    if (0xff < k || this.key === -1 || k === 0x1b || k === 0x50) return 0
+    if (0xff < k || this.key === -1 || k === Vk.Escape || k === Vk.P) return 0
     const old = p.keys[this.key]
     // 0x45ac50 / 0x45acc0: the key that was this one's (in its set) gets the old one
-    const order = this.multi ? [9, 8, 6, 7, 10, 14, 13, 11, 12, 15] : [3, 2, 0, 1, 5, 4]
+    const order = this.multi
+      ? [
+          KeySlot.P1Down,
+          KeySlot.P1Up,
+          KeySlot.P1Left,
+          KeySlot.P1Right,
+          KeySlot.P1Use,
+          KeySlot.P2Down,
+          KeySlot.P2Up,
+          KeySlot.P2Left,
+          KeySlot.P2Right,
+          KeySlot.P2Use,
+        ]
+      : [KeySlot.Down, KeySlot.Up, KeySlot.Left, KeySlot.Right, KeySlot.Switch, KeySlot.Use]
     for (const i of order) if (p.keys[i] === k) p.keys[i] = old & 0xff
     p.keys[this.key] = k
     this.key = -1

@@ -10,6 +10,7 @@ import { quad, applyView, resetView, ctx } from './gfx.ts'
 import { down, keys, mouse, pressed } from './input.ts'
 import { tr } from './strings.ts'
 import { rand } from './sound.ts'
+import { AIFlag, Blending, Facing, TextAlign } from '../game/codes.ts'
 
 /** a message receiver (MessageReceiver: its vtable 0) */
 export type Receiver = { message(code: string, param: unknown, from?: unknown): void | Promise<void> }
@@ -29,7 +30,7 @@ export class PositionChunk extends Chunk {
   x = 0 // +0x28
   y = 0 // +0x2c
   rot = 0 // +0x30, degrees
-  facing = 0 // +0x34: 0 left, 1 right
+  facing = Facing.Left // +0x34
   override init(l: SList) {
     for (const [k, c] of entries(l)) {
       if (k === 'position') {
@@ -59,11 +60,19 @@ export class PositionSystem extends System {
    a Newton velocity into it stopped), then for each cell its box covers (x then y) and each other chunk there,
    overlapping boxes call the moving object's collide (+0xc) and the other's collided-by (+0x10) with the other's
    position less its own. A box over several cells is met once per cell. */
-export const AI = { walkon: 1, climb: 2, monkey: 4, dangerous: 8, walkonsmart: 0x10, climbdownonly: 0x22 } as const
+/** a collision chunk's <ai> words, to its AIFlag bits */
+export const AI: Record<string, AIFlag> = {
+  walkon: AIFlag.WalkOn,
+  climb: AIFlag.Climb,
+  monkey: AIFlag.Monkey,
+  dangerous: AIFlag.Dangerous,
+  walkonsmart: AIFlag.WalkOnSmart,
+  climbdownonly: AIFlag.Climb | AIFlag.DownOnly,
+}
 export class CollisionChunk extends Chunk {
   pos!: PositionChunk // +0x24
   disabled = false // +0x20
-  ai = 0 // +0x28
+  ai: number = AIFlag.None // +0x28: AIFlag bits
   collides = false // +0x2c
   othersCollide = false // +0x2d
   solid = false // +0x2e
@@ -111,7 +120,7 @@ export class CollisionChunk extends Chunk {
       else if (k === 'canDig2') this.canDig2 = flag()
       else if (k === 'helper') this.helper = flag()
       else if (k === 'ai') {
-        this.ai = 0
+        this.ai = AIFlag.None
         while (c.nextIsWord()) {
           const w = c.str() as keyof typeof AI
           if (w in AI) this.ai |= AI[w]
@@ -357,7 +366,7 @@ export class SpriteRenderChunk extends RenderChunk {
   shiftY = 0 // +0xd0
   cropScale = 1 // +0xf4
   cropStart = 0 // +0xf8
-  blending = 0 // +0xfc: 1 additive
+  blending = Blending.Normal // +0xfc
   color = 0xffffff // +0x100
   alphaBlend = true // +0x104
   pending: Promise<unknown>[] = []
@@ -423,7 +432,7 @@ export class SpriteRenderChunk extends RenderChunk {
       y = Math.floor(y)
     }
     drawFrame(this.anim, x, y, this.pos.rot, this.alpha, this.scale, this.cropScale, this.cropStart, this.color, {
-      blend: !this.alphaBlend ? 'opaque' : this.blending === 1 ? 'add' : 'normal',
+      blend: !this.alphaBlend ? 'opaque' : this.blending === Blending.Additive ? 'add' : 'normal',
     })
   }
 }
@@ -516,7 +525,7 @@ export class TextRenderChunk extends Chunk {
   alpha = 1 // +0x2888
   scale = 1 // +0x288c
   scale0 = 1 // +0x2890
-  align = 0 // +0x2894: 1 centred, 2 right
+  align = TextAlign.Left // +0x2894
   color = 0xffffff // +0x2898
   override init(l: SList) {
     for (const [k, c] of entries(l)) {
@@ -579,8 +588,8 @@ export class TextRenderChunk extends Chunk {
     const w = this.font.width(t, this.scale),
       lh = this.scale * this.font.height
     let off = 0
-    if (this.align === 1) off = (this.extra + w) * -0.5
-    else if (this.align === 2) off = -w
+    if (this.align === TextAlign.Centre) off = (this.extra + w) * -0.5
+    else if (this.align === TextAlign.Right) off = -w
     if (this.scale === 1) off = Math.floor(off)
     const a = this.alpha >= 1 ? 1 : this.alpha > 0 ? Math.round(this.alpha * 255 + 0.5) / 255 : 0
     const x = this.pos.x + off + this.shiftX

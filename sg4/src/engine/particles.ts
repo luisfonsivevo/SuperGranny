@@ -10,6 +10,7 @@
 import { parse, Cur, type SList } from '../sexp.ts'
 import { texture, loadedTexture, rect, type Tex } from './gfx.ts'
 import { rand } from './sound.ts'
+import { ParticleBlend } from '../game/codes.ts'
 
 const f = Math.fround
 
@@ -90,7 +91,7 @@ export class Emitter {
   next = 0 // +0x624
   loaded = false // +0x628
   tex: Tex | null = null // +0x62c
-  blend = 0 // +0x638: 1 add, 2 subtract
+  blend = ParticleBlend.Alpha // +0x638
   parts: Particle[] = [] // +0x63c, +0x640
   gravity = 300 // +0x644
   scale = 1 // +0x648
@@ -137,9 +138,9 @@ export class Emitter {
       else if (name === 'coords') this.coords.push([c.num(), c.num(), c.num(), c.num()])
       else if (name === 'blending') {
         const b = c.str()
-        if (b === 'add') this.blend = 1
-        else if (b === 'alpha') this.blend = 0
-        else if (b === 'subtr') this.blend = 2
+        if (b === 'add') this.blend = ParticleBlend.Add
+        else if (b === 'alpha') this.blend = ParticleBlend.Alpha
+        else if (b === 'subtr') this.blend = ParticleBlend.Subtract
       } else if (name === 'max_parts') {
         const n = Math.trunc(c.num())
         this.parts = []
@@ -231,7 +232,7 @@ export class Emitter {
         p.rot,
         byte(alpha) / 255,
         rgb,
-        this.blend === 1 ? 'add' : 'normal',
+        this.blend === ParticleBlend.Add ? 'add' : 'normal',
       )
     }
   }

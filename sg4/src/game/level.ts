@@ -38,6 +38,7 @@ import { pressed, down } from '../engine/input.ts'
 import { H, W, ctx } from '../engine/gfx.ts'
 import { mine, record, world } from '../progress.ts'
 import { tr } from '../engine/strings.ts'
+import { LevelResult, Vk } from './codes.ts'
 
 export type Skin = SpriteSkin & TileSet & { tileFiles: Map<string, string>; music: string[]; bonusMusic: string; loaded: boolean }
 
@@ -71,7 +72,7 @@ async function loadSkin(s: Skin) {
 }
 
 export class Level extends ObjectsManager {
-  result = 0 // +0x100
+  result = LevelResult.None // +0x100
   name = '' // +0x108
   skins: Skin[] = [] // +0x130 + n * 0x44
   skin!: Skin // +0x128
@@ -141,9 +142,9 @@ export class Level extends ObjectsManager {
       again (0x44dbf0); HRLO the whole level again (0x468f20). (The cheats, DAT_0052c314, are on only with the
       settings' dev_mode, off as the game ships: not here) */
   async message(code: string, param: unknown) {
-    if (code === '27' && param === 'PRES') {
+    if (code === String(Vk.Escape) && param === 'PRES') {
       if (this.levs().editing) {
-        this.result = 1
+        this.result = LevelResult.Done
         return
       }
       const { showModal } = await import('../menu.ts')
@@ -261,7 +262,7 @@ export class GameProc extends Process {
     this.edit = edit
     back ??= new UserInterface()
     level ??= new Level(back)
-    level.result = 0
+    level.result = LevelResult.None
     hud ??= new UserInterface()
     top ??= new UserInterface()
   }

@@ -9,6 +9,7 @@
    - Making one (0x46b8b0): chosen and read (its defaults), named, and written. Deleting one (0x46b930) removes its
      file, reads them all again, and leaves none chosen. */
 import { setVolumes, rand } from './engine/sound.ts'
+import { KeySlot, Vk } from './game/codes.ts'
 
 const STORE = 'sg4-players/'
 
@@ -22,11 +23,44 @@ export type Profile = {
   keys: number[] // +0x30..+0x6c
 }
 
-/* the keys in memory order (+0x30, +0x34, ...): player 1's left right up down, jump/use (space), control; player 2's
-   A D W S, space; then the second set's left right up down and control */
-const DEFAULT_KEYS = [0x25, 0x27, 0x26, 0x28, 0x20, 0x11, 0x41, 0x44, 0x57, 0x53, 0x20, 0x25, 0x27, 0x26, 0x28, 0x11]
+/* the keys in memory order (+0x30, +0x34, ...): by KeySlot */
+const DEFAULT_KEYS: number[] = [
+  Vk.Left,
+  Vk.Right,
+  Vk.Up,
+  Vk.Down,
+  Vk.Space,
+  Vk.Control,
+  Vk.A,
+  Vk.D,
+  Vk.W,
+  Vk.S,
+  Vk.Space,
+  Vk.Left,
+  Vk.Right,
+  Vk.Up,
+  Vk.Down,
+  Vk.Control,
+]
 /* the order 0x46af60 writes them in, as indices of the keys above */
-const FILE_ORDER = [3, 2, 0, 1, 4, 5, 9, 8, 6, 7, 10, 14, 13, 11, 12, 15]
+const FILE_ORDER = [
+  KeySlot.Down,
+  KeySlot.Up,
+  KeySlot.Left,
+  KeySlot.Right,
+  KeySlot.Use,
+  KeySlot.Switch,
+  KeySlot.P1Down,
+  KeySlot.P1Up,
+  KeySlot.P1Left,
+  KeySlot.P1Right,
+  KeySlot.P1Use,
+  KeySlot.P2Down,
+  KeySlot.P2Up,
+  KeySlot.P2Left,
+  KeySlot.P2Right,
+  KeySlot.P2Use,
+]
 
 export const profiles: Profile[] = Array.from({ length: 5 }, (_, i) => blank(i))
 let current = -1 // DAT_00525c90

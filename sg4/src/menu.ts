@@ -47,6 +47,7 @@ import {
   worldCollectibles,
 } from './progress.ts'
 import { play as playSound } from './engine/sound.ts'
+import { Finishing, LevelResult, ModalResult } from './game/codes.ts'
 
 /** the worlds and flairs the overmap shows (DAT_0053a244, DAT_0053a22c): the progress's, as the last fly-ins left them */
 const shown = { worlds: [true, false, false, false, false, false], flairs: Array<boolean>(24).fill(false) }
@@ -115,7 +116,7 @@ export const hud: { value: ((code: string) => string | undefined) | null } = { v
 
 /* ---- the modal screens ---- */
 export class UserInterface extends ObjectsManager implements UIReceiver {
-  result = 0 // +0x100
+  result = ModalResult.None // +0x100
   texts = ['', '', ''] // +0x124, +0x140, +0x15c: MSGT, MSG2, MSG3
   constructor() {
     super()
@@ -129,28 +130,28 @@ export class UserInterface extends ObjectsManager implements UIReceiver {
   /** 0x489e00 */
   async message(code: string, param?: unknown) {
     if (code === 'KEYS') this.texts[0] = tr('Back to Options')
-    else if (code === 'BYES') return void (this.result = 2)
-    else if (code === 'BNO\0' || code === 'BNO') return void (this.result = 3)
-    else if (code === 'BHIS') return void (this.result = 4)
+    else if (code === 'BYES') return void (this.result = ModalResult.Yes)
+    else if (code === 'BNO\0' || code === 'BNO') return void (this.result = ModalResult.No)
+    else if (code === 'BHIS') return void (this.result = ModalResult.HighScores)
     else if (code === 'FULL') return void toggleFullscreen()
     else if (code === 'MENU') return void (await showModal('menus/ingame_options_menu.txt', '', false))
-    else if (code === 'BKGM') return void (this.result = 1)
+    else if (code === 'BKGM') return void (this.result = ModalResult.Done)
     else if (code === 'QUIT') {
-      this.result = 1
+      this.result = ModalResult.Done
       const { theLevel } = await import('./game/level.ts')
       const L = theLevel()
-      if (L) L.result = 2
+      if (L) L.result = LevelResult.MainMenu
       return
     } else if (code === 'RSTR') {
       const { theLevel } = await import('./game/level.ts')
       const L = theLevel()
-      this.result = 1
+      this.result = ModalResult.Done
       if (!L) return
       const levs = L.levs()
       // 0x468f20: the whole level again (a true tutorial: skipped, done)
       if (!levs.tutorial()) {
         if (L.file) await L.load(L.file, true)
-      } else levs.finishing = 1
+      } else levs.finishing = Finishing.Asked
       return
     } else if (code === 'INOK') {
       const { theLevel } = await import('./game/level.ts')
@@ -198,10 +199,10 @@ export class ModalProc extends Process {
   /** 0x4894c0 */
   async update(dt: number) {
     await modal!.update(dt)
-    if (modal!.result !== 0) {
+    if (modal!.result !== ModalResult.None) {
       this.running = false
       this.result = modal!.result
-      modal!.result = 0
+      modal!.result = ModalResult.None
     }
   }
   override afterUpdate() {
@@ -220,7 +221,7 @@ export class ModalProc extends Process {
     if (this.drawUnder) this.under?.postDraw()
     if (this.once) {
       this.running = false
-      this.result = 0
+      this.result = ModalResult.None
     }
   }
 }
@@ -230,7 +231,7 @@ export const showModal = (file: string, text = '', drawUnder = true, once = fals
 
 /* ---- the menu ---- */
 export class Menu extends ObjectsManager implements UIReceiver {
-  result = 0 // +0x100
+  result = ModalResult.None // +0x100
   t = 0 // +0x140
   onOk = '' // +0x10: the event a text input's OK sends (INOK)
   onCancel = '' // +0x14: and its cancel (INCA)
@@ -309,7 +310,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
     }
   }
   /** STLV (0x45e190): level `n` played: the loading screen, its file into the level, the game; then by its result:
-      2 the main menu, 9 the map again, 10 the high scores, 3..8 the cutscene of the world it opened (2..7); else (the
+      the main menu, the map again, the high scores, the cutscene of the world it opened (2..7); else (the
       game saved) the arrow off to the first level it unlocks, or the flair it won shown */
   async playLevel(n: number) {
     playSound('level_select')
@@ -325,11 +326,12 @@ export class Menu extends ObjectsManager implements UIReceiver {
     const r = await playLevel('levels/' + l.file, n)
     resetTimer()
     clearTop()
-    if (r === 2) await this.load('menus/main_menu.txt', true)
-    else if (r === 9) {
+    if (r === LevelResult.MainMenu) await this.load('menus/main_menu.txt', true)
+    else if (r === LevelResult.MapAgain) {
       /* the map again */
-    } else if (r === 10) await this.message('HIGH')
-    else if (r >= 3 && r <= 8) await this.load(`menus/cutscenes/cutscene_0${r - 1}.txt`, true)
+    } else if (r === LevelResult.HighScores) await this.message('HIGH')
+    else if (r >= LevelResult.WorldOpened && r <= LevelResult.WorldOpened + 5)
+      await this.load(`menus/cutscenes/cutscene_0${r - 1}.txt`, true)
     else {
       saveProgress()
       if (flairWon.flair < 0) {
@@ -360,7 +362,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
       i++
       if (!has('levels_multi/' + i + '.txt')) break
       const r = await showModal('menus/ask_next_multi.txt', tr(''), true)
-      if (r !== 2) break
+      if (r !== ModalResult.Yes) break
     }
     await this.load('menus/main_menu.txt', true)
   }
@@ -652,7 +654,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
         await this.load('menus/ask_quit.txt', true)
         return
       case 'QUIC':
-        this.result = 1
+        this.result = ModalResult.Done
         return
       case 'OPTS':
         await this.load('menus/options.txt', false)
@@ -787,7 +789,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
         modal ??= new UserInterface()
         modal.texts[1] = tr('delete this profile?')
         const r = await showModal('menus/message4.txt', tr('Do you want to'), false)
-        if (r === 2) {
+        if (r === ModalResult.Yes) {
           prof.remove(i)
           for (let s = 0; s < 5; s++) if (prof.choose(s)) return
           this.newSlot = 0
@@ -822,7 +824,7 @@ export class MenuProc extends Process {
   async update(dt: number) {
     cursor.play('arrow', true, false)
     await this.menu!.step(dt)
-    if (this.menu!.result !== 0) {
+    if (this.menu!.result !== ModalResult.None) {
       this.running = false
       this.result = this.menu!.result
     }

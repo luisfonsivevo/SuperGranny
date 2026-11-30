@@ -9,6 +9,7 @@ import { Player, animSet, roundEven } from './engine/anim.ts'
 import { mouse, pressed, down } from './engine/input.ts'
 import { addSample, music, ownEvent, play, playEvent } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
+import { TextAlign } from './game/codes.ts'
 
 /** what a UI object's receiver is: the manager's MessageReceiver */
 export type UIReceiver = {
@@ -219,8 +220,8 @@ export class UITextButton extends UIButton {
     const w = t.font.width(t.text, t.scale),
       h = t.scale * t.font.height
     let left = 0
-    if (t.align === 1) left = -Math.floor(w * 0.5)
-    else if (t.align === 2) left = -w
+    if (t.align === TextAlign.Centre) left = -Math.floor(w * 0.5)
+    else if (t.align === TextAlign.Right) left = -w
     const c = this.coli()!
     c.x0 = left
     c.y0 = 0

@@ -17,6 +17,7 @@ import { pickup, type Effect, type Granny, type Powerup } from './powerups.ts'
 import { mouse } from '../engine/input.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
+import { AIFlag, Facing, StepOff } from './codes.ts'
 
 const f = Math.fround
 /** 0x42b020's name with its first letter in lower case, as the sounds are named */
@@ -38,7 +39,7 @@ export class BaseCharacter extends BaseMovable {
   pU = false // +0x6c
   pD = false // +0x6d
   pauseClimbOff = 0 // +0x70
-  side = 0 // +0x74: stepping off a ladder, 1 left, 2 right
+  side = StepOff.None // +0x74: stepping off a ladder
   sideX = 0 // +0x78
   sideY = 0 // +0x7c
   lL = false // +0x80
@@ -73,13 +74,13 @@ export class BaseCharacter extends BaseMovable {
       if (code === 'LEFT') {
         this.L = true
         this.pL = !this.lL
-        p.facing = 0
+        p.facing = Facing.Left
         return
       }
       if (code === 'RGHT') {
         this.R = true
         this.pR = !this.lR
-        p.facing = 1
+        p.facing = Facing.Right
         return
       }
       if (code === '  UP') {
@@ -105,7 +106,7 @@ export class BaseCharacter extends BaseMovable {
       does not loop it */
   play(name: string, _a: boolean, once: boolean) {
     const s = this.sprite()
-    const dir = this.pos()!.facing ? '_r' : '_l'
+    const dir = this.pos()!.facing === Facing.Right ? '_r' : '_l'
     const loop = !once
     if (!s.variant) {
       if (s.anim.play(name + dir, loop, false)) return true
@@ -135,16 +136,16 @@ export class BaseCharacter extends BaseMovable {
       n.vy = 0
     }
     if (n) {
-      if (!this.landed && !this.ladder && this.side === 0) {
+      if (!this.landed && !this.ladder && this.side === StepOff.None) {
         if (!this.airControl && !this.dropping) n.vx = 0
         if (n.vy < 0 && !this.dropping) n.vy = 0
       } else this.dropping = false
-      if (this.landed && this.side === 0 && !this.busy) {
+      if (this.landed && this.side === StepOff.None && !this.busy) {
         const k = Math.min(n.friction, 9) / 9
         if (this.L && !this.R) n.ax = f(n.ax - this.moveSpeed * k)
         else if (this.R && !this.L) n.ax = f(n.ax + this.moveSpeed * k)
       }
-      if (this.airControl && !this.landed && !this.ladder && this.side === 0 && !this.busy) {
+      if (this.airControl && !this.landed && !this.ladder && this.side === StepOff.None && !this.busy) {
         if (this.L && !this.R) n.ax = f(n.ax - (n.airFriction / 9) * 1645)
         else if (this.R && !this.L) n.ax = f((n.airFriction / 9) * 1645 + n.ax)
       }
@@ -153,14 +154,14 @@ export class BaseCharacter extends BaseMovable {
         const cy = CELL * 0.5 + CELL * Math.floor(p.y / CELL)
         let d = 0
         if (!this.ladder) {
-          if (this.top && this.D && !this.U && this.side === 0) {
+          if (this.top && this.D && !this.U && this.side === StepOff.None) {
             d = f((this.top.pos()!.x - p.x) * 0.03125)
             n.ax = f(12900 * d)
             n.vx = f(n.vx * Math.abs(d))
           }
         } else d = f((this.ladder.pos()!.x - p.x) * 0.03125)
-        if (!(this.U && !this.D && this.side === 0 && this.ladder && !this.busy) || c.top) {
-          if (this.D && !this.U && this.side === 0 && !this.busy && !c.bottom) {
+        if (!(this.U && !this.D && this.side === StepOff.None && this.ladder && !this.busy) || c.top) {
+          if (this.D && !this.U && this.side === StepOff.None && !this.busy && !c.bottom) {
             n.ax = f(12900 * d)
             n.vx = f(n.vx * Math.abs(d))
             n.ay = f(n.ay + this.moveSpeed)
@@ -179,17 +180,17 @@ export class BaseCharacter extends BaseMovable {
             toR = false
           if (this.L && !this.U && !this.D) toL = coli.at(p.x - 32, p.y).some(o => o.canClimbOn)
           if (this.R && !this.U && !this.D) toR = coli.at(p.x + 32, p.y).some(o => o.canClimbOn)
-          if ((this.pL || (this.L && toL)) && !this.R && this.side === 0 && !this.busy) {
+          if ((this.pL || (this.L && toL)) && !this.R && this.side === StepOff.None && !this.busy) {
             n.vx = 0
-            this.side = 1
+            this.side = StepOff.Left
             this.sideX = f((Math.floor((cx - 32) / CELL) + 0.5) * CELL)
             this.sideY = cy
             this.climbTime = 0
             started = true
             this.play('ladder_side', true, true)
-          } else if ((this.pR || (this.R && toR)) && !this.L && this.side === 0 && !this.busy) {
+          } else if ((this.pR || (this.R && toR)) && !this.L && this.side === StepOff.None && !this.busy) {
             n.vx = 0
-            this.side = 2
+            this.side = StepOff.Right
             cx = (Math.floor((cx + 32) / CELL) + 0.5) * CELL
             this.sideX = f(cx)
             this.sideY = cy
@@ -199,7 +200,7 @@ export class BaseCharacter extends BaseMovable {
           }
         }
       }
-      if (this.side === 0) {
+      if (this.side === StepOff.None) {
         if (this.dropping) n.airFriction = 0
         if (!this.ladder) {
           if (!this.dropping && !this.airControl) n.airFriction = 3
@@ -213,7 +214,7 @@ export class BaseCharacter extends BaseMovable {
         const a = s.anim.set?.anims.get('ladder_side_l')
         const dur = a ? a.frames.length / a.fps : 0.5
         const dir = dx < 0 ? -1 : 1
-        const done = (this.side === 1 && dx >= 0) || (this.side === 2 && dx <= 0)
+        const done = (this.side === StepOff.Left && dx >= 0) || (this.side === StepOff.Right && dx <= 0)
         if (s.anim.ended()) this.play('ladder_side_last', true, false)
         const stuck = !(started || this.climbTime <= this.pauseClimbOff || n.vx !== 0 || n.vy !== 0)
         this.climbTime = f(this.climbTime + dt)
@@ -221,7 +222,7 @@ export class BaseCharacter extends BaseMovable {
         n.vx = this.climbTime < this.pauseClimbOff ? 0 : f((CELL / (dur - this.pauseClimbOff)) * dir)
         n.vy = Math.abs(dy) < 0.1 ? 0 : f(dy * 350)
         if (done || stuck) {
-          this.side = 0
+          this.side = StepOff.None
           n.vx = 0
           n.vy = 0
           n.airFriction = 3
@@ -236,7 +237,7 @@ export class BaseCharacter extends BaseMovable {
     this.pL = this.pR = this.pU = this.pD = false
     this.touching = false
     if (!this.dying && !this.bars && !this.wasStanding) {
-      if (this.landed && this.side === 0 && n && n.lastVy > 50) {
+      if (this.landed && this.side === StepOff.None && n && n.lastVy > 50) {
         this.play('land', true, true)
         this.busy = true
       }
@@ -261,7 +262,7 @@ export class BaseCharacter extends BaseMovable {
       if (s.anim.ended()) this.busy = false
       if (this.busy) return
     }
-    if (this.side !== 0) return
+    if (this.side !== StepOff.None) return
     let name: string
     if (!this.bars) {
       if (this.landed || (this.top && !this.ladder)) {
@@ -464,7 +465,7 @@ export class Grandma extends BaseCharacter {
     this.sprite().visible = false
     this.busyTime = 0.4
     this.busy = true
-    const facing = this.pos()!.facing ? '_r' : '_l'
+    const facing = this.pos()!.facing === Facing.Right ? '_r' : '_l'
     o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(lowerFirst(this.name) + facing, false, true)
     ;(this.man.system('LEVS') as { grannyIn?: (g: GameObject) => void }).grannyIn?.(this)
   }
@@ -506,8 +507,8 @@ export class Grandma extends BaseCharacter {
     const coli = this.man.system<CollisionsSystem>('COLI')!
     const cx = Math.trunc(Math.floor(p.x / CELL)),
       cy = Math.trunc(Math.floor(p.y / CELL))
-    const sx = p.facing === 0 ? cx - 1 : cx + 1
-    const px = p.facing === 0 ? p.x + c.x0 - 14 : p.x + c.x1 + 14
+    const sx = p.facing === Facing.Left ? cx - 1 : cx + 1
+    const px = p.facing === Facing.Left ? p.x + c.x0 - 14 : p.x + c.x1 + 14
     const py = (cy + 1 + 0.5) * CELL
     let best: CollisionChunk | null = null,
       far = 0
@@ -708,7 +709,7 @@ export class AICatChunk extends AIChunk {
   timer = -1 // +0x2c
   turnTime = 0 // +0x30
   offset = 0 // +0x34
-  facing = 0 // +0x38
+  facing = Facing.Left // +0x38
   aligned = false // +0x39
   active = true // +0x3a
   override think(dt: number) {
@@ -724,20 +725,20 @@ export class AICatChunk extends AIChunk {
     let onLadder = false,
       downOnly = false
     for (const o of inRect(coli, bx, p.y + c.y0 + 1, bw, c.y1 - c.y0))
-      if (o.ai & 2) {
+      if (o.ai & AIFlag.Climb) {
         onLadder = true
-        downOnly = ((o.ai >> 5) & 1) !== 0
+        downOnly = (o.ai & AIFlag.DownOnly) !== 0
         break
       }
     let ladderBelow = false,
       groundBelow = false
     for (const o of inRect(coli, bx, p.y + c.y1 + 10, bw, c.y1 - c.y0 - 20)) {
       if (o.helper) continue
-      if (o.ai & 2) {
+      if (o.ai & AIFlag.Climb) {
         ladderBelow = true
         break
       }
-      if (o.ai !== 0 && !(o.ai & 2)) groundBelow = true
+      if (o.ai !== AIFlag.None && !(o.ai & AIFlag.Climb)) groundBelow = true
     }
     const g = this.target
     if (!g) return
@@ -759,9 +760,9 @@ export class AICatChunk extends AIChunk {
       if (Math.abs(dy) > 16) {
         if (this.aligned) {
           this.aligned = false
-          p.facing = p.x < gp.x ? 1 : 0
+          p.facing = p.x < gp.x ? Facing.Right : Facing.Left
         }
-        if (p.facing === 0) left = true
+        if (p.facing === Facing.Left) left = true
         else right = true
       }
     } else {
@@ -769,14 +770,14 @@ export class AICatChunk extends AIChunk {
       if (riding) n.vx = 0
       const d = this.offset + gp.x - p.x
       if (d < -k && gp.x - p.x < -k) {
-        if (p.facing) n.vx = 0
-        p.facing = 0
+        if (p.facing === Facing.Right) n.vx = 0
+        p.facing = Facing.Left
         left = true
       }
       if (d <= k || gp.x - p.x <= k) this.aligned = true
       else {
-        if (p.facing === 0) n.vx = 0
-        p.facing = 1
+        if (p.facing === Facing.Left) n.vx = 0
+        p.facing = Facing.Right
         right = true
         this.aligned = true
       }

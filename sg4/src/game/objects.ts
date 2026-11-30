@@ -30,6 +30,7 @@ import { theLevel } from './level.ts'
 import { play as playSound, stop as stopSound, isPlaying } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
 import type { SList } from '../sexp.ts'
+import { AIFlag, CounterGroup, Facing } from './codes.ts'
 
 const f = Math.fround
 type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => void
@@ -559,7 +560,7 @@ export class Door extends BaseCollidable {
     s.anim.setBack('open')
     s.anim.play('opening', false, true)
     const c = this.coli()!
-    c.ai = 0
+    c.ai = AIFlag.None
     c.othersCollide = false
     this.open = true
     return true
@@ -569,7 +570,7 @@ export class Door extends BaseCollidable {
     if (!this.open) return
     this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('idle', true, false)
     const c = this.coli()!
-    c.ai = 1
+    c.ai = AIFlag.WalkOn
     c.othersCollide = true
     this.open = false
   }
@@ -653,11 +654,11 @@ export class Spring extends GameObj {
     p.x = this.pos()!.x
     p.y = f(p.y - 2)
     const who = o.name === 'Granny' ? 'granny_' : o.name === 'Kamila' ? 'kamila_' : o.name === 'Mavis' ? 'mavis_' : ''
-    if (n.vx < 0 || (n.vx === 0 && p.facing === 0)) {
+    if (n.vx < 0 || (n.vx === 0 && p.facing === Facing.Left)) {
       n.vx = -150
       n.vy = -250
       s.anim.play(who + 'jump_l', false, true)
-    } else if (0 < n.vx || (n.vx === 0 && p.facing !== 0)) {
+    } else if (0 < n.vx || (n.vx === 0 && p.facing !== Facing.Left)) {
       n.vx = 150
       n.vy = -250
       s.anim.play(who + 'jump_r', false, true)
@@ -687,7 +688,7 @@ export class Vine extends Ladder {
     // the box's top made a whole number of tiles above its tile's top (its init's top kept: +0x5c)
     const c = this.coli()!
     this.top0 = c.y0
-    c.ai &= ~2
+    c.ai &= ~AIFlag.Climb
     c.y0 = f(-Math.abs(Math.trunc(Math.trunc(c.y0) / 32)) * 32 - 16)
   }
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
@@ -700,7 +701,7 @@ export class Vine extends Ladder {
     this.segments = 0
     this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('grow_top', false, false)
     this.growing = true
-    c.ai |= 3
+    c.ai |= AIFlag.WalkOn | AIFlag.Climb
     playSound('vine_grow')
   }
   override v12: V = (o, v, t, m) => {
@@ -1184,23 +1185,23 @@ export class MovingTile extends BaseCollidable {
     }
     if (!this.horizontal) {
       if (this.lowY <= f(c.pos.y + c.y0) && f(c.y1 + c.pos.y) <= this.highY) {
-        n.vy = p.facing === 0 ? -n.vy0 : n.vy0
+        n.vy = p.facing === Facing.Left ? -n.vy0 : n.vy0
         return !this.dead
       }
       this.pause = 0.75
       n.vy = 0
-      p.facing = p.facing === 0 ? 1 : 0
+      p.facing = p.facing === Facing.Left ? Facing.Right : Facing.Left
       if (f(c.pos.y + c.y0) < this.lowY) p.y = f(this.lowY - c.y0)
       else p.y = f(this.highY - c.y1)
       return !this.dead
     }
     if (this.lowX <= f(c.pos.x + c.x0) && f(c.x1 + c.pos.x) <= this.highX) {
-      n.vx = p.facing === 0 ? -n.vx0 : n.vx0
+      n.vx = p.facing === Facing.Left ? -n.vx0 : n.vx0
       return !this.dead
     }
     this.pause = 0.75
     n.vx = 0
-    p.facing = p.facing === 0 ? 1 : 0
+    p.facing = p.facing === Facing.Left ? Facing.Right : Facing.Left
     if (f(c.pos.x + c.x0) < this.lowX) p.x = f(this.lowX - c.x0)
     else p.x = f(this.highX - c.x1)
     return !this.dead
@@ -1282,7 +1283,7 @@ export class Elevator extends MovingTile {
     those of that group go down, the others up (30 a second), each till its extent ("counterbalance") */
 export class CounterBalance extends MovingTile {
   override readonly cls: string = 'CounterBalance'
-  group = 0 // +0x68
+  group = CounterGroup.A // +0x68
   no = 1 // +0x6c (its id)
   up = false // +0x70
   down = false // +0x71
@@ -1304,10 +1305,10 @@ export class CounterBalance extends MovingTile {
   override message(code: string, param?: unknown) {
     if (this.no !== param) return
     if (code === 'SWCA') {
-      this.down = this.group === 0
+      this.down = this.group === CounterGroup.A
       this.up = !this.down
     } else if (code === 'SWCB') {
-      this.down = this.group === 1
+      this.down = this.group === CounterGroup.B
       this.up = !this.down
     }
   }
@@ -1317,7 +1318,7 @@ export class CounterBalance extends MovingTile {
       return
     }
     if (!this.touchedWas) {
-      sendTo(this, this.creator, this.group === 0 ? 'SWCA' : 'SWCB', this.no)
+      sendTo(this, this.creator, this.group === CounterGroup.A ? 'SWCA' : 'SWCB', this.no)
       playSound('counterbalance')
     }
     this.touched = true
@@ -1471,7 +1472,7 @@ export class Bridge extends BaseCollidable {
       this.shrinking = true
     }
     if (this.pressed && !this.pressedWas && !this.shrinking) this.growing = true
-    c.ai = this.pressed ? 1 : 0
+    c.ai = this.pressed ? AIFlag.WalkOn : AIFlag.None
     if (!this.growing) {
       if (this.shrinking) this.shrinkStep()
     } else this.growStep()
@@ -1593,7 +1594,7 @@ export class KittyGate extends Door {
       o.coli()!.collides = true
     }
     const c = this.coli()!
-    c.ai = 0
+    c.ai = AIFlag.None
     c.othersCollide = false
     const t = this.chunk<import('../engine/systems.ts').TextRenderChunk>('TEXT')
     if (t) t.text = ''

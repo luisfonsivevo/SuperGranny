@@ -26,6 +26,7 @@ import { AIChunk, AISystem } from './physics.ts'
 import { spawn } from './powerups.ts'
 import type { Effect } from './powerups.ts'
 import type { LevelSystem } from './levelsystem.ts'
+import { AIFlag, AttackStep, Facing, Move } from './codes.ts'
 
 const f = Math.fround
 const W = 32,
@@ -63,7 +64,7 @@ export class AIFollowerChunk extends AIChunk {
       R = false,
       U = false,
       D = false
-    const mode = ch.ladderWas === null ? 2 - (ch.landedWas ? 1 : 0) : 3
+    const mode = ch.ladderWas === null ? (ch.landedWas ? Move.Walk : Move.Fall) : Move.Climb
     this.found = this.path(this.tx, this.ty, mode)
     const left = () => {
       if (ch.ladderWas === null || ch.landedWas || !ch.lL) this.send('LEFT')
@@ -108,19 +109,19 @@ export class AIFollowerChunk extends AIChunk {
     if (ch.ladderWas !== null && !ch.landedWas) {
       const lc = ch.ladderWas.coli()!
       if (p.y <= this.ty) out.D = true
-      else if ((lc.ai & 0x20) === 0) {
+      else if ((lc.ai & AIFlag.DownOnly) === 0) {
         out.U = true
         return out
       }
     }
     if (!out.U && !out.D) {
-      if (this.canStep(p.facing !== 0)) {
-        if (p.facing === 0) out.L = true
+      if (this.canStep(p.facing !== Facing.Left)) {
+        if (p.facing === Facing.Left) out.L = true
         else out.R = true
         return out
       }
-      if (!this.canStep(p.facing === 0)) return out
-      p.facing = p.facing === 0 ? 1 : 0
+      if (!this.canStep(p.facing === Facing.Left)) return out
+      p.facing = p.facing === Facing.Left ? Facing.Right : Facing.Left
     }
     return out
   }
@@ -135,12 +136,14 @@ export class AIFollowerChunk extends AIChunk {
       y = Math.trunc(p.y / H)
     const side = s.at(x, y),
       below = s.at(x, y + 1)
-    const ground = (below & 1) !== 0 && (below & 8) === 0
-    return (((side & 1) === 0 || (side & 2) !== 0) && (side & 8) === 0 && ground) || ((side & 4) !== 0 && c.canMonkeyWalk)
+    const ground = (below & AIFlag.WalkOn) !== 0 && (below & AIFlag.Dangerous) === 0
+    return (
+      (((side & AIFlag.WalkOn) === 0 || (side & AIFlag.Climb) !== 0) && (side & AIFlag.Dangerous) === 0 && ground) ||
+      ((side & AIFlag.Monkey) !== 0 && c.canMonkeyWalk)
+    )
   }
-  /** 0x428760: breadth first over the cells from its own (reached as `mode`: 1 walking, 2 falling, 3 climbing, 4
-      hanging) to the target's; found, the cells of the path each lead to the next */
-  path(tX: number, tY: number, mode: number) {
+  /** 0x428760: breadth first over the cells from its own (reached as `mode`) to the target's; found, the cells of the path each lead to the next */
+  path(tX: number, tY: number, mode: Move) {
     const ch = this.ch()
     const p = ch.pos()!,
       c = ch.coli()!
@@ -156,18 +159,29 @@ export class AIFollowerChunk extends AIChunk {
       tx = Math.trunc(tX / W),
       ty = Math.trunc(tY / H)
     let t = tx >= 0 && tx < 25 && ty >= 0 && ty < 17 ? map(tx, ty) : 0
-    if (t & 0x10 && canFall) t = (t & ~0x10) | 1
-    if ((t & 1 && !(t & 2)) || sx < 0 || tx < 0 || sy < 0 || ty < 0 || sx > 24 || tx > 24 || sy > 16 || ty > 16) return false
+    if (t & AIFlag.WalkOnSmart && canFall) t = (t & ~AIFlag.WalkOnSmart) | AIFlag.WalkOn
+    if (
+      (t & AIFlag.WalkOn && !(t & AIFlag.Climb)) ||
+      sx < 0 ||
+      tx < 0 ||
+      sy < 0 ||
+      ty < 0 ||
+      sx > 24 ||
+      tx > 24 ||
+      sy > 16 ||
+      ty > 16
+    )
+      return false
     let below = map(sx, sy + 1),
       here = map(sx, sy)
-    if (below & 0x10) below = (below & ~0x10) | 1
-    if (here & 0x10) here = (here & ~0x10) | 1
-    const hereFree = !(here & 1) && !(here & 2)
-    if (!hereFree || below & 1) {
-      if (mode === 3 && (below & 1 || below & 3 || hereFree)) mode = 1
-    } else mode = 2
-    if (canMonkey && here & 4) mode = 4
-    const set = (x: number, y: number, m: number, px: number, py: number) => {
+    if (below & AIFlag.WalkOnSmart) below = (below & ~AIFlag.WalkOnSmart) | AIFlag.WalkOn
+    if (here & AIFlag.WalkOnSmart) here = (here & ~AIFlag.WalkOnSmart) | AIFlag.WalkOn
+    const hereFree = !(here & AIFlag.WalkOn) && !(here & AIFlag.Climb)
+    if (!hereFree || below & AIFlag.WalkOn) {
+      if (mode === Move.Climb && (below & AIFlag.WalkOn || below & (AIFlag.WalkOn | AIFlag.Climb) || hereFree)) mode = Move.Walk
+    } else mode = Move.Fall
+    if (canMonkey && here & AIFlag.Monkey) mode = Move.Monkey
+    const set = (x: number, y: number, m: Move, px: number, py: number) => {
       how[ix(x, y)] = m
       parent[ix(x, y) * 2] = px
       parent[ix(x, y) * 2 + 1] = py
@@ -190,83 +204,89 @@ export class AIFollowerChunk extends AIChunk {
         Hh = map(x, y),
         Up = map(x, y - 1)
       if (canFall) {
-        const fix = (v: number) => (v & 0x10 ? (v & ~0x10) | 1 : v)
+        const fix = (v: number) => (v & AIFlag.WalkOnSmart ? (v & ~AIFlag.WalkOnSmart) | AIFlag.WalkOn : v)
         L = fix(L)
         R = fix(R)
         LB = fix(LB)
         RB = fix(RB)
         B = fix(B)
         BB = fix(BB)
-        Hh = Hh & ~0x10
+        Hh = Hh & ~AIFlag.WalkOnSmart
         Up = fix(Up)
       }
       q.shift()
       const m = how[ix(x, y)]
-      if (m === 1 || m === 3 || m === 4) {
+      if (m === Move.Walk || m === Move.Climb || m === Move.Monkey) {
         const side = (nx: number, S: number, SB: number) => {
-          if (nx < 0 || nx > 24 || how[ix(nx, y)] !== 0) return
-          if (!(!(S & 1) || (canMonkey && S & 4) || S & 2)) return
-          let r = 0
-          if (!(SB & 1) && !(SB & 2)) {
+          if (nx < 0 || nx > 24 || how[ix(nx, y)] !== Move.None) return
+          if (!(!(S & AIFlag.WalkOn) || (canMonkey && S & AIFlag.Monkey) || S & AIFlag.Climb)) return
+          let r = Move.None
+          if (!(SB & AIFlag.WalkOn) && !(SB & AIFlag.Climb)) {
             if (!canMonkey) {
-              if (sy !== ty || !(SB & 8) || !(S & 4)) r = !canClimb || !(S & 2) ? (canFall ? 2 : 0) : 3
-              else r = 1
-            } else if (!(S & 4)) r = !canClimb || !(S & 2) ? (canFall ? 2 : 0) : 3
-            else r = 4
-          } else r = 1
-          if (r === 0) return
+              if (sy !== ty || !(SB & AIFlag.Dangerous) || !(S & AIFlag.Monkey))
+                r = !canClimb || !(S & AIFlag.Climb) ? (canFall ? Move.Fall : Move.None) : Move.Climb
+              else r = Move.Walk
+            } else if (!(S & AIFlag.Monkey)) r = !canClimb || !(S & AIFlag.Climb) ? (canFall ? Move.Fall : Move.None) : Move.Climb
+            else r = Move.Monkey
+          } else r = Move.Walk
+          if (r === Move.None) return
           set(nx, y, r, x, y)
           q.push([nx, y])
         }
         side(x - 1, L, LB)
         side(x + 1, R, RB)
       }
-      if (m === 1 || m === 3) {
-        if (y - 1 >= 0 && how[ix(x, y - 1)] === 0 && Hh & 2 && canClimb) {
-          if (!(Up & 1) && !(Up & 2)) how[ix(x, y - 1)] = 1
-          else if (Up & 2 && !(Up & 0x20)) how[ix(x, y - 1)] = 3
-          if (how[ix(x, y - 1)] !== 0) {
+      if (m === Move.Walk || m === Move.Climb) {
+        if (y - 1 >= 0 && how[ix(x, y - 1)] === Move.None && Hh & AIFlag.Climb && canClimb) {
+          if (!(Up & AIFlag.WalkOn) && !(Up & AIFlag.Climb)) how[ix(x, y - 1)] = Move.Walk
+          else if (Up & AIFlag.Climb && !(Up & AIFlag.DownOnly)) how[ix(x, y - 1)] = Move.Climb
+          if (how[ix(x, y - 1)] !== Move.None) {
             q.push([x, y - 1])
             parent[ix(x, y - 1) * 2] = x
             parent[ix(x, y - 1) * 2 + 1] = y
           }
         }
-        if (y + 1 < 17 && how[ix(x, y + 1)] === 0 && (Hh & 2 || B & 2) && (!(B & 1) || B & 2)) {
-          if (!canFall || BB & 1 || BB & 2) {
-            if (!(BB & 1) || B & 2) {
-              if (canClimb) how[ix(x, y + 1)] = 3
-            } else how[ix(x, y + 1)] = 1
-          } else how[ix(x, y + 1)] = 2
-          if (how[ix(x, y + 1)] !== 0) {
+        if (
+          y + 1 < 17 &&
+          how[ix(x, y + 1)] === Move.None &&
+          (Hh & AIFlag.Climb || B & AIFlag.Climb) &&
+          (!(B & AIFlag.WalkOn) || B & AIFlag.Climb)
+        ) {
+          if (!canFall || BB & AIFlag.WalkOn || BB & AIFlag.Climb) {
+            if (!(BB & AIFlag.WalkOn) || B & AIFlag.Climb) {
+              if (canClimb) how[ix(x, y + 1)] = Move.Climb
+            } else how[ix(x, y + 1)] = Move.Walk
+          } else how[ix(x, y + 1)] = Move.Fall
+          if (how[ix(x, y + 1)] !== Move.None) {
             q.push([x, y + 1])
             parent[ix(x, y + 1) * 2] = x
             parent[ix(x, y + 1) * 2 + 1] = y
           }
         }
       }
-      if (m === 4 && y + 1 < 17 && how[ix(x, y + 1)] === 0) {
-        if (!(B & 4)) {
-          if (!(B & 2)) {
-            if (!(BB & 1) && !(BB & 2)) {
-              if (canFall && !(B & 1)) how[ix(x, y + 1)] = 2
-            } else how[ix(x, y + 1)] = 1
-          } else how[ix(x, y + 1)] = 3
-        } else how[ix(x, y + 1)] = 4
-        if (how[ix(x, y + 1)] !== 0) {
+      if (m === Move.Monkey && y + 1 < 17 && how[ix(x, y + 1)] === Move.None) {
+        if (!(B & AIFlag.Monkey)) {
+          if (!(B & AIFlag.Climb)) {
+            if (!(BB & AIFlag.WalkOn) && !(BB & AIFlag.Climb)) {
+              if (canFall && !(B & AIFlag.WalkOn)) how[ix(x, y + 1)] = Move.Fall
+            } else how[ix(x, y + 1)] = Move.Walk
+          } else how[ix(x, y + 1)] = Move.Climb
+        } else how[ix(x, y + 1)] = Move.Monkey
+        if (how[ix(x, y + 1)] !== Move.None) {
           q.push([x, y + 1])
           parent[ix(x, y + 1) * 2] = x
           parent[ix(x, y + 1) * 2 + 1] = y
         }
       }
-      if (m === 2 && y + 1 < 17 && how[ix(x, y + 1)] === 0 && !(B & 1) && !(B & 2)) {
-        if (!canMonkey || !(B & 4)) {
-          if (!(BB & 1)) {
-            if (!canClimb || !(BB & 2)) {
-              if (canFall) how[ix(x, y + 1)] = 2
-            } else how[ix(x, y + 1)] = 3
-          } else how[ix(x, y + 1)] = 1
-        } else how[ix(x, y + 1)] = 4
-        if (how[ix(x, y + 1)] !== 0) {
+      if (m === Move.Fall && y + 1 < 17 && how[ix(x, y + 1)] === Move.None && !(B & AIFlag.WalkOn) && !(B & AIFlag.Climb)) {
+        if (!canMonkey || !(B & AIFlag.Monkey)) {
+          if (!(BB & AIFlag.WalkOn)) {
+            if (!canClimb || !(BB & AIFlag.Climb)) {
+              if (canFall) how[ix(x, y + 1)] = Move.Fall
+            } else how[ix(x, y + 1)] = Move.Climb
+          } else how[ix(x, y + 1)] = Move.Walk
+        } else how[ix(x, y + 1)] = Move.Monkey
+        if (how[ix(x, y + 1)] !== Move.None) {
           parent[ix(x, y + 1) * 2] = x
           parent[ix(x, y + 1) * 2 + 1] = y
           q.push([x, y + 1])
@@ -710,7 +730,7 @@ export class Diver extends Enemy {
         hp = h.pos()!,
         p = this.pos()!,
         hs = h.chunk<SpriteRenderChunk>('SPRT')!
-      if (p.facing === 0) {
+      if (p.facing === Facing.Left) {
         hp.x = f(p.x - 32)
         hs.anim.play('harpoon_l', true, false)
       } else {
@@ -718,7 +738,7 @@ export class Diver extends Enemy {
         hs.anim.play('harpoon_r', true, false)
       }
       hp.y = p.y
-      n.vx = p.facing === 0 ? -100 : 100
+      n.vx = p.facing === Facing.Left ? -100 : 100
       n.useGravity = false
       n.airFriction = 0
       n.friction = 0
@@ -745,7 +765,7 @@ export class Mummy extends Enemy {
     }
     if (!this.awake) {
       const p = this.pos()!
-      p.facing = p.x < t.pos.x ? 1 : 0
+      p.facing = p.x < t.pos.x ? Facing.Right : Facing.Left
     }
     this.wake = true
   }
@@ -775,7 +795,7 @@ export class Magician extends Enemy {
   sees = false // +0xcc
   saw = false // +0xcd
   throwing = false // +0xce
-  step = 0 // +0xd0
+  step: AttackStep = AttackStep.Start // +0xd0
   override loadData() {
     this.sees = false
   }
@@ -784,7 +804,7 @@ export class Magician extends Enemy {
       const levs = this.levs()
       if (levs.multi || o === levs.granny) {
         const p = this.pos()!
-        p.facing = o.pos()!.x < p.x ? 0 : 1
+        p.facing = o.pos()!.x < p.x ? Facing.Left : Facing.Right
         this.sees = true
       }
     } else this.kick(o, v)
@@ -809,7 +829,7 @@ export class Magician extends Enemy {
     }
     if (!this.saw) {
       this.play('warpin', true, true)
-      this.step = 0
+      this.step = AttackStep.Start
       return done()
     }
     if (this.throwing) {
@@ -819,7 +839,7 @@ export class Magician extends Enemy {
         rp = r.pos()!,
         p = this.pos()!,
         rs = r.chunk<SpriteRenderChunk>('SPRT')!
-      if (p.facing === 0) {
+      if (p.facing === Facing.Left) {
         rs.anim.play('rabbit_l', true, false)
         rp.x = f(p.x - 0)
       } else {
@@ -827,16 +847,16 @@ export class Magician extends Enemy {
         rp.x = f(p.x + 0)
       }
       rp.y = p.y
-      n.vx = p.facing === 0 ? -600 : 600
+      n.vx = p.facing === Facing.Left ? -600 : 600
       n.vy = -100
       this.throwing = false
     }
     if (!s.anim.ended()) return done()
-    if (this.step === 0) this.play('attack_start', true, true)
-    else if (this.step === 1) {
+    if (this.step === AttackStep.Start) this.play('attack_start', true, true)
+    else if (this.step === AttackStep.Throw) {
       this.throwing = true
       this.play('attack_cont', true, true)
-    } else if (this.step === 2) this.play('attack_end', true, true)
+    } else if (this.step === AttackStep.End) this.play('attack_end', true, true)
     this.step = (this.step + 1) % 3
     return done()
   }
@@ -937,9 +957,9 @@ export class Bat extends BaseCharacter {
     }
     if (this.turned) {
       n.vx = -n.vx
-      p.facing = 0 < n.vx ? 1 : 0
+      p.facing = 0 < n.vx ? Facing.Right : Facing.Left
     }
-    p.facing = 0 < n.vx ? 1 : 0
+    p.facing = 0 < n.vx ? Facing.Right : Facing.Left
     let play = true
     if (this.busy) {
       if (!s.anim.ended()) n.moveX = f(n.vx * -0.6000000238418579)
