@@ -161,6 +161,16 @@ export class LevelSystem extends System {
     this.f185 = this.f186 = true
     // (+0x3c, +0x4c and +0x6c are not cleared here: their objects' removal takes them out)
   }
+  /** 0x450130: the grannies' keys again (after the keys menu): the one played the single player's, with two
+      players the first the first player's and the second the second's */
+  keysAgain() {
+    if (!this.multi) {
+      if (this.granny) grannyKeys(this.granny, false)
+    } else {
+      if (this.grannies[0]) grannyKeys(this.grannies[0], true)
+      if (this.grannies[1]) grannyKeys2(this.grannies[1])
+    }
+  }
   /** 0x44bc30: the level's first Tutorial is a true tutorial */
   tutorial() {
     const t = this.tutorials[0] as (GameObject & { trueTutorial?: boolean }) | undefined
@@ -521,7 +531,9 @@ export class LevelSystem extends System {
           s.alpha = 1
         }
       }
-      grannyKeys(o, this.grannies.length === 2 && this.multi)
+      const two = this.grannies.length === 2 && this.multi
+      if (this.granny) grannyKeys(this.granny, two)
+      if (two) grannyKeys2(o)
     }
   }
   /** 0x450720 (in part): and taken out as they go */
@@ -648,7 +660,20 @@ export function catIn(levs: LevelSystem, g: GameObject | null, n: number) {
   }
 }
 
-/** 0x4306b0: a granny's keys (her keyboard chunk's map), the profile's single-player ones or the second player's */
+/** 0x430810: the second player's keys */
+export function grannyKeys2(o: GameObject) {
+  const k = o.chunk<KeyboardChunk>('KEYB')
+  if (!k || !player) return
+  k.map.clear()
+  const keys = player.keys
+  k.map.set(String(keys[11]), 'LEFT')
+  k.map.set(String(keys[12]), 'RGHT')
+  k.map.set(String(keys[13]), '  UP')
+  k.map.set(String(keys[14]), 'DOWN')
+  k.map.set(String(keys[15]), 'ACTV')
+}
+/** 0x4306b0: a granny's keys (her keyboard chunk's map), the profile's single-player ones or (`second`: 1) the first
+    of two players' */
 export function grannyKeys(o: GameObject, second: boolean) {
   const k = o.chunk<KeyboardChunk>('KEYB')
   if (!k || !player) return

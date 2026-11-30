@@ -21,6 +21,7 @@ import { has } from './archive.ts'
 import { parse, Cur } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
+import { KeyBinder } from './keys.ts'
 import { Background } from './game/objects.ts'
 import {
   adventures,
@@ -116,19 +117,53 @@ export class UserInterface extends ObjectsManager implements UIReceiver {
     super.add(o)
     receive(this, o, ['UIBitmapButton', 'UITextButton', 'UIButton', 'UIFlash'])
   }
+  keys = new KeyBinder(f => this.load(f, false)) // +0x108
   /** 0x489e00 */
-  async message(code: string) {
-    if (code === 'BYES') this.result = 2
-    if (code === 'BNO\0' || code === 'BNO') this.result = 3
-    if (code === 'BHIS') this.result = 4
-    if (code === 'BKGM') this.result = 1
+  async message(code: string, param?: unknown) {
+    if (code === 'KEYS') this.texts[0] = tr('Back to Options')
+    else if (code === 'BYES') return void (this.result = 2)
+    else if (code === 'BNO\0' || code === 'BNO') return void (this.result = 3)
+    else if (code === 'BHIS') return void (this.result = 4)
+    else if (code === 'FULL') return void toggleFullscreen()
+    else if (code === 'MENU') return void (await showModal('menus/ingame_options_menu.txt', '', false))
+    else if (code === 'BKGM') return void (this.result = 1)
+    else if (code === 'QUIT') {
+      this.result = 1
+      const { theLevel } = await import('./game/level.ts')
+      const L = theLevel()
+      if (L) L.result = 2
+      return
+    } else if (code === 'RSTR') {
+      const { theLevel } = await import('./game/level.ts')
+      const L = theLevel()
+      this.result = 1
+      if (!L) return
+      const levs = L.levs()
+      // 0x468f20: the whole level again (a true tutorial: skipped, done)
+      if (!levs.tutorial()) {
+        if (L.file) await L.load(L.file, true)
+      } else levs.finishing = 1
+      return
+    } else if (code === 'INOK') {
+      const { theLevel } = await import('./game/level.ts')
+      theLevel()?.levs().keysAgain()
+      await this.load('menus/ingame_options_menu.txt', true)
+      return
+    }
+    // (EQUI: the editor's; POST: the high scores' posting, not here)
+    void param
+    await this.keys.message(code)
   }
   /** 0x48a2e0 */
   value(code: string) {
     if (code === 'MSGT') return this.texts[0]
     if (code === 'MSG2') return this.texts[1]
     if (code === 'MSG3') return this.texts[2]
-    return hud.value?.(code) ?? ''
+    if (code === 'SVOL') return fmtFloat(prof.player?.sfx ?? 0)
+    if (code === 'MVOL') return fmtFloat(prof.player?.music ?? 0)
+    if (code === 'FULL') return tr(fullscreen() ? 'Switch to Windowed' : 'Switch to Fullscreen')
+    // (the modal manager's binder never blinks: a waiting key's text is gone)
+    return hud.value?.(code) ?? this.keys.value(code, false) ?? ''
   }
 }
 let modal: UserInterface | null = null // DAT_0053a5a8
@@ -192,6 +227,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
   onOk = '' // +0x10: the event a text input's OK sends (INOK)
   onCancel = '' // +0x14: and its cancel (INCA)
   newSlot = 0 // DAT_0053a24c: the profile slot a name entered goes to
+  keys = new KeyBinder(f => this.load(f, false)) // +0x12c
   constructor() {
     super()
     setup(this)
@@ -355,7 +391,8 @@ export class Menu extends ObjectsManager implements UIReceiver {
       case 'LNAL':
         return String(levelNumber.n)
     }
-    return ''
+    // the keys' texts (blinking: on the first half of each second, 0x45b000)
+    return this.keys.value(code, this.t % 1 < 0.5) ?? ''
   }
 
   /** 0x45afa0: the volumes, as BASS takes them (whole percents) */
@@ -442,6 +479,11 @@ export class Menu extends ObjectsManager implements UIReceiver {
       return
     }
     switch (code) {
+      case 'KEYS':
+        this.onOk = 'OPTS'
+        msg.t = tr('Back to Options')
+        await this.keys.message(code)
+        return
       case 'PLAY':
         readAdventures()
         loadProgress(prof.player!.slot)
@@ -569,7 +611,11 @@ export class Menu extends ObjectsManager implements UIReceiver {
       return
     }
     const nd = /^NDP([1-5])$/.exec(code)
-    if (nd) {
+    if (!nd) {
+      await this.keys.message(code)
+      return
+    }
+    {
       const i = +nd[1] - 1
       if (!prof.profiles[i].name) {
         input.max = 12
