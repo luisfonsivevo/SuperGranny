@@ -297,18 +297,20 @@ export class MovingPlatformBase extends MovingPlatform {
             if (this.anim.cur?.name !== 'moving') this.anim.play('moving')
           }
         }
-      } else if (this.kind === PlatformKind.CounterBalance) {
-        // untouched for 30 ticks: it goes down and its group (0x448410) answers: the same colour down, the other up
-        const before = this.untouchedT
-        this.untouchedT = single(this.untouchedT - dt)
-        if (this.untouchedT < 0) {
-          if (0 < before && single(this.row * 32 - 16) === this.pos.y)
-            this.game.sfxFrom(this.anim.sound ?? 'counter_balance', 'moving_sound')
-          this.untouchedT = single(30)
-          this.mult = single(1)
-          this.pairUp(-1)
-        }
       } else this.untouchedT = single(30)
+    } else if (this.kind === PlatformKind.CounterBalance) {
+      // Granny on it (its middle) for 30 ticks: it goes down and its group (0x448410) answers: the same colour down, the
+      // other up; "moving_sound" when it starts from its home cell. The clock runs only while she is on it, and starts
+      // again when she is not.
+      const before = this.untouchedT
+      this.untouchedT = single(this.untouchedT - dt)
+      if (this.untouchedT < 0) {
+        if (0 < before && single(this.row * 32 - 16) === this.pos.y)
+          this.game.sfxFrom(this.anim.sound ?? 'counter_balance', 'moving_sound')
+        this.untouchedT = single(30)
+        this.mult = single(1)
+        this.pairUp(-1)
+      }
     } else this.untouchedT = single(30)
     const k = single(dt * this.mult)
     this.pos.x = single(this.pos.x + single(k * this.dir.x))
