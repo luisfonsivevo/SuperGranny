@@ -477,6 +477,11 @@ export class Game {
     m.flowers = []
     m.lava = []
     m.catSpawns = []
+    // the gates' and conveyors' lists of numbers 0..9 emptied (0x4f7e40, 0x4f7ee0): their tiles' place adds them again
+    for (let n = 0; n < 10; n++) {
+      this.gates[n] = []
+      this.conveyors[n] = []
+    }
     this.piratesTaken = 0 // map+0x550
     let vineOrTrap = false,
       doorLocked = false
