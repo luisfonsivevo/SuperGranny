@@ -453,7 +453,13 @@ export class BonusFlower extends MapObject {
             } else {
               const w = advanceOf(this.font, '25')
               this.game.addSparkle(
-                new TextEffect('25', [single(x - Math.trunc(w / 2)), single(this.row * 32), 0], this.font, 60, this.game.texts),
+                new TextEffect(
+                  '25',
+                  [single(x - Math.trunc(w / 2)), single(this.row * 32), 0],
+                  this.font,
+                  60,
+                  () => this.game.texts,
+                ),
               )
               a.sfx('heart')
               this.game.addScore(250)
@@ -494,7 +500,7 @@ export class BonusFlower extends MapObject {
         [single(single(this.col * 32 + 16) - Math.trunc(w / 2)), single((this.row + 1) * 32), 0],
         this.font,
         100,
-        this.game.texts,
+        () => this.game.texts,
       ),
     )
     this.anim.play('grow', PlayMode.Once)
@@ -823,7 +829,13 @@ export class SuperBonusFlower extends MapObject {
         } else {
           const w = advanceOf(this.font, '350')
           this.game.addSparkle(
-            new TextEffect('350', [single(x - Math.trunc(w / 2)), single(this.row * 32), 0], this.font, 60, this.game.texts),
+            new TextEffect(
+              '350',
+              [single(x - Math.trunc(w / 2)), single(this.row * 32), 0],
+              this.font,
+              60,
+              () => this.game.texts,
+            ),
           )
           a.sfx('hearts')
           this.game.addScore(3500)

@@ -166,14 +166,14 @@ export class TextEffect implements Effect {
     private p: V3, // +4
     private font: Font, // +0x20
     life: number,
-    private sink: Text[],
+    private sink: () => Text[], // the game's text list of the frame being drawn
   ) {
     this.life = this.max = life
   }
   update(_g: CanvasRenderingContext2D, dt: number) {
     let a = single(this.life * 255) / single(this.max * 0.5)
     if (255 < a) a = 255
-    this.sink.push({ font: this.font, text: this.text, x: ftol(this.p[0]), y: ftol(this.p[1]), alpha: ftol(a) })
+    this.sink().push({ font: this.font, text: this.text, x: ftol(this.p[0]), y: ftol(this.p[1]), alpha: ftol(a) })
     this.life = single(this.life - dt)
     return 0 < this.life
   }
