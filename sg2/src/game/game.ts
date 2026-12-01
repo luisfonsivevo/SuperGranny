@@ -135,11 +135,20 @@ export class Game implements ThrowGame {
       yellow: (await pic(child(fx, 'yellow')))!,
       blue: (await pic(child(fx, 'blue')))!,
     }
+    // loaded with the game, so they are made within the call during play, as in the original
+    await Tips.preload()
+    await Animator.load(at(node('game/fx/shine')!, 'animator/art')!)
+    await O.Powerup.load(node('tiles/57/bomb')!)
   }
   /** 0x410e90 / 0x410f50: an animation effect, from <animeffect> */
   private async makeAnimEffect() {
     const an = child(child(this.node, 'animeffect'), 'animator')!
     return new AnimEffect(await Animator.make(child(an, 'art')!, child(an, 'animations')!, null, false))
+  }
+  /** the same during play (its pictures were loaded with the pool) */
+  private makeAnimEffectNow() {
+    const an = child(child(this.node, 'animeffect'), 'animator')!
+    return new AnimEffect(Animator.makeNow(child(an, 'art')!, child(an, 'animations')!, null, false))
   }
 
   /** app+0x104 */
@@ -399,7 +408,7 @@ export class Game implements ThrowGame {
     this.exitOpen = false
     await this.map.start(restart, this)
     this.tips.closeAll(true)
-    if (this.app.main && !this.editing) await this.tips.level(this.level + 1)
+    if (this.app.main && !this.editing) this.tips.level(this.level + 1)
     const i = this.actors.findIndex(a => a.kind() === ActorKind.Granny)
     if (0 <= i) this.actors.push(...this.actors.splice(i, 1))
     this.busy = false
@@ -426,11 +435,9 @@ export class Game implements ThrowGame {
       if (!cat || cat.state !== CatState.Waiting) continue
       const p: V3 = [cat.x, cat.y, cat.z]
       const n = node('game/fx/shine')!
-      void Animator.make(at(n, 'animator/art')!, at(n, 'animator/animations')!, child(n, 'sfx'), false).then(an => {
-        const e = new AnimEffect(an)
-        e.start('shine', p, [0, 0, 0], [0, 0, 0])
-        this.sparkles.push(e)
-      })
+      const e = new AnimEffect(Animator.makeNow(at(n, 'animator/art')!, at(n, 'animator/animations')!, child(n, 'sfx'), false))
+      e.start('shine', p, [0, 0, 0], [0, 0, 0])
+      this.sparkles.push(e)
       this.shineT = 100
       return
     }
@@ -551,12 +558,8 @@ export class Game implements ThrowGame {
       ;(back ? this.behind : this.front).push(e as AnimEffect)
       e.start(name, p, v, a)
     }
-    if (this.pool.length) take()
-    else
-      void this.makeAnimEffect().then(e => {
-        this.pool.push(e)
-        take()
-      })
+    if (!this.pool.length) this.pool.push(this.makeAnimEffectNow())
+    take()
   }
   /** Thrown: a vine base or trap still dry */
   thirsty() {
@@ -612,10 +615,9 @@ export class Game implements ThrowGame {
   }
   /** 0x4195xx: Granny's bomb, lit, at p (0x447830 with /tiles/57/bomb and her item's spawn), into the actors */
   makeBomb(n: XNode, spawn: unknown, p: [number, number, number]) {
-    void O.Powerup.make(this, n, spawn as O.PowerupSpawn | null).then(b => {
-      b.p = p
-      this.addActor(b)
-    })
+    const b = O.Powerup.make(this, n, spawn as O.PowerupSpawn | null)
+    b.p = p
+    this.addActor(b)
   }
   /** 0x442c70 */
   async makeSuperAgent(n: XNode, spawn: MapObject) {
@@ -663,7 +665,7 @@ export class Game implements ThrowGame {
     this.tips.pickedUp(item)
   }
   itemTimedOut() {
-    void this.tips.itemTimedOut()
+    this.tips.itemTimedOut()
   }
 
   /** 0x4135d0: a frame of the level */

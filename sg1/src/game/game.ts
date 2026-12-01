@@ -94,11 +94,17 @@ export class Game implements ThrowGame {
       yellow: (await pic(child(fx, 'yellow')))!,
       blue: (await pic(child(fx, 'blue')))!,
     }
+    await Tips.preload()
   }
   /** 0x406eb0 / 0x406f70: an animation effect, from <animeffect> */
   private async makeAnimEffect() {
     const an = child(child(this.node, 'animeffect'), 'animator')!
     return new AnimEffect(await Animator.make(child(an, 'art')!, child(an, 'animations')!, null, false))
+  }
+  /** the same during play (its pictures were loaded with the pool) */
+  private makeAnimEffectNow() {
+    const an = child(child(this.node, 'animeffect'), 'animator')!
+    return new AnimEffect(Animator.makeNow(child(an, 'art')!, child(an, 'animations')!, null, false))
   }
 
   /** 0x4085e0: a level is up */
@@ -325,7 +331,7 @@ export class Game implements ThrowGame {
     this.timers = true
     this.frozen = false
     this.tips.closeAll()
-    await this.tips.level()
+    this.tips.level()
     const i = this.actors.findIndex(a => a.kind() === ActorKind.Granny)
     if (0 <= i) this.actors.push(...this.actors.splice(i, 1))
     this.busy = false
@@ -435,12 +441,8 @@ export class Game implements ThrowGame {
       ;(back ? this.behind : this.front).push(e as AnimEffect)
       e.start(name, p, v, a)
     }
-    if (this.pool.length) take()
-    else
-      void this.makeAnimEffect().then(e => {
-        this.pool.push(e)
-        take()
-      })
+    if (!this.pool.length) this.pool.push(this.makeAnimEffectNow())
+    take()
   }
   /** Thrown: a vine base or trap still dry */
   thirsty() {
@@ -525,7 +527,7 @@ export class Game implements ThrowGame {
     this.tips.pickedUp(item)
   }
   itemTimedOut() {
-    void this.tips.itemTimedOut()
+    this.tips.itemTimedOut()
   }
 
   /** 0x408bd0: a frame of the level */

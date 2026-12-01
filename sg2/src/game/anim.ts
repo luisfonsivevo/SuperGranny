@@ -1,8 +1,8 @@
 /* Animators (0x404550): an object's art (its <art_left> or <art_right> pictures), its animations by name, and its sounds by
    name (the object's sfx.txt set). Animation parse 0x4041e0, frame parse 0x403eb0, play 0x4048a0, advance 0x4044c0, draw
    0x404410; sound lists 0x4484a0, an entry 0x448250, play 0x448590. */
-import type { Img } from '../archive.ts'
-import { image } from '../archive.ts'
+import type { Img, Recipe } from '../archive.ts'
+import { image, imageNow } from '../archive.ts'
 import { val } from '../db.ts'
 import type { XNode } from '../xml.ts'
 import { play, volumes, type Channel } from '../audio.ts'
@@ -100,14 +100,27 @@ export class Animator {
   private constructor() {}
   /** 0x404550: `art` its pictures, `anims` its <animations>, `sfx` its sound set (or null); `left`: anchors from the right */
   static async make(art: XNode, anims: XNode, sfx: XNode | null, left: boolean) {
-    const a = new Animator()
-    const imgs: Img[] = []
+    await Animator.load(art)
+    return Animator.makeNow(art, anims, sfx, left)
+  }
+  /** its pictures loaded, so makeNow can be used during play */
+  static async load(art: XNode) {
+    await Promise.all(Animator.recipes(art).map(image))
+  }
+  private static recipes(art: XNode) {
+    const out: Recipe[] = []
     for (const k of art.kids) {
       const b = val(k, 'bitmap')
       if (!b) continue
       const am = val(k, 'alphamap')
-      imgs.push(await image(am ? { b, a: am } : { b }))
+      out.push(am ? { b, a: am } : { b })
     }
+    return out
+  }
+  /** the same, its pictures loaded beforehand (Animator.load) */
+  static makeNow(art: XNode, anims: XNode, sfx: XNode | null, left: boolean) {
+    const a = new Animator()
+    const imgs: Img[] = Animator.recipes(art).map(imageNow)
     for (const k of anims.kids) {
       const an = new Animation(k.text, imgs, left)
       a.anims.set(k.tag, an)

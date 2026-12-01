@@ -11,7 +11,7 @@ import { node } from '../db.ts'
 import { fontOf, type Font } from '../ui.ts'
 import { play, volumes } from '../audio.ts'
 import { voice } from './anim.ts'
-import { pic } from './skin.ts'
+import { pic, picNow } from './skin.ts'
 import { widthOf } from './hud.ts'
 import { ftol, single } from './float.ts'
 import { Item } from './codes.ts'
@@ -53,13 +53,21 @@ class TipWindow {
   private scale = -200 // +0x54
   private voiceFile = '' // +0x60
   private spoke = false // +0x68
+  /** its pictures loaded, so make can open it during play */
+  static async load(n: XNode) {
+    await Promise.all([
+      pic(child(n, 'bitmap')),
+      pic(child(n, 'alpha')),
+      ...n.kids.filter(k => k.tag === 'arrow').map(k => pic(child(k, 'bitmap'))),
+    ])
+  }
   /** 0x420370 */
-  static async make(n: XNode, tips: Tips, game: TipGame) {
+  static make(n: XNode, tips: Tips, game: TipGame) {
     const w = new TipWindow()
     for (const s of child(n, 'strings')?.kids ?? []) w.lines.push(s.text)
     w.name = pathOf(n)
-    const bitmap = await pic(child(n, 'bitmap'))
-    const alpha = await pic(child(n, 'alpha'))
+    const bitmap = picNow(child(n, 'bitmap'))
+    const alpha = picNow(child(n, 'alpha'))
     const font = fontOf(child(n, 'font'))
     if (!bitmap || !alpha || !font) return null
     w.x = num(n, 'x')
@@ -81,7 +89,7 @@ class TipWindow {
     if (child(n, 'codenext')) tips.pending = textOf(child(n, 'codenext'))
     for (const k of n.kids) {
       if (k.tag !== 'arrow') continue
-      const im = await pic(child(k, 'bitmap'))
+      const im = picNow(child(k, 'bitmap'))
       if (im) w.arrows.push({ x: num(k, 'x'), y: num(k, 'y'), im })
     }
     const tn = child(n, 'tilenext')
@@ -114,7 +122,7 @@ class TipWindow {
     }
     const gr = game.granny
     if (this.tx !== -1 && gr && ftol(gr.x * 0.03125) === this.tx && ftol((gr.y - 16) * 0.03125) === this.ty) {
-      void tips.open(this.next)
+      tips.open(this.next)
       this.open = false
       this.tx = -1
     }
@@ -170,11 +178,11 @@ export class Tips {
     for (const w of this.windows) w.open = false
   }
   /** 0x410330 (a level's own tips) and 0x4101c0 (by path): the others close, the pending tip is forgotten, and it opens */
-  async openNode(n: XNode | null) {
+  openNode(n: XNode | null) {
     this.closeAll()
     this.pending = ''
     if (!n) return null
-    const w = await TipWindow.make(n, this, this.game)
+    const w = TipWindow.make(n, this, this.game)
     if (w) this.windows.push(w)
     return w
   }
@@ -182,10 +190,21 @@ export class Tips {
     return this.openNode(node(path))
   }
   /** a level starts (0x408850): its own tips, /tips/tutorial/<map, . as _> */
-  async level() {
+  level() {
     this.closeAll()
     const own = node('tips/tutorial/' + this.game.mapName.replace(/\./g, '_'))
-    for (const k of own?.kids ?? []) await this.openNode(k)
+    for (const k of own?.kids ?? []) this.openNode(k)
+  }
+  /** every tip's pictures loaded with the game, so a tip opens within the event that opens it, as in the original */
+  static async preload() {
+    const all: XNode[] = []
+    const walk = (k: XNode) => {
+      if (child(k, 'bitmap')) all.push(k)
+      k.kids.forEach(walk)
+    }
+    const root = node('tips')
+    if (root) walk(root)
+    await Promise.all(all.map(k => TipWindow.load(k)))
   }
   /** the app's frame: each tip, at most a tick at a time */
   update(g: CanvasRenderingContext2D, dt: number) {
@@ -193,13 +212,13 @@ export class Tips {
     for (const w of [...this.windows]) w.update(g, t, this, this.game)
   }
   private when(path: string) {
-    if (this.pending === path) void this.open(this.pending)
+    if (this.pending === path) this.open(this.pending)
   }
   /* ---- the triggers ---- */
   /** 0x4109f0: a cat was found (`lost`: cats still to find) */
   catFound(lost: number) {
     this.when('/tips/tutorial/1_3')
-    if (this.pending === '/tips/tutorial/1_11' && lost === 0) void this.open(this.pending)
+    if (this.pending === '/tips/tutorial/1_11' && lost === 0) this.open(this.pending)
   }
   /** 0x410a60 */
   catSaved() {
@@ -207,7 +226,7 @@ export class Tips {
   }
   /** 0x410aa0: the last cat was saved */
   allSaved() {
-    if (this.pending === '/tips/tutorial/1_12' || this.pending === '/tips/tutorial/2_6') void this.open(this.pending)
+    if (this.pending === '/tips/tutorial/1_12' || this.pending === '/tips/tutorial/2_6') this.open(this.pending)
   }
   /** 0x410af0: something fell in a hole */
   fell() {
@@ -224,13 +243,13 @@ export class Tips {
   /** 0x410bb0: a hole was dug */
   dug() {
     if (this.pending === '/tips/tutorial/1_9' || this.pending === '/tips/tutorial/2_3' || this.pending === '/tips/tutorial/2_1')
-      void this.open(this.pending)
+      this.open(this.pending)
   }
   /** 0x410c10: an item was picked up (after its timing out in the third tutorial, the tip that was up comes back) */
   pickedUp(item: Item) {
     if (this.timedOut) {
       this.timedOut = false
-      void this.open(this.afterTimeout)
+      this.open(this.afterTimeout)
     }
     if (item === Item.WateringCan) this.when('/tips/tutorial/3_2')
   }
@@ -240,11 +259,11 @@ export class Tips {
   }
   /** 0x410cc0: an item timed out: in the third tutorial, a tip says so, and the first tip window there has been (in this
       session: they are never thrown away) is kept to open again once an item is picked up */
-  async itemTimedOut() {
+  itemTimedOut() {
     if (this.game.mapName.toLowerCase() !== 'tutorial3.map') return
     const first = this.windows[0]
     const keep = first ? first.name : ''
-    const w = await this.open('/tips/tutorial/item_timeout')
+    const w = this.open('/tips/tutorial/item_timeout')
     if (w && 0 < keep.length) {
       this.afterTimeout = keep
       this.timedOut = true

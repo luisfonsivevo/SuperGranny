@@ -81,6 +81,12 @@ function animOf(n: XNode, which = 'animator', sfx = true) {
   const a = child(n, which)!
   return Animator.make(child(a, 'art')!, child(a, 'animations')!, sfx ? child(n, 'sfx') : null, false)
 }
+/** the same during play, its pictures loaded beforehand (animLoad) */
+function animOfNow(n: XNode, which = 'animator', sfx = true) {
+  const a = child(n, which)!
+  return Animator.makeNow(child(a, 'art')!, child(a, 'animations')!, sfx ? child(n, 'sfx') : null, false)
+}
+const animLoad = (n: XNode, which = 'animator') => Animator.load(child(child(n, which), 'art')!)
 const at = (o: MapObject, a: Animator, g: CanvasRenderingContext2D) => a.draw(g, o.col * 32 + 16, (o.row + 1) * 32)
 
 /* ---- the spawns ---- */
@@ -909,6 +915,7 @@ export class PowerupSpawn extends MapObject {
     this.spawnNode = child(n, 'spawn')!
     this.id = parseInt(this.spawnNode.attrs.id ?? '0', 10) | 0
     if (POWERUP_TILE[this.id] !== undefined) this.type = POWERUP_TILE[this.id]
+    await Powerup.load(this.spawnNode) // so its powerup is made within the call, as in the original
     return true
   }
   /** 0x445b20: its powerup made (slot 25) */
@@ -924,7 +931,7 @@ export class PowerupSpawn extends MapObject {
   }
   /** slot 25 (0x445c00): a Powerup of its <spawn>, into the actors */
   respawn() {
-    void Powerup.make(this.game, this.spawnNode, this).then(p => this.game.addActor(p))
+    this.game.addActor(Powerup.make(this.game, this.spawnNode, this))
   }
 }
 /** Powerup (vtable 0x487704, init 0x447830, update 0x447aa0, kind 5): an item Granny picks up; with id 7, the lit bomb
@@ -942,9 +949,14 @@ export class Powerup {
   private smoke: AnimEffect | null = null
   constructor(private game: ObjGame) {}
   /** 0x447830: at its spawn's point (the bomb's is set after) */
-  static async make(game: ObjGame, n: XNode, spawn: PowerupSpawn | null) {
+  /** its pictures loaded (and, for the lit bomb, its smoke's), so make works within the call */
+  static async load(n: XNode) {
+    await animLoad(n)
+    if ((parseInt(n.attrs.id ?? '0', 10) | 0) === Item.LitBomb) await animLoad(node('animations/bomb_blow_animation')!)
+  }
+  static make(game: ObjGame, n: XNode, spawn: PowerupSpawn | null) {
     const p = new Powerup(game)
-    p.anim = await animOf(n)
+    p.anim = animOfNow(n)
     p.anim.play('idle', PlayMode.Once)
     p.id = parseInt(n.attrs.id ?? '0', 10) | 0
     p.spawn = spawn
@@ -953,7 +965,7 @@ export class Powerup {
     if (p.id === Item.LitBomb) {
       p.font = fontOf(child(n, 'font'))
       const b = node('animations/bomb_blow_animation')!
-      p.smoke = new AnimEffect(await animOf(b))
+      p.smoke = new AnimEffect(animOfNow(b))
     }
     p.exploded = false
     return p

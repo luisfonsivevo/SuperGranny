@@ -5,7 +5,7 @@
    MapBackgroundSprinkler (0x438100 / 0x4383a0) with its leaves (MapLeafSprinkle 0x4385d0 / 0x438670) and snowflakes
    (MapSnowflake 0x438880 / 0x4389a0). */
 import type { Img } from '../archive.ts'
-import { image } from '../archive.ts'
+import { image, imageNow } from '../archive.ts'
 import { node, val } from '../db.ts'
 import { child, type XNode } from '../xml.ts'
 import { ftol, rand, randUnit, single } from './float.ts'
@@ -16,6 +16,13 @@ export async function pic(n: XNode | null | undefined): Promise<Img | null> {
   if (!b) return null
   const a = val(n, 'alphamap')
   return image(a ? { b, a } : { b })
+}
+/** the same, loaded beforehand (pic) */
+export function picNow(n: XNode | null | undefined): Img | null {
+  const b = val(n, 'bitmap')
+  if (!b) return null
+  const a = val(n, 'alphamap')
+  return imageNow(a ? { b, a } : { b })
 }
 const num = (n: XNode | null | undefined, k: string) => parseFloat(val(n, k) ?? '0') || 0
 const at = (n: XNode | null, path: string) => path.split('/').reduce<XNode | null>((m, p) => child(m, p), n)

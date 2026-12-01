@@ -72,6 +72,12 @@ function animOf(n: XNode, which = 'animator', sfx = true) {
   const a = child(n, which)!
   return Animator.make(child(a, 'art')!, child(a, 'animations')!, sfx ? child(n, 'sfx') : null, false)
 }
+/** the same during play, its pictures loaded beforehand (animLoad) */
+function animOfNow(n: XNode, which = 'animator', sfx = true) {
+  const a = child(n, which)!
+  return Animator.makeNow(child(a, 'art')!, child(a, 'animations')!, sfx ? child(n, 'sfx') : null, false)
+}
+const animLoad = (n: XNode, which = 'animator') => Animator.load(child(child(n, which), 'art')!)
 const at = (o: MapObject, a: Animator, g: CanvasRenderingContext2D) => a.draw(g, o.col * 32 + 16, (o.row + 1) * 32)
 
 /* ---- the spawns ---- */
@@ -742,21 +748,22 @@ export class PowerupSpawn extends MapObject {
   }
   async init(n: XNode) {
     this.spawnNode = child(n, 'spawn')!
+    await Powerup.load(this.spawnNode) // so a powerup is made within the call during play
     return true
   }
-  async start(map: GameMap, col: number, row: number) {
+  start(map: GameMap, col: number, row: number) {
     super.start(map, col, row)
-    await this.make()
+    this.make()
   }
   slot9() {
     return true
   }
-  private async make() {
-    this.game.addActor(await Powerup.make(this.game, this.spawnNode, this))
+  private make() {
+    this.game.addActor(Powerup.make(this.game, this.spawnNode, this))
   }
   /** slot 9 (0x24): makes its powerup */
   respawn() {
-    void this.make()
+    this.make()
   }
 }
 export class Powerup {
@@ -766,9 +773,13 @@ export class Powerup {
   private spawn!: PowerupSpawn // +0x18
   private anim!: Animator // +0x1c
   constructor(private game: ObjGame) {}
-  static async make(game: ObjGame, n: XNode, spawn: PowerupSpawn) {
+  /** its pictures loaded (with its spawn), so make works within the call */
+  static load(n: XNode) {
+    return animLoad(n)
+  }
+  static make(game: ObjGame, n: XNode, spawn: PowerupSpawn) {
     const p = new Powerup(game)
-    p.anim = await animOf(n)
+    p.anim = animOfNow(n)
     p.anim.play('idle', PlayMode.Once)
     p.id = (parseInt(n.attrs.id ?? '0', 10) | 0) as Item
     p.spawn = spawn

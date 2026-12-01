@@ -88,14 +88,25 @@ function canvasOf(w: number, h: number) {
 }
 
 const built = new Map<string, Promise<Img>>()
+const ready = new Map<string, Img>()
 export function image(r: Recipe): Promise<Img> {
   const key = JSON.stringify(r)
   let p = built.get(key)
   if (!p) {
-    p = build(r)
+    p = build(r).then(im => {
+      ready.set(key, im)
+      return im
+    })
     built.set(key, p)
   }
   return p
+}
+/** an image already built by image(): what the game makes during play takes its pictures at once, as the original does
+    (they are loaded beforehand, with the level or the game) */
+export function imageNow(r: Recipe): Img {
+  const im = ready.get(JSON.stringify(r))
+  if (!im) throw new Error('image not loaded beforehand: ' + r.b)
+  return im
 }
 async function build(r: Recipe): Promise<Img> {
   const col = await bitmap(r.b)
