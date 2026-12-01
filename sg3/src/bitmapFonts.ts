@@ -11,7 +11,7 @@
    cell's pixels of that colour (bitmap colour, alphamap luminance as alpha) traced as squares. One font unit is 1/16 px and the
    em is the cell height, ascent the whole em, so at font-size = cell height the glyphs are pixel for pixel the bitmap's cells,
    placed and advanced the way Font::Draw does. The text itself stays HTML; these only give it the game's glyphs. A font is made
-   as a plain TrueType file in memory and handed to the browser as a FontFace (the PNGs are decoded here, no canvas involved). */
+   as a plain TrueType file in memory and handed to the browser as a FontFace (the PNGs decoded by the browser, read back from a canvas). */
 
 /** a font made of a bitmap: its family name (the bitmap's file name), cell height, advances and the TrueType file */
 export type BitmapFont = { family: string; h: number; w: number[]; ttf: ArrayBuffer }
@@ -19,29 +19,6 @@ export type BitmapFont = { family: string; h: number; w: number[]; ttf: ArrayBuf
 /** units per pixel */
 const U = 16
 
-/* ---- PNG (8-bit greyscale, RGB, palette, grey+alpha, RGBA; not interlaced) to RGB ---- */
-const u32 = (b: Uint8Array, p: number) => ((b[p] << 24) | (b[p + 1] << 16) | (b[p + 2] << 8) | b[p + 3]) >>> 0
-async function inflate(parts: Uint8Array[]): Promise<Uint8Array> {
-  const s = new Blob(parts as BlobPart[]).stream().pipeThrough(new DecompressionStream('deflate'))
-  return new Uint8Array(await new Response(s).arrayBuffer())
-}
-/** a PNG's colour type (IHDR byte 9) */
-enum PngColor {
-  Grey = 0,
-  Rgb = 2,
-  Palette = 3,
-  GreyAlpha = 4,
-  Rgba = 6,
-}
-/** a PNG row's filter (its first byte) */
-enum PngFilter {
-  None = 0,
-  Sub = 1,
-  Up = 2,
-  Average = 3,
-  Paeth = 4,
-}
-/** a TrueType simple glyph's point flags */
 enum GlyphFlag {
   OnCurve = 0x01,
   XShort = 0x02,
@@ -51,79 +28,20 @@ enum GlyphFlag {
   /** a short y is positive; a long one repeats the last */
   YSame = 0x20,
 }
+/* ---- PNG to RGB, decoded by the browser as stored (no colour conversion: createImageBitmap's colorSpaceConversion "none"
+   ignores the files' gAMA / cHRM / iCCP) ---- */
 async function decodePng(b: Uint8Array): Promise<{ w: number; h: number; rgb: Uint8Array }> {
-  let p = 8,
-    w = 0,
-    h = 0,
-    depth = 0,
-    type: PngColor = PngColor.Grey,
-    interlace = 0
-  let pal: Uint8Array = new Uint8Array(0)
-  const idat: Uint8Array[] = []
-  while (p < b.length) {
-    const len = u32(b, p),
-      tag = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]),
-      d = b.subarray(p + 8, p + 8 + len)
-    if (tag === 'IHDR') {
-      w = u32(d, 0)
-      h = u32(d, 4)
-      depth = d[8]
-      type = d[9]
-      interlace = d[12]
-    } else if (tag === 'PLTE') pal = d
-    else if (tag === 'IDAT') idat.push(d)
-    else if (tag === 'IEND') break
-    p += 12 + len
-  }
-  const bpp = (
-    {
-      [PngColor.Grey]: 1,
-      [PngColor.Rgb]: 3,
-      [PngColor.Palette]: 1,
-      [PngColor.GreyAlpha]: 2,
-      [PngColor.Rgba]: 4,
-    } as Record<number, number>
-  )[type]
-  if (depth !== 8 || !bpp || interlace) throw new Error(`unsupported PNG: depth ${depth} type ${type} interlace ${interlace}`)
-  const raw = await inflate(idat),
-    stride = w * bpp
-  const px = new Uint8Array(stride * h)
-  for (let y = 0; y < h; y++) {
-    const f: PngFilter = raw[y * (stride + 1)],
-      src = y * (stride + 1) + 1,
-      o = y * stride
-    for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? px[o + x - bpp] : 0,
-        up = y ? px[o - stride + x] : 0,
-        c = x >= bpp && y ? px[o - stride + x - bpp] : 0
-      let v = raw[src + x]
-      if (f === PngFilter.Sub) v += a
-      else if (f === PngFilter.Up) v += up
-      else if (f === PngFilter.Average) v += (a + up) >> 1
-      else if (f === PngFilter.Paeth) {
-        const q = a + up - c,
-          pa = Math.abs(q - a),
-          pb = Math.abs(q - up),
-          pc = Math.abs(q - c)
-        v += pa <= pb && pa <= pc ? a : pb <= pc ? up : c
-      }
-      px[o + x] = v & 255
-    }
-  }
+  const bm = await createImageBitmap(new Blob([b as BlobPart], { type: 'image/png' }), {
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
+  })
+  const { width: w, height: h } = bm
+  const g = new OffscreenCanvas(w, h).getContext('2d')!
+  g.drawImage(bm, 0, 0)
+  bm.close()
+  const d = g.getImageData(0, 0, w, h).data
   const rgb = new Uint8Array(w * h * 3)
-  for (let i = 0; i < w * h; i++) {
-    const s = i * bpp
-    if (type === PngColor.Palette) {
-      rgb[i * 3] = pal[px[s] * 3]
-      rgb[i * 3 + 1] = pal[px[s] * 3 + 1]
-      rgb[i * 3 + 2] = pal[px[s] * 3 + 2]
-    } else if (type === PngColor.Grey || type === PngColor.GreyAlpha) rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = px[s]
-    else {
-      rgb[i * 3] = px[s]
-      rgb[i * 3 + 1] = px[s + 1]
-      rgb[i * 3 + 2] = px[s + 2]
-    }
-  }
+  for (let i = 0; i < w * h; i++) rgb.set(d.subarray(i * 4, i * 4 + 3), i * 3)
   return { w, h, rgb }
 }
 
