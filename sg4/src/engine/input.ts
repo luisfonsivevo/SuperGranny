@@ -54,8 +54,8 @@ export function poll() {
   }
 }
 
-/** the input listeners; the canvas maps the page's coordinates to the 800x600 client area */
-export function listen(canvas: HTMLCanvasElement, onGesture: () => void) {
+/** the input listeners; the stage (the app's 800x600 window) maps the page's coordinates to the client area */
+export function listen(canvas: HTMLElement, onGesture: () => void) {
   const pos = (e: MouseEvent) => {
     const r = canvas.getBoundingClientRect()
     // a WM_MOUSEMOVE's coordinates are whole pixels

@@ -43,6 +43,9 @@ async function build(path: string): Promise<Tex | null> {
     for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]
     g.putImageData(px, 0, 0)
   }
+  // its URL for the page's elements (urlOf): made now, while loading may wait for it
+  const blob = await new Promise<Blob | null>(r => (c.toBlob ? c.toBlob(r) : r(null)))
+  if (blob) urls.set(c, URL.createObjectURL(blob))
   return { w: col.width, h: col.height, img: c }
 }
 
@@ -62,12 +65,191 @@ export function texture(path: string): Promise<Tex | null> {
 /** a texture already loaded (the loaders await texture() before the first frame) */
 export const loadedTexture = (path: string) => loaded.get(path.replace(/\\/g, '/').toLowerCase()) ?? null
 
-/* ---- drawing ---- */
+/* ---- drawing ----
+   A frame is drawn into layers, shown one over another in the order drawn: the level's (back and level, game/level.ts)
+   into canvases, everything else (the menus, the modal screens, the map, the HUD, the cursor) recorded as elements
+   for the page (DomCtx), which the React app renders (Frame.tsx). Both take the same 2D calls, so the drawing code is
+   the same for either. */
 let g: CanvasRenderingContext2D
 export function setContext(ctx: CanvasRenderingContext2D) {
   g = ctx
 }
 export const ctx = () => g
+
+/** an element of a DOM layer: a box w x h placed by the matrix m (canvas order), showing an image's region (sx, sy,
+    sw, sh) stretched over it, or the image repeated across from the box's origin (repeat), or a colour; with its
+    alpha, its colour multiplying the image (tint), and the additive blend */
+export type DomOp = {
+  m: number[]
+  w: number
+  h: number
+  alpha: number
+  add: boolean
+  tint: number
+  url?: string
+  iw?: number
+  ih?: number
+  sx?: number
+  sy?: number
+  sw?: number
+  sh?: number
+  repeat?: boolean
+  color?: string
+}
+export type Layer = { kind: 'canvas'; el: HTMLCanvasElement } | { kind: 'dom'; ops: DomOp[] }
+
+/** a canvas's URL for the elements: the textures' are made as they load, others (the opaque copies) when first used */
+const urls = new Map<CanvasImageSource, string>()
+export function urlOf(img: CanvasImageSource) {
+  let u = urls.get(img)
+  if (u === undefined) {
+    u = (img as HTMLCanvasElement).toDataURL?.() ?? ''
+    urls.set(img, u)
+  }
+  return u
+}
+
+type Pat = { img: CanvasImageSource; w: number; h: number; repeat: string }
+const size = (img: CanvasImageSource) => {
+  const i = img as { width: number; height: number }
+  return { w: i.width, h: i.height }
+}
+
+/** the 2D calls the drawing code makes, recorded as a DOM layer's elements */
+export class DomCtx {
+  ops: DomOp[] = []
+  m = [1, 0, 0, 1, 0, 0]
+  globalAlpha = 1
+  globalCompositeOperation = 'source-over'
+  fillStyle: string | Pat = '#000'
+  /** the colour the next image is multiplied by (quad and rect set it instead of making a tinted copy) */
+  tint = 0xffffff
+  private stack: { m: number[]; a: number; c: string; f: string | Pat; t: number }[] = []
+  save() {
+    this.stack.push({ m: [...this.m], a: this.globalAlpha, c: this.globalCompositeOperation, f: this.fillStyle, t: this.tint })
+  }
+  restore() {
+    const s = this.stack.pop()
+    if (!s) return
+    this.m = s.m
+    this.globalAlpha = s.a
+    this.globalCompositeOperation = s.c
+    this.fillStyle = s.f
+    this.tint = s.t
+  }
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number) {
+    this.m = [a, b, c, d, e, f]
+  }
+  translate(x: number, y: number) {
+    const m = this.m
+    m[4] += m[0] * x + m[2] * y
+    m[5] += m[1] * x + m[3] * y
+  }
+  scale(x: number, y: number) {
+    const m = this.m
+    m[0] *= x
+    m[1] *= x
+    m[2] *= y
+    m[3] *= y
+  }
+  rotate(r: number) {
+    const [a, b, c, d] = this.m,
+      cs = Math.cos(r),
+      sn = Math.sin(r)
+    this.m[0] = a * cs + c * sn
+    this.m[1] = b * cs + d * sn
+    this.m[2] = c * cs - a * sn
+    this.m[3] = d * cs - b * sn
+  }
+  createPattern(img: CanvasImageSource, repeat: string): Pat {
+    return { img, ...size(img), repeat }
+  }
+  private at(x: number, y: number) {
+    const m = [...this.m]
+    m[4] += m[0] * x + m[2] * y
+    m[5] += m[1] * x + m[3] * y
+    return m
+  }
+  private base(x: number, y: number, w: number, h: number) {
+    return { m: this.at(x, y), w, h, alpha: this.globalAlpha, add: this.globalCompositeOperation === 'lighter', tint: this.tint }
+  }
+  drawImage(img: CanvasImageSource, ...a: number[]) {
+    const { w: iw, h: ih } = size(img)
+    let [sx, sy, sw, sh, dx, dy, dw, dh] = [0, 0, iw, ih, 0, 0, iw, ih]
+    if (a.length === 2) [dx, dy] = a
+    else if (a.length === 4) [dx, dy, dw, dh] = a
+    else [sx, sy, sw, sh, dx, dy, dw, dh] = a
+    if (dw === 0 || dh === 0 || sw === 0 || sh === 0) return
+    const o: DomOp = { ...this.base(dx, dy, Math.abs(dw), Math.abs(dh)), url: urlOf(img), iw, ih, sx, sy, sw, sh }
+    // a negative width or height draws the region mirrored, back from dx or dy
+    if (dw < 0) [o.m[0], o.m[1]] = [-o.m[0], -o.m[1]]
+    if (dh < 0) [o.m[2], o.m[3]] = [-o.m[2], -o.m[3]]
+    this.ops.push(o)
+  }
+  fillRect(x: number, y: number, w: number, h: number) {
+    const f = this.fillStyle
+    if (typeof f === 'string') this.ops.push({ ...this.base(x, y, w, h), tint: 0xffffff, color: f })
+    // a pattern starts at the transform's origin
+    else this.ops.push({ ...this.base(x, y, w, h), url: urlOf(f.img), iw: f.w, ih: f.h, sx: -x, sy: -y, repeat: true })
+  }
+}
+
+/* the frame's layers: each a canvas (from a pool, reused frame to frame) or a recorder, a new one each time the drawing
+   goes from one kind to the other */
+const pool: HTMLCanvasElement[] = []
+let layers: Layer[] = []
+let canvases = 0
+let kind: 'canvas' | 'dom' | null = null
+/** the frame starts: no layers yet; the drawing goes to the page's elements until target('canvas') */
+export function beginFrame() {
+  layers = []
+  canvases = 0
+  kind = null
+  target('dom')
+}
+/** where the drawing goes from here: the same layer if it is of that kind, else a new one over it */
+export function target(k: 'canvas' | 'dom') {
+  if (k === kind) return
+  kind = k
+  if (k === 'dom') {
+    const d = new DomCtx()
+    layers.push({ kind: 'dom', ops: d.ops })
+    g = d as unknown as CanvasRenderingContext2D
+    return
+  }
+  // nothing recorded since the last canvas: drawing goes on in it
+  const top = layers[layers.length - 1],
+    under = layers[layers.length - 2]
+  if (top?.kind === 'dom' && !top.ops.length && under?.kind === 'canvas') {
+    layers.pop()
+    g = under.el.getContext('2d')!
+    return
+  }
+  let el = pool[canvases]
+  if (!el) {
+    el = pool[canvases] = canvas(W, H)
+  }
+  canvases++
+  const c = el.getContext('2d')!
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.globalAlpha = 1
+  c.globalCompositeOperation = 'source-over'
+  // the bottom layer is the back buffer, cleared to black; one over others shows them where it is not drawn
+  if (layers.every(l => l.kind === 'dom' && !l.ops.length)) {
+    c.fillStyle = '#000'
+    c.fillRect(0, 0, W, H)
+  } else c.clearRect(0, 0, W, H)
+  layers.push({ kind: 'canvas', el })
+  g = c
+}
+/** the frame's layers, the empty recorders left out */
+export function endFrame(): Layer[] {
+  const l = layers.filter(x => x.kind === 'canvas' || x.ops.length)
+  layers = []
+  kind = null
+  return l
+}
+const isDom = (c: CanvasRenderingContext2D) => c instanceof DomCtx
 
 /** the device's view transform (D3DTS_VIEW): set by an update (UIMapZoomFX), used by the sprite systems' drawing,
     which sets it back to the identity when it is done (0x470440). [a, b, c, d, e, f] as canvas takes it. */
@@ -147,7 +329,8 @@ export function quad(
   if (rot) g.rotate((rot * Math.PI) / 180)
   if (scale !== 1) g.scale(scale, scale)
   const base = blend === 'opaque' ? opaque(t.img) : t.img
-  const src = rgb === 0xffffff ? base : tinted(base, sx, sy, sw, sh, rgb)
+  if (isDom(g)) (g as unknown as DomCtx).tint = rgb
+  const src = rgb === 0xffffff || isDom(g) ? base : tinted(base, sx, sy, sw, sh, rgb)
   if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
   else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)
   g.restore()
@@ -200,7 +383,8 @@ export function rect(
     g.fillStyle = '#' + rgb.toString(16).padStart(6, '0')
     g.fillRect(0, 0, w, h)
   } else if (sw > 0 && sh > 0) {
-    if (rgb === 0xffffff) g.drawImage(t.img, sx, sy, sw, sh, 0, 0, w, h)
+    if (isDom(g)) (g as unknown as DomCtx).tint = rgb
+    if (rgb === 0xffffff || isDom(g)) g.drawImage(t.img, sx, sy, sw, sh, 0, 0, w, h)
     else g.drawImage(tinted(t.img, sx, sy, sw, sh, rgb), 0, 0, sw, sh, 0, 0, w, h)
   }
   g.restore()

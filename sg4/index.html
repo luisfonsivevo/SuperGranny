@@ -12,27 +12,44 @@
         margin: 0;
         height: 100%;
         background: #000;
+        overflow: hidden;
         user-select: none;
         -webkit-user-select: none;
       }
-      body {
-        display: flex;
-        align-items: center;
-        justify-content: center;
+      /* the 800x600 window (App.tsx scales it uniformly to fit, centred); black until the game draws, as its window is
+         while it reads its data; the game draws its own cursor */
+      .stage {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        background: #000;
         overflow: hidden;
-      }
-      /* the 800x600 window, scaled uniformly to fit; the game draws its own cursor */
-      canvas {
-        display: block;
-        width: min(100vw, calc(100vh * 4 / 3));
-        aspect-ratio: 4/3;
         cursor: none;
-        image-rendering: auto;
+      }
+      /* the frame's layers (Frame.tsx), one over another; none takes the mouse: the stage does */
+      .layer,
+      .layer > canvas,
+      .op {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
+      .layer > canvas {
+        display: block;
+      }
+      .op {
+        transform-origin: 0 0;
+      }
+      .tints {
+        position: absolute;
+        width: 0;
+        height: 0;
       }
     </style>
   </head>
   <body>
     <div id="root" style="display: contents"></div>
-    <script type="module" src="./src/main.ts"></script>
+    <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
