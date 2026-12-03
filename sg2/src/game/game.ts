@@ -6,6 +6,7 @@
    the animals stand still, +0x4b8 a bonus level, +0x4b9 a tutorial, +0x4c4 the lights are on, +0x550 the exit is
    open. */
 import type { App } from '../app.ts'
+import { darkBegin, darkEnd } from '../../../sg2.5/src/ww.ts'
 import type { Text } from '../menu.ts'
 import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
@@ -679,6 +680,7 @@ export class Game implements ThrowGame {
       return
     }
     if (!this.loaded || this.busy) return
+    const hole = darkBegin(this, g) // ww.ts: Winter Wonderland's lights off
     // the skin, once a game has started (before: white)
     if (this.skin && this.skinShown) this.skin.draw(g, dt)
     else {
@@ -712,6 +714,7 @@ export class Game implements ThrowGame {
     // a shine on a random cat still out every 100 ticks (up to 10 tries for one that is not shining)
     this.shineT = single(this.shineT - dt)
     if (this.shineT < 0 && 0 < this.map.cats.length) this.shine()
+    darkEnd(this, g, hud, hole) // ww.ts
     if (this.hud.draw(hud, this.hudTexts, !this.app.menu.busy())) {
       if (!this.editing) this.app.menu.open('ingame')
       else this.restart = true

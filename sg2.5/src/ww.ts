@@ -14,6 +14,7 @@
 import type { App } from '../../sg2/src/app.ts'
 import { node } from '../../sg2/src/db.ts'
 import { child, type XNode } from '../../sg2/src/xml.ts'
+import { ftol } from '../../sg2/src/game/float.ts'
 
 export const WW = document.documentElement.dataset.game === 'sg2_5'
 /** the game's name in its saved data (players, high scores, previews), so the two games' saves stay apart */
@@ -98,3 +99,51 @@ export const TRAP_EATS = WW ? ['gorilla', 'tikiman', 'robocat', 'gnome'] : ['gor
 /** The background also scrolls down 2 px per draw (wrapped to its height), and the layout is moved up: the title at y 35
     (SG2: 50), the bar at 235 (250), the Sandlot logo below it at 265 (on top of the bar at 250). */
 export const LOADSCREEN = WW ? { dy: 2, title: 35, bar: 235, logo: 265 } : { dy: 0, title: 50, bar: 250, logo: 250 }
+
+/* ---- the darkness (in 0x4184b0, SG2 0x4135d0: SG2's light switches only set Game+0x4c4, which its frame never reads) */
+type DarkGame = {
+  skin: { darkness: { el: CanvasImageSource; w: number; h: number } | null } | null
+  granny: { x: number; y: number } | null
+  lights: number
+  textClip: { x: number; y: number; w: number; h: number } | null
+}
+const lightsOff = (game: DarkGame) => WW && !!game.skin?.darkness && !!game.granny && game.lights === 0
+/** the frame's start (before the skin): the lights off, the screen black and everything after clipped to the window
+    round Granny (the darkness picture's size, centred on her, 16 px up); the window, or null */
+export function darkBegin(game: DarkGame, g: CanvasRenderingContext2D) {
+  if (!lightsOff(game)) return null
+  const d = game.skin!.darkness!,
+    gr = game.granny!
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, 640, 480)
+  const hole = { x: ftol(gr.x) - (d.w >> 1), y: ftol(gr.y) - (d.h >> 1) - 16, w: d.w, h: d.h }
+  g.save()
+  g.beginPath()
+  g.rect(hole.x, hole.y, hole.w, hole.h)
+  g.clip()
+  return hole
+}
+/** the frame's end (before the HUD): the clip off and the darkness picture over the window. The test is made again here,
+    as the game does: when the lights went off during the frame the game draws the picture at a window it never worked
+    out (whatever its stack held); the port draws nothing then, as SG1's port does with its like. When they went on, the
+    game leaves its clip in place; the port lifts it. */
+export function darkEnd(
+  game: DarkGame,
+  g: CanvasRenderingContext2D,
+  hud: CanvasRenderingContext2D,
+  hole: ReturnType<typeof darkBegin>,
+) {
+  if (!hole) return
+  g.restore()
+  if (!lightsOff(game)) return
+  // the clip cut the level's words too (blits on the same surface); the picture goes over them, on the layer above
+  game.textClip = hole
+  // (not in the game) the black round the window on that layer too: the browser scales each layer apart, and the
+  // picture's edge, blended with the clear layer round it, let the level show through as a thin frame
+  hud.fillStyle = '#000'
+  hud.fillRect(0, 0, 640, Math.max(0, hole.y))
+  hud.fillRect(0, hole.y + hole.h, 640, Math.max(0, 480 - hole.y - hole.h))
+  hud.fillRect(0, hole.y, Math.max(0, hole.x), hole.h)
+  hud.fillRect(hole.x + hole.w, hole.y, Math.max(0, 640 - hole.x - hole.w), hole.h)
+  hud.drawImage(game.skin!.darkness!.el, hole.x, hole.y)
+}
