@@ -574,6 +574,7 @@ export class Game implements ThrowGame {
       // the clip (0x424d60) cut the level's words too (they are blits on the same surface); the darkness picture goes over
       // them, so it is drawn on the layer above theirs (the HUD's, under the HUD)
       this.textClip = { x: hole[0], y: hole[1], w: dark.w, h: dark.h }
+      darkFrame(hud, hole[0], hole[1], dark.w, dark.h)
       hud.drawImage(dark.el, hole[0], hole[1])
     }
     if (this.hud.draw(hud, this.hudTexts, !this.app.menu.busy())) this.app.menu.open('ingame')
@@ -613,4 +614,15 @@ export class Game implements ThrowGame {
   blur() {
     if (this.granny) this.granny.keys = 0
   }
+}
+
+/** (not in the game) the black round the darkness window, on the layer the darkness picture is drawn on: the level's
+    layer is black there already, but the browser scales each layer apart, and the picture's edge, blended with the
+    clear layer round it, let the level show through as a thin frame */
+function darkFrame(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, 640, Math.max(0, y))
+  g.fillRect(0, y + h, 640, Math.max(0, 480 - y - h))
+  g.fillRect(0, y, Math.max(0, x), h)
+  g.fillRect(x + w, y, Math.max(0, 640 - x - w), h)
 }

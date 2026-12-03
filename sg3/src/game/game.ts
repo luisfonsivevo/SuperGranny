@@ -980,6 +980,7 @@ export class Game {
     const og = this.hudG
     if (this.darkAt) {
       g.restore()
+      darkFrame(og, this.darkAt.x, this.darkAt.y, dk!.w, dk!.h)
       og.drawImage(this.img('skin_darkness').el, this.darkAt.x, this.darkAt.y)
     }
     this.dimT = single(this.dimT + dt)
@@ -1138,4 +1139,15 @@ class AgentRespawn extends MapObject {
     super()
     this.type = t
   }
+}
+
+/** (not in the game) the black round the darkness window, on the layer the darkness picture is drawn on: the level's
+    layer is black there already, but the browser scales each layer apart, and the picture's edge, blended with the
+    clear layer round it, let the level show through as a thin frame */
+function darkFrame(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, 640, Math.max(0, y))
+  g.fillRect(0, y + h, 640, Math.max(0, 480 - y - h))
+  g.fillRect(0, y, Math.max(0, x), h)
+  g.fillRect(x + w, y, Math.max(0, 640 - x - w), h)
 }
