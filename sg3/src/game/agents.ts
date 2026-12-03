@@ -243,7 +243,7 @@ export class Agent extends Character {
     this.inD = false
     // 0x469ec0: the cell it stands in (x, y - 16) has a cage on it (+0x44): it stands still (+0xe57)
     const here = this.map!.col.cell(Math.trunc(ftol(this.x) / 32), Math.trunc((ftol(this.y) - 16) / 32))
-    if (here && here.caged >= 0) {
+    if (here?.cage) {
       this.setState(CharState.Idle)
       this.inCage = true
       return

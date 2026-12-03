@@ -432,7 +432,7 @@ export class Cage extends MovingObject {
     this.mgoUpdate(dt)
     if (!this.opening) this.anim.advance(dt, true)
     else if (!this.anim.advance(dt, false)) {
-      this.held.caged = -1
+      this.held.cage = null // +0x44 only: its <caged> stays, so placing the map again (a restart) cages it again
       const dyn = this.map!.col.dyn,
         i = dyn.indexOf(this)
       if (i >= 0) dyn.splice(i, 1)

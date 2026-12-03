@@ -4,6 +4,7 @@ import { single, floor, ceil, ftol, rand } from './float.ts'
 import { ParticleEffect, vector } from './fx.ts'
 import { rectOverlap, commonCenter, contactSide, type Rect, type Vec } from './geom.ts'
 import type { Game } from './game.ts'
+import type { Cage } from './mechanisms.ts'
 import { Side, TileType } from './codes.ts'
 
 export const COLS = 20,
@@ -154,7 +155,9 @@ export class GameObject {
 export class MapObject extends GameObject {
   cell: Record<string, string> = {} // the map cell's own settings (<number>, ...)
   tile = 0 // the map cell's tile number (the tiles.txt node slot 0 is given)
-  caged = -1 // +0x48 / +0x41: the cell's <caged> group (0..9), read by slot 33 (0x443b80)
+  caged = -1 // +0x48 / +0x41: the cell's <caged> group (0..9), read by slot 33 (0x443b80); kept for the map's life
+  /** +0x44: the Cage round it now (placement makes one while it is caged; opening only clears this) */
+  cage: Cage | null = null
   /** slot 50 0x443cf0 (a bomb): only +0x40 is set */
   destroy() {
     this.destroyed = true

@@ -333,6 +333,9 @@ export class Game {
     if (this.map) {
       const gone = new Set<unknown>(this.objects)
       this.map.col.dyn = this.map.col.dyn.filter(o => !gone.has(o))
+      // and the cages out of their groups' lists (0x4f7fa8: their dtors take them out), so a restart's new cages are the
+      // only ones
+      for (let n = 0; n < this.cages.length; n++) if (this.cages[n]) this.cages[n] = this.cages[n].filter(c => !gone.has(c))
     }
     this.objects = []
     this.fxFront = []
@@ -605,6 +608,7 @@ export class Game {
   /** MapObject placement 0x46fe60 for a caged object: a Cage on it, in its group, solid, among the objects */
   cageAround(o: MapObject) {
     const c = new Cage(this, o, o.caged)
+    o.cage = c
     c.setMap(this.map)
     ;(this.cages[o.caged] ??= []).push(c)
     this.addObject(c)
