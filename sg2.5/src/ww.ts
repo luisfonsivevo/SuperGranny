@@ -123,10 +123,9 @@ export function darkBegin(game: DarkGame, g: CanvasRenderingContext2D) {
   g.clip()
   return hole
 }
-/** the frame's end (before the HUD): the clip off and the darkness picture over the window. The test is made again here,
-    as the game does: when the lights went off during the frame the game draws the picture at a window it never worked
-    out (whatever its stack held); the port draws nothing then, as SG1's port does with its like. When they went on, the
-    game leaves its clip in place; the port lifts it. */
+/** the frame's end (before the HUD): the clip off and the darkness picture over the window. The game's draw (0x4184b0) is
+    one pass: it does not touch a light switch, so the lights flag it reads here is the one darkBegin read, and the two
+    blocks always agree (a non-null window means the lights were off). */
 export function darkEnd(
   game: DarkGame,
   g: CanvasRenderingContext2D,
@@ -135,7 +134,6 @@ export function darkEnd(
 ) {
   if (!hole) return
   g.restore()
-  if (!lightsOff(game)) return
   // the clip cut the level's words too (blits on the same surface); the picture goes over them, on the layer above
   game.textClip = hole
   // (not in the game) the black round the window on that layer too: the browser scales each layer apart, and the
