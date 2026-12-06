@@ -223,6 +223,10 @@ export class Monkey extends Agent {
   warpedIn() {
     this.game.showTipOnce('/tips/tips/monkey')
   }
+  /** (not in the game) in a hole, flung, squished, sinking, sitting for the Dog Bone, or dying */
+  private down() {
+    return this.mode !== AgentMode.Normal || this.state === CharState.Die || this.state === CharState.Dead
+  }
   /** slot 27 0x4698a0: a cat that follows Granny is taken ("cat_steal") */
   touchedByCat(o: GameObject) {
     const cat = o as Character & { target: GameObject | null }
@@ -234,6 +238,7 @@ export class Monkey extends Agent {
       this.mode === AgentMode.DogBone
     )
       return
+    if (this.down()) return // DEVIATION: see update
     this.carry = cat
     this.state = CharState.Action
     this.msub = MonkeySub.Stealing
@@ -245,9 +250,18 @@ export class Monkey extends Agent {
     const gr = this.game.granny
     if (!gr) return true
     if (this.state !== CharState.Action) this.msub = MonkeySub.Normal
+    // DEVIATION (not in 0x4694c0): a hole, the pan, a squish or the bog (all Action, with the agent's mode) and death end the
+    // steal and Monkey Off. The game resets its sub only out of Action, so a monkey trapped or panned mid-steal kept its own
+    // draw (0x4697a0), which skips the agent's hole and fall and frees it when the animation ends, cat and all; Monkey
+    // Off's spotlight even put a dead one back in Action.
+    const down = this.down()
+    if (down) {
+      this.msub = MonkeySub.Normal
+      this.carry = null
+    }
     const fl = gr.follower as Character | null
     if (fl && Math.abs(fl.y - this.y) < 16 && Math.abs(fl.x - this.x) < 45 && !this.inCage) this.touchedByCat(fl)
-    if (this.state !== CharState.WarpIn && 0 < this.offT && this.game.power.monkey) {
+    if (!down && this.state !== CharState.WarpIn && 0 < this.offT && this.game.power.monkey) {
       if (this.msub !== MonkeySub.MonkeyOff) {
         this.state = CharState.Action
         this.msub = MonkeySub.MonkeyOff
