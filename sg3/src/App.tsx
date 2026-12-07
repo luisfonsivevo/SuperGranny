@@ -11,6 +11,7 @@ import { tickShop, fx } from './shop.ts'
 import { rand } from './game/float.ts'
 import { wrapLines } from './layout.ts'
 import MapGranny from './MapGranny.tsx'
+import MarkShine from './MarkShine.tsx'
 import { getWorld, findPath, neighbourFor, unlockedNode, WORLDS, recKey } from './worldmap.ts'
 import { justUnlocked, clearJustUnlocked } from './store.ts'
 import type { Ctx, FontName, Item, TipSpec, TipState } from './types.ts'
@@ -517,6 +518,7 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
               {(st === 'current' || st === 'fading') && <img src={art(it.cur)} alt="" draggable={false} />}
               {st === 'done' && <img src={art(done)} alt="" draggable={false} />}
               {st === 'fading' && <img className="mdone" src={art(done)} alt="" draggable={false} />}
+              {it.hidden && world && <MarkShine id={`${world.name}/${it.mark}`} x={(it.w ?? 0) >> 1} y={it.h ?? 0} />}
               <div
                 className="hit"
                 data-hand

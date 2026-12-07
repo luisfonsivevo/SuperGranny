@@ -56,6 +56,7 @@ export type Item = {
   maxMusic?: number // UIVoice max_music_volume
   uppercase?: boolean // UIInputText
   done?: string // UILevelMark: completed art
+  hidden?: boolean // UILevelMark hidden="1": a secret level's mark, see-through, that shines now and then (MarkShine)
   unlockedBy?: number // a shop mark: the level that opens it
   frames?: { closed: string[]; opening: string[]; opened: string[]; openingDur: number[] } // UIGate animation frames
   unlocksFrom?: number

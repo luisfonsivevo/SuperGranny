@@ -269,6 +269,7 @@ function widget(tag: string, n: XNode, out: Item[]) {
         it.cur = artOf(child(m, 'unlocked'))?.key
         it.done = artOf(child(m, 'completed'))?.key
         it.mark = int(m.attrs.level_number)
+        it.hidden = bool(m.attrs.hidden)
         it.target = m.attrs.target ?? ''
         if (shop) it.unlockedBy = int(pt.attrs.unlocked_by)
         out.push(it)
