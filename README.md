@@ -32,3 +32,7 @@ SG3:
 - Using a teleporter that isn't wired up to a target crashes the game
 - Umbrella fails to open all the way and drops you back down if you walk rightward onto an air jet
 - Buying the VIP pass from the shop after finishing the American FUNtier consumes a ride ticket instead of the VIP pass, and potentially puts you into ride ticket debt
+- A monkey that's currently stealing a cat doesn't die as it should during any of these events:
+  1. It falls into a hole Granny dug
+  2. It's hit with the frying pan
+  3. It's crushed by a falling crate
