@@ -88,6 +88,9 @@ export default function Level() {
 
   function startLevel(data: LevelData, imgs: Map<string, Img>, levelNo: number, bonus: boolean) {
     bonusRef.current = bonus
+    // the level loader (0x425730) clears the shop's bought-this-time flags of the Walking Stick and the Jetpack
+    // (DAT_004ef700 / 704): after any level another can be bought
+    useStore.setState({ flags: { stick: false, jet: false } })
     const g = canvas.current!.getContext('2d')!
     const text = new TextLayer(textRoot.current!)
     const game = theGame()

@@ -149,8 +149,8 @@ type State = Ctx & {
   mapDot: number | null
   takeCoin: (level: number, num: number) => void
   /* the shop and the items (0x434xxx) */
-  flags: { stick: boolean; jet: boolean }
-  powerups: boolean[] // by item number: 1 gate key held (DAT_004ef6fc), 3 bone (708), 4 shield (6f4), 5 monkey off (70c)   // DAT_004ef700 / 704: bought this session (cleared by readRecentLevel)
+  flags: { stick: boolean; jet: boolean } // DAT_004ef700 / 704: one bought since the last level load (0x425730 clears them)
+  powerups: boolean[] // by item number: 1 gate key held (DAT_004ef6fc), 3 bone (708), 4 shield (6f4), 5 monkey off (70c)
   enterShop: (n: number) => void
   selItem: (n: number) => void
   buyItem: () => void
@@ -273,7 +273,7 @@ export const useStore = create<State>()(
         else if ((m = /^select_profile(\d)$/.exec(t))) {
           const i = +m[1]
           if (s.profiles[i]) {
-            set({ active: i, last: i, prog: fixProgress(s.progress[i]), flags: { stick: false, jet: false } })
+            set({ active: i, last: i, prog: fixProgress(s.progress[i]) })
             t = 'mainmenu'
           } else t = 'create_user' + i
         } else if ((m = /^confirm_user(\d)$/.exec(t))) {
