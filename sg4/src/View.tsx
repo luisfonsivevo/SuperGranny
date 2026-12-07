@@ -88,7 +88,9 @@ function Sprite({ q, view }: { q: SpriteQuad; view?: number[] }) {
 
 /** a line of text, its top left at (x, y): each char as the game reads it (its low byte), in the font made of the game's
     font; a char whose pen moves back (none in the game's fonts) advances none in the web font, its text taking the
-    rest back */
+    rest back. It is laid out at the font's own size, its advances whole pixels, and then scaled, as the game scales
+    each glyph's quad and its pen: laid out at the scaled size instead, the browser would round each glyph's place
+    anew at each size, and a text growing or shrinking (UIMenuFX) would shake. */
 function Text({ t }: { t: TextDraw }) {
   const { font, scale } = t
   const runs: ReactNode[] = []
@@ -103,16 +105,15 @@ function Text({ t }: { t: TextDraw }) {
     if (run) runs.push(run)
     run = ''
     runs.push(
-      <span key={i} style={{ marginRight: a * scale }}>
+      <span key={i} style={{ marginRight: a }}>
         {String.fromCharCode(c)}
       </span>,
     )
   }
   if (run) runs.push(run)
-  const h = font.height * scale
+  const h = font.height
   const s: CSSProperties = {
-    left: t.x,
-    top: t.y,
+    transform: `translate(${t.x}px,${t.y}px)` + (scale !== 1 ? ` scale(${scale})` : ''),
     fontFamily: `"${font.family}"`,
     fontSize: h,
     lineHeight: h + 'px',
