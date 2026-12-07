@@ -21,8 +21,67 @@ function canvas(w: number, h: number) {
   return c
 }
 
-async function decode(path: string) {
+/** an image file: a browser's image, or a Targa file (which browsers do not read; D3DX does) */
+async function decode(path: string): Promise<CanvasImageSource & { width: number; height: number }> {
+  if (/\.tga$/i.test(path)) return tga(bytes(path))
   return createImageBitmap(new Blob([bytes(path) as BlobPart]))
+}
+
+/** A Targa file (the game's: 32-bit true colour, uncompressed (type 2) or run-length (10), 16 x 16 and 64 x 64) as a
+    canvas. Also read: 24-bit and 16-bit (5-5-5, its top bit the alpha when the descriptor gives one) true colour,
+    8-bit grey (3, 11); the descriptor's bit 5 puts the first row at the top, bit 4 the first column at the right.
+    Pixels are BGR(A); without alpha bits a pixel is opaque. */
+function tga(b: Uint8Array) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  const idLen = b[0],
+    mapType = b[1],
+    type = b[2]
+  const mapLen = v.getUint16(5, true),
+    mapBits = b[7]
+  const w = v.getUint16(12, true),
+    h = v.getUint16(14, true),
+    bpp = b[16],
+    desc = b[17]
+  if (mapType !== 0 || ![2, 3, 10, 11].includes(type) || ![8, 16, 24, 32].includes(bpp))
+    throw new Error(`a Targa file of type ${type}, ${bpp} bits, colour map ${mapType}`)
+  const alphaBits = desc & 15
+  let p = 18 + idLen + (mapType ? mapLen * Math.ceil(mapBits / 8) : 0)
+  const n = bpp >> 3
+  const out = new ImageData(w, h)
+  const d = out.data
+  const px = (o: number, i: number) => {
+    if (bpp === 8) d.set([b[o], b[o], b[o], 255], i)
+    else if (bpp === 16) {
+      const c = b[o] | (b[o + 1] << 8)
+      const k = (x: number) => (x << 3) | (x >> 2)
+      d.set([k((c >> 10) & 31), k((c >> 5) & 31), k(c & 31), alphaBits && !(c & 0x8000) ? 0 : 255], i)
+    } else d.set([b[o + 2], b[o + 1], b[o], bpp === 32 && alphaBits ? b[o + 3] : 255], i)
+  }
+  const at = (k: number) => {
+    const x = k % w,
+      y = Math.trunc(k / w)
+    return ((desc & 0x20 ? y : h - 1 - y) * w + (desc & 0x10 ? w - 1 - x : x)) * 4
+  }
+  for (let k = 0; k < w * h;) {
+    if (type < 9) {
+      px(p, at(k++))
+      p += n
+      continue
+    }
+    const hdr = b[p++],
+      count = (hdr & 0x7f) + 1
+    if (hdr & 0x80) {
+      for (let i = 0; i < count && k < w * h; i++) px(p, at(k++))
+      p += n
+    } else
+      for (let i = 0; i < count && k < w * h; i++) {
+        px(p, at(k++))
+        p += n
+      }
+  }
+  const c = canvas(w, h)
+  c.getContext('2d')!.putImageData(out, 0, 0)
+  return c
 }
 
 async function build(path: string): Promise<Tex | null> {
