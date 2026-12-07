@@ -69,6 +69,11 @@ export class GameObject {
   chunks = new Map<string, Chunk[]>()
   dead = false // +4: removed at the end of the update (0x4657a0)
   drawFirst = false // +0x3d: drawn before the systems draw
+  /** on the page (scene.ts): it draws something of its own before the frame, in the frame; it is a button or slider,
+      an element over its collision box */
+  drawsPre = false
+  drawsOwn = false
+  hitBox = false
   /** vtable +0x7c: its (Data ...) list, or null when it has none */
   loadData(_l: SList | null) {}
   /** 0x4628e0: its chunk of system `sys` with id `id` ('' the first) */

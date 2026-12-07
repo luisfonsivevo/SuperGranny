@@ -6,8 +6,8 @@ import { Chunk, System, type GameObject } from './objects.ts'
 import { Cur, type SList } from '../sexp.ts'
 import { animSet, loadedSet, Player, type AnimSet } from './anim.ts'
 import { fonts, type Font } from './font.ts'
-import { quad, applyView, resetView, ctx } from './gfx.ts'
-import { down, keys, mouse, pressed } from './input.ts'
+import { quad, applyView, resetView, ctx, type Blend, type Tex } from './gfx.ts'
+import { down, keys, mouse, pointerOver, pressed } from './input.ts'
 import { tr } from './strings.ts'
 import { rand } from './sound.ts'
 import { AIFlag, Blending, Facing, TextAlign } from '../game/codes.ts'
@@ -131,6 +131,13 @@ export class CollisionChunk extends Chunk {
   }
   override depend(c: Chunk) {
     if (c instanceof PositionChunk) this.pos = c
+  }
+  /** its box's element on the page (View.tsx: a button's or slider's) */
+  el: Element | null = null
+  /** 0x431ae0 at the mouse, for a box that is an element on the page: the pointer over that element (or under
+      another's over it) */
+  hit() {
+    return !this.disabled && !!this.el && pointerOver(this.el)
   }
   /** 0x431ae0: the point in its box */
   contains(x: number, y: number) {
@@ -415,7 +422,13 @@ export class SpriteRenderChunk extends RenderChunk {
     }
     this.anim.update(dt)
   }
+  /** 0x470590: its sprite at its place (`quad` none when nothing shows) */
   draw() {
+    const q = this.quad()
+    if (q) drawQuad(q)
+  }
+  /** what 0x470590 draws: the frame of its animation where it is */
+  quad(): SpriteQuad | null {
     if (this.visualName) {
       // 0x470590: the visual's file in the skin (0x4703c0); 0x47b880 reads a file only when one is named and it is
       // not the one there is
@@ -431,11 +444,33 @@ export class SpriteRenderChunk extends RenderChunk {
       x = Math.floor(x)
       y = Math.floor(y)
     }
-    drawFrame(this.anim, x, y, this.pos.rot, this.alpha, this.scale, this.cropScale, this.cropStart, this.color, {
+    return frameQuad(this.anim, x, y, this.pos.rot, this.alpha, this.scale, this.cropScale, this.cropStart, this.color, {
       blend: !this.alphaBlend ? 'opaque' : this.blending === Blending.Additive ? 'add' : 'normal',
     })
   }
 }
+
+/** a texture region as a sprite quad (quad, engine/gfx.ts) */
+export type SpriteQuad = {
+  tex: Tex
+  sx: number
+  sy: number
+  sw: number
+  sh: number
+  x: number
+  y: number
+  px: number
+  py: number
+  scale: number
+  rot: number
+  alpha: number
+  rgb: number
+  blend: Blend
+  /** its width drawn (the crop's) */
+  dw: number
+}
+export const drawQuad = (q: SpriteQuad) =>
+  quad(q.tex, q.sx, q.sy, q.sw, q.sh, q.x, q.y, q.px, q.py, q.scale, q.rot, q.alpha, q.rgb, q.blend, q.dw)
 
 /** 0x475510: an animation's current frame at (x, y). The crop: the frame's texture coordinates from its left plus
     `start` of its width to its right edge times `scale`, drawn `scale` (1 - `start`) of its width wide from `start` of
@@ -451,29 +486,48 @@ export function drawFrame(
   cropScale: number,
   cropStart: number,
   color: number,
-  o: { blend: 'normal' | 'add' | 'opaque' } = { blend: 'normal' },
+  o: { blend: Blend } = { blend: 'normal' },
 ) {
+  const q = frameQuad(a, x, y, rot, alpha, scale, cropScale, cropStart, color, o)
+  if (q) drawQuad(q)
+}
+/** the quad drawFrame draws, none when it draws nothing (no frame or texture; nothing wide or high, no scale, or unseen
+    but opaque) */
+export function frameQuad(
+  a: Player,
+  x: number,
+  y: number,
+  rot: number,
+  alpha: number,
+  scale: number,
+  cropScale: number,
+  cropStart: number,
+  color: number,
+  o: { blend: Blend } = { blend: 'normal' },
+): SpriteQuad | null {
   const f = a.current()
-  if (!f || !f.tex) return
+  if (!f || !f.tex) return null
   const sx0 = f.sx + cropStart * f.w,
     sx1 = (f.sx + f.w) * cropScale
-  quad(
-    f.tex,
-    sx0,
-    f.sy,
-    sx1 - sx0,
-    f.h,
-    x + cropStart * f.w,
+  const q: SpriteQuad = {
+    tex: f.tex,
+    sx: sx0,
+    sy: f.sy,
+    sw: sx1 - sx0,
+    sh: f.h,
+    x: x + cropStart * f.w,
     y,
-    f.px,
-    f.py,
+    px: f.px,
+    py: f.py,
     scale,
     rot,
     alpha,
-    color & 0xffffff,
-    o.blend,
-    cropScale * f.w * (1 - cropStart),
-  )
+    rgb: color & 0xffffff,
+    blend: o.blend,
+    dw: cropScale * f.w * (1 - cropStart),
+  }
+  if (q.sw <= 0 || q.sh === 0 || q.dw <= 0 || scale === 0 || (alpha <= 0 && o.blend !== 'opaque')) return null
+  return q
 }
 
 /** a skin's sprite files, by visual code (a level's skin, for the level's and the level background's sprites) */
@@ -583,7 +637,8 @@ export class TextRenderChunk extends Chunk {
     out.push([start, i])
     return out
   }
-  draw() {
+  /** what 0x474560 draws: its lines, each with its top left, and its alpha */
+  layout(): { a: number; lines: { s: string; x: number; y: number }[] } {
     const t = this.text
     const w = this.font.width(t, this.scale),
       lh = this.scale * this.font.height
@@ -593,13 +648,16 @@ export class TextRenderChunk extends Chunk {
     if (this.scale === 1) off = Math.floor(off)
     const a = this.alpha >= 1 ? 1 : this.alpha > 0 ? Math.round(this.alpha * 255 + 0.5) / 255 : 0
     const x = this.pos.x + off + this.shiftX
-    if (this.width >= 0) {
-      const ls = this.lines()
-      for (let k = 0; k < ls.length; k++) {
-        const [s, e] = ls[k]
-        this.font.draw(t.slice(s, e + 1), x, k * lh + this.pos.y + this.shiftY, this.scale, this.color, a)
+    if (this.width >= 0)
+      return {
+        a,
+        lines: this.lines().map(([s, e], k) => ({ s: t.slice(s, e + 1), x, y: k * lh + this.pos.y + this.shiftY })),
       }
-    } else this.font.draw(t, x, this.pos.y + this.shiftY + this.shiftY2, this.scale, this.color, a)
+    return { a, lines: [{ s: t, x, y: this.pos.y + this.shiftY + this.shiftY2 }] }
+  }
+  draw() {
+    const { a, lines } = this.layout()
+    for (const l of lines) this.font.draw(l.s, l.x, l.y, this.scale, this.color, a)
   }
 }
 export class TextRenderSystem extends System {

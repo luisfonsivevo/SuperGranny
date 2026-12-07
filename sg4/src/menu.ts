@@ -5,6 +5,7 @@
    Each update the cursor is set to its arrow, the menu updates (0x45b000: the tooltip claim cleared, its time added, its
    systems and objects updated) and, when its result (+0x100) is set, the process ends with it. */
 import { MAP_CLASSES } from './mapui.ts'
+import { uiDraw, uiPreDraw } from './scene.ts'
 import { ObjectsManager, type GameObject } from './engine/objects.ts'
 import {
   CollisionsSystem,
@@ -118,9 +119,20 @@ export const hud: { value: ((code: string) => string | undefined) | null } = { v
 export class UserInterface extends ObjectsManager implements UIReceiver {
   result = ModalResult.None // +0x100
   texts = ['', '', ''] // +0x124, +0x140, +0x15c: MSGT, MSG2, MSG3
-  constructor() {
+  /** drawn into the level's canvas (the level's background) rather than shown as the page's elements */
+  canvas: boolean
+  constructor(canvas = false) {
     super()
+    this.canvas = canvas
     setup(this)
+  }
+  override preDraw() {
+    if (this.canvas) super.preDraw()
+    else uiPreDraw(this)
+  }
+  override draw() {
+    if (this.canvas) super.draw()
+    else uiDraw(this)
   }
   override add(o: GameObject) {
     super.add(o)
@@ -231,6 +243,12 @@ export const showModal = (file: string, text = '', drawUnder = true, once = fals
 
 /* ---- the menu ---- */
 export class Menu extends ObjectsManager implements UIReceiver {
+  override preDraw() {
+    uiPreDraw(this)
+  }
+  override draw() {
+    uiDraw(this)
+  }
   result = ModalResult.None // +0x100
   t = 0 // +0x140
   onOk = '' // +0x10: the event a text input's OK sends (INOK)

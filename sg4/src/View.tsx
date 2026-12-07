@@ -1,0 +1,319 @@
+/* The frame on the page (scene.ts): its layers one over another in the 800x600 stage.
+   - A canvas layer is the canvas the level was drawn into.
+   - A menu's, modal screen's or the HUD's layer is its sprites and texts as elements, in the order the game draws
+     them, each kept from frame to frame (keyed by the sprite, the text or the object), then its buttons and sliders:
+     each an element over its collision box; the game's test of the box for the mouse is the pointer over the element
+     or under another's over it (CollisionChunk.hit), as the game tests every box.
+   - A sprite is its frame's region of its texture, placed as the game places its quad (its pivot at its place, scaled
+     and turned about it, the view transform before that), with its alpha; additive ones blend with what is under them
+     (plus-lighter); a colour other than white multiplies it (an SVG colour matrix, as the vertex colour multiplies the
+     texture).
+   - A text is real text in the game's font made a web font (engine/font.ts), one element a line, at the line's top
+     left, as tall as the font times its scale, coloured by the same multiply.
+   - The cursor is the cursor's sprite at the pointer, while the page has the focus (the system's arrow shows
+     otherwise). */
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useStore } from 'zustand'
+import { frameStore, pointerStore } from './store.ts'
+import type { Item, Layer, Segment, TextDraw } from './scene.ts'
+import { ctx, opaque, setContext, urlOf } from './engine/gfx.ts'
+import { fonts } from './engine/font.ts'
+import { frameQuad, type CollisionChunk, type SpriteQuad, type TextRenderChunk } from './engine/systems.ts'
+import type { GameObject } from './engine/objects.ts'
+import type { Emitter } from './engine/particles.ts'
+import { ParticleBlend } from './game/codes.ts'
+import { UISlider, cursor } from './ui.ts'
+import { UIDecoredLabel, UIFireworksFX, UILevelDot } from './mapui.ts'
+
+/* ---- keys: an object's for as long as it lives ---- */
+const ids = new WeakMap<object, number>()
+let lastId = 0
+function key(o: object) {
+  let i = ids.get(o)
+  if (i === undefined) ids.set(o, (i = ++lastId))
+  return i
+}
+
+/* ---- the colours that multiply (each a filter, made when first used) ---- */
+const hex = (c: number) => c.toString(16).padStart(6, '0')
+const tints = new Set<number>()
+function tint(rgb: number) {
+  if (rgb === 0xffffff) return undefined
+  tints.add(rgb)
+  return `url(#t${hex(rgb)})`
+}
+function Tints() {
+  return (
+    <svg className="tints" aria-hidden="true">
+      <defs>
+        {[...tints].map(t => (
+          <filter key={t} id={'t' + hex(t)} colorInterpolationFilters="sRGB">
+            <feColorMatrix
+              type="matrix"
+              values={`${((t >> 16) & 0xff) / 255} 0 0 0 0 0 ${((t >> 8) & 0xff) / 255} 0 0 0 0 0 ${(t & 0xff) / 255} 0 0 0 0 0 1 0`}
+            />
+          </filter>
+        ))}
+      </defs>
+    </svg>
+  )
+}
+
+const identity = (m: number[]) => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1 && m[4] === 0 && m[5] === 0
+
+/** a sprite quad (quad, engine/gfx.ts): its texture region `dw` x `sh`, its pivot at (x, y), scaled and turned, the view
+    transform `view` before that */
+function Sprite({ q, view }: { q: SpriteQuad; view?: number[] }) {
+  const kx = q.dw / q.sw
+  const img = q.blend === 'opaque' ? opaque(q.tex.img) : q.tex.img
+  const t: string[] = []
+  if (view && !identity(view)) t.push(`matrix(${view.join(',')})`)
+  t.push(`translate(${q.x}px,${q.y}px)`)
+  if (q.rot) t.push(`rotate(${q.rot}deg)`)
+  if (q.scale !== 1) t.push(`scale(${q.scale})`)
+  t.push(`translate(${-q.px}px,${-q.py}px)`)
+  const s: CSSProperties = {
+    width: q.dw,
+    height: q.sh,
+    transform: t.join(' '),
+    backgroundImage: `url(${urlOf(img)})`,
+    backgroundSize: `${q.tex.w * kx}px ${q.tex.h}px`,
+    backgroundPosition: `${-q.sx * kx}px ${-q.sy}px`,
+    filter: tint(q.rgb),
+  }
+  if (q.blend !== 'opaque' && q.alpha < 1) s.opacity = q.alpha
+  if (q.blend === 'add') s.mixBlendMode = 'plus-lighter'
+  return <div className="spr" style={s} />
+}
+
+/** a line of text, its top left at (x, y): each char as the game reads it (its low byte), in the font made of the game's
+    font; a char whose pen moves back (none in the game's fonts) advances none in the web font, its text taking the
+    rest back */
+function Text({ t }: { t: TextDraw }) {
+  const { font, scale } = t
+  const runs: ReactNode[] = []
+  let run = ''
+  for (let i = 0; i < t.s.length; i++) {
+    const c = t.s.charCodeAt(i) & 0xff,
+      a = font.advance(c)
+    if (a >= 0) {
+      run += String.fromCharCode(c)
+      continue
+    }
+    if (run) runs.push(run)
+    run = ''
+    runs.push(
+      <span key={i} style={{ marginRight: a * scale }}>
+        {String.fromCharCode(c)}
+      </span>,
+    )
+  }
+  if (run) runs.push(run)
+  const h = font.height * scale
+  const s: CSSProperties = {
+    left: t.x,
+    top: t.y,
+    fontFamily: `"${font.family}"`,
+    fontSize: h,
+    lineHeight: h + 'px',
+    filter: tint(t.rgb),
+  }
+  if (t.alpha < 1) s.opacity = t.alpha
+  return (
+    <div className="txt" style={s}>
+      {runs}
+    </div>
+  )
+}
+
+/** a text chunk's lines (0x474560) */
+function ChunkText({ c }: { c: TextRenderChunk }) {
+  if (!c.text) return null
+  const { a, lines } = c.layout()
+  return (
+    <>
+      {lines.map((l, i) => (
+        <Text key={i} t={{ font: c.font, s: l.s, x: l.x, y: l.y, scale: c.scale, rgb: c.color, alpha: a }} />
+      ))}
+    </>
+  )
+}
+
+/** UILevelDot's paths (0x488620): the path texture along each way, its middle at its place, 32 high, the texture a
+    128-pixel length of it, repeated */
+function Paths({ dot }: { dot: UILevelDot }) {
+  return (
+    <>
+      {dot.paths().map((p, i) => (
+        <div
+          key={i}
+          className="path"
+          style={{
+            left: p.x - p.len / 2,
+            top: p.y - 16,
+            width: p.len,
+            transform: `rotate(${p.rot}rad)`,
+            backgroundImage: `url(${urlOf(p.tex.img)})`,
+            opacity: Math.min(1, p.alpha),
+          }}
+        />
+      ))}
+    </>
+  )
+}
+
+/** UILevelDot's window (0x47e9f0) */
+function LevelWindow({ dot }: { dot: UILevelDot }) {
+  const w = dot.window()
+  if (!w) return null
+  return (
+    <>
+      {w.frame && <Sprite q={w.frame} />}
+      {w.lines.map((l, i) => (
+        <Text key={i} t={{ font: fonts.main, s: l.s, x: l.x, y: l.y, scale: 1, rgb: 0xffffff, alpha: 1 }} />
+      ))}
+      {w.icon && <Sprite q={w.icon} />}
+    </>
+  )
+}
+
+/** UIDecoredLabel's frame (0x47cfa0, 0x413c40): its texture's 24-pixel corners as they are, its edges and middle
+    stretched round the middle */
+function DecoredFrame({ label }: { label: UIDecoredLabel }) {
+  const b = label.frameBox()
+  if (!b || b.alpha <= 0) return null
+  return (
+    <div
+      className="frame"
+      style={{
+        left: b.x,
+        top: b.y,
+        width: Math.max(0, b.w),
+        height: Math.max(0, b.h),
+        borderImageSource: `url(${urlOf(b.tex.img)})`,
+        opacity: Math.min(1, b.alpha),
+      }}
+    />
+  )
+}
+
+/** emitters drawn in turn into a canvas of their own (0x410c20); those that add, into one that adds to what is under it */
+function ParticleCanvas({ ems, add }: { ems: Emitter[]; add: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    const c = ref.current!.getContext('2d')!
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, 800, 600)
+    const was = ctx()
+    setContext(c)
+    for (const e of ems) e.draw()
+    setContext(was)
+  })
+  return <canvas ref={ref} className="cv" width={800} height={600} style={add ? { mixBlendMode: 'plus-lighter' } : undefined} />
+}
+/** UIFireworksFX's emitters (0x47d460) */
+function Particles({ fx }: { fx: UIFireworksFX }) {
+  const runs: { ems: Emitter[]; add: boolean }[] = []
+  for (const e of fx.em) {
+    const add = e.blend === ParticleBlend.Add
+    const last = runs[runs.length - 1]
+    if (last && last.add === add) last.ems.push(e)
+    else runs.push({ ems: [e], add })
+  }
+  return (
+    <>
+      {runs.map((r, i) => (
+        <ParticleCanvas key={i} ems={r.ems} add={r.add} />
+      ))}
+    </>
+  )
+}
+
+/** an object's own drawing */
+function Own({ o, pre }: { o: GameObject; pre: boolean }) {
+  if (o instanceof UILevelDot) return pre ? <Paths dot={o} /> : <LevelWindow dot={o} />
+  if (o instanceof UIDecoredLabel) return <DecoredFrame label={o} />
+  if (o instanceof UIFireworksFX) return <Particles fx={o} />
+  return null
+}
+
+function ItemView({ it, view }: { it: Item; view: number[] }) {
+  if (it.k === 'spr') {
+    const q = it.c.quad()
+    return q && <Sprite q={q} view={view} />
+  }
+  if (it.k === 'txt') return <ChunkText c={it.c} />
+  return <Own o={it.o} pre={it.k === 'pre'} />
+}
+const itemKey = (it: Item) => (it.k === 'spr' || it.k === 'txt' ? it.k + key(it.c) : it.k + key(it.o))
+
+/** a button's or slider's element over its collision box: the pixels whose whole coordinates are in the box (0x431ae0
+    takes the mouse's whole pixel, the box's edges in) */
+function Hit({ o }: { o: GameObject }) {
+  const c = o.chunk<CollisionChunk>('COLI')
+  if (!c) return null
+  const p = c.pos
+  const l = Math.ceil(c.x0 + p.x),
+    t = Math.ceil(c.y0 + p.y)
+  const s: CSSProperties = {
+    left: l,
+    top: t,
+    width: Math.max(0, Math.floor(c.x1 + p.x) + 1 - l),
+    height: Math.max(0, Math.floor(c.y1 + p.y) + 1 - t),
+  }
+  if (c.disabled) s.pointerEvents = 'none'
+  const ref = (el: Element | null) => {
+    c.el = el
+  }
+  if (o instanceof UISlider) return <div ref={ref} className="hit" role="slider" aria-valuenow={o.v} style={s} />
+  const label = o.chunk<TextRenderChunk>('TEXT')?.text
+  return <button ref={ref} className="hit" type="button" tabIndex={-1} aria-label={label || undefined} style={s} />
+}
+
+function UILayer({ seg }: { seg: Segment }) {
+  return (
+    <div className="layer">
+      {seg.items.map(it => (
+        <ItemView key={itemKey(it)} it={it} view={seg.view} />
+      ))}
+      {seg.objects.map(o => (
+        <Hit key={key(o)} o={o} />
+      ))}
+    </div>
+  )
+}
+
+function CanvasLayer({ el }: { el: HTMLCanvasElement }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const d = ref.current!
+    if (el.parentNode !== d) d.replaceChildren(el)
+  }, [el])
+  return <div ref={ref} className="layer" />
+}
+
+/** the cursor's sprite at the pointer */
+function Cursor() {
+  const p = useStore(pointerStore)
+  if (!p.over || !p.focused) return null
+  const q = frameQuad(cursor, p.x, p.y, 0, 1, 1, 1, 0, 0xffffff)
+  return q && <Sprite q={q} />
+}
+
+export default function View() {
+  const layers = useStore(frameStore, s => s.layers)
+  let canvases = 0,
+    texts = 0
+  return (
+    <>
+      {layers.map((l: Layer) => {
+        if (l.kind === 'canvas') return <CanvasLayer key={'c' + canvases++} el={l.el} />
+        if (l.kind === 'ui') return <UILayer key={`u${key(l.seg.man)}${l.seg.phase}`} seg={l.seg} />
+        if (l.kind === 'text') return <Text key={'x' + texts++} t={l.t} />
+        if (l.kind === 'shade') return <div key="shade" className="shade" />
+        return <Cursor key="cursor" />
+      })}
+      <Tints />
+    </>
+  )
+}

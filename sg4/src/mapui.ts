@@ -4,9 +4,9 @@
 import { GameObject } from './engine/objects.ts'
 import { parse, type SList } from './sexp.ts'
 import { Emitter } from './engine/particles.ts'
-import { PositionChunk, SpriteRenderChunk, drawFrame } from './engine/systems.ts'
+import { PositionChunk, SpriteRenderChunk, frameQuad } from './engine/systems.ts'
 import { Player, animSet } from './engine/anim.ts'
-import { view, ctx, texture, stretch, type Tex } from './engine/gfx.ts'
+import { view, texture, type Tex } from './engine/gfx.ts'
 import { fonts } from './engine/font.ts'
 import { mouse } from './engine/input.ts'
 import {
@@ -303,6 +303,8 @@ export class UILevelArrow extends UIStatic {
     score and souvenirs. A click on an open level sends the arrow there, or, with the arrow there, STLV. */
 export class UILevelDot extends UIBitmapButton {
   override readonly cls: string = 'UILevelDot'
+  override drawsPre = true
+  override drawsOwn = true
   level = 0 // +0x2ec
   start = false // +0x2f0
   over = false // +0x2f1
@@ -341,7 +343,7 @@ export class UILevelDot extends UIBitmapButton {
     this.icon.play('colectible_' + world, true, true)
     const adv = advLevel(adventures[adventure], this.level)
     let fresh = false
-    if (!this.coli()!.contains(mouse.x, mouse.y)) this.over = false
+    if (!this.coli()!.hit()) this.over = false
     else {
       if (!this.over) {
         this.lines = [adv.name]
@@ -360,10 +362,17 @@ export class UILevelDot extends UIBitmapButton {
     }
     return super.update(dt)
   }
-  /** 0x488620: the paths to the levels it unlocks, under the sprites */
+  /** 0x488620: the paths to the levels it unlocks, under the sprites (View.tsx: Paths) */
   override preDraw() {
+    this.icon.play('colectible_0' + (world + 1), true, true)
+    this.icon.update(0)
+  }
+  /** each path it draws: the path texture along the way to a level it unlocks, its middle at (x, y), `len` long,
+      turned by `rot` radians, 32 high, a texture's width every 128 (0x412fb0) */
+  paths() {
     const arrow = this.arrow()
-    if (!arrow) return
+    const out: { tex: Tex; x: number; y: number; len: number; rot: number; alpha: number }[] = []
+    if (!arrow) return out
     const me = arrow.place(this.level)
     const alpha = this.sprite()!.alpha
     for (const u of advLevel(adventures[adventure], this.level).unlocks) {
@@ -372,51 +381,38 @@ export class UILevelDot extends UIBitmapButton {
       const dx = f(o.x - me.x),
         dy = f(o.y - me.y)
       const len = f(Math.sqrt(f(dx * dx + dy * dy)))
-      strip(arrow.pathTex, f((o.x + me.x) * 0.5), f(0.5 * (o.y + me.y)), len, Math.atan2(dy, dx), alpha)
+      if (len === 0 || alpha <= 0) continue
+      out.push({ tex: arrow.pathTex, x: f((o.x + me.x) * 0.5), y: f(0.5 * (o.y + me.y)), len, rot: Math.atan2(dy, dx), alpha })
     }
-    this.icon.play('colectible_0' + (world + 1), true, true)
-    this.icon.update(0)
+    return out
   }
-  /** 0x47e9f0: the window, at the mouse (kept on the screen) */
-  override draw() {
-    if (!this.over) return
+  /** 0x47e9f0: the window while the mouse is over it, at the mouse (kept on the screen): its frame, its lines (each
+      with its left and top) and the souvenir icon (View.tsx: LevelWindow) */
+  window() {
+    if (!this.over) return null
     let x = mouse.x,
       y = mouse.y
     if (800 < x + 200) x -= 200
     if (600 < y + 113) y -= 113
-    drawFrame(this.stat, x, y, 0, 1, 1, 1, 0, 0xffffff)
     const font = fonts.main
-    this.lines.forEach((t, i) => {
-      const off = i === this.lines.length - 1 ? 60 : Math.floor((166 - font.width(t, 1)) * 0.5 + 34)
-      font.draw(t, off + x, i * 20 + y + 32, 1, 0xffffff, 1)
-    })
-    drawFrame(this.icon, x + 28, (this.lines.length - 1) * 16 + y + 35, 0, 1, 1, 1, 0, 0xffffff)
+    return {
+      frame: frameQuad(this.stat, x, y, 0, 1, 1, 1, 0, 0xffffff),
+      lines: this.lines.map((t, i) => ({
+        s: t,
+        x: (i === this.lines.length - 1 ? 60 : Math.floor((166 - font.width(t, 1)) * 0.5 + 34)) + x,
+        y: i * 20 + y + 32,
+      })),
+      icon: frameQuad(this.icon, x + 28, (this.lines.length - 1) * 16 + y + 35, 0, 1, 1, 1, 0, 0xffffff),
+    }
   }
   override message(code: string, param: unknown) {
     if (code !== 'LMBD' || param !== 'PRES') return
     const arrow = this.arrow()
     if (!arrow) return
-    if (!this.coli()!.contains(mouse.x, mouse.y) || !record(this.level).open) return
+    if (!this.coli()!.hit() || !record(this.level).open) return
     if (arrow.level === this.level) this.post(man(this), 'STLV', this.level)
     else arrow.walkTo(this.level)
   }
-}
-
-/** the path texture along a segment, its middle at (x, y), 32 high, a texture's width every 128 (0x412fb0) */
-function strip(t: Tex, x: number, y: number, len: number, rot: number, alpha: number) {
-  if (len === 0 || alpha <= 0) return
-  const g = ctx()
-  const pat = g.createPattern(t.img, 'repeat-x')
-  if (!pat) return
-  g.save()
-  g.globalAlpha = Math.min(1, alpha)
-  g.translate(x, y)
-  g.rotate(rot)
-  g.translate(-len * 0.5, -16)
-  g.scale(128 / t.w, 32 / t.h)
-  g.fillStyle = pat
-  g.fillRect(0, 0, (len * t.w) / 128, t.h)
-  g.restore()
 }
 
 /** UIMapBlendFX (ctor 0x487db0, update 0x4851d0): the arrow and the dots faded in over a quarter second, then gone */
@@ -446,6 +442,7 @@ export class UIDecoredLabel extends UILabel {
   voice: SoundEvent = ownEvent() // +0x74
   done = false // +0x8c
   pending: Promise<unknown>[] = [texture('gfx/interface/cutscene_frame.jpg').then(t => (this.frame = t))]
+  override drawsOwn = true
   constructor() {
     super()
     this.drawFirst = true
@@ -480,10 +477,12 @@ export class UIDecoredLabel extends UILabel {
     if (!(t < b) && t <= b + (exact ? 0.3 : k)) return f(1 - (t - b) / k)
     return textAlpha
   }
-  override draw() {
+  /** 0x47cfa0: the frame round its text (gfx/interface/cutscene_frame.jpg's 24-pixel corners at their size, its edges
+      and middle stretched round w x h), its top left at (x, y) (View.tsx: DecoredFrame) */
+  frameBox() {
     const tx = this.text()!,
       p = this.pos()!
-    if (!this.frame) return
+    if (!this.frame) return null
     const a1 = this.frameAlpha(tx.alpha, false)
     const a2 = this.frameAlpha(tx.alpha, true)
     const w = tx.width
@@ -491,20 +490,8 @@ export class UIDecoredLabel extends UILabel {
     const x = f(f(p.x - 24) + f(f(w * 0.4) * f(1 - a1)))
     const y = f(p.y - 24)
     const cw = f(f(f(w * 0.2) + f(f(w * 0.8) * a1)) + 24)
-    nineSlice(this.frame, x, y, cw, h, a2)
+    return { tex: this.frame, x, y, w: cw, h, alpha: a2 }
   }
-}
-
-/** 0x413c40: a 64 x 64 texture's corners (24) at their size, its edges and middle stretched round a w x h middle */
-function nineSlice(t: Tex, x: number, y: number, w: number, h: number, alpha: number) {
-  const xs = [x, x + 24, x + 24 + w],
-    ws = [24, w, 24],
-    ys = [y, y + 24, y + 24 + h],
-    hs = [24, h, 24]
-  const ss = [0, 24, 40],
-    sl = [24, 16, 24]
-  for (let r = 0; r < 3; r++)
-    for (let c = 0; c < 3; c++) stretch(t, ss[c], ss[r], sl[c], sl[r], xs[c], ys[r], ws[c], hs[r], alpha)
 }
 
 /** UIBonusFX (ctor 0x4236d0, LoadData 0x486f60, update 0x47ef80): its objects pulse once over its time, their alpha
@@ -596,6 +583,7 @@ let fireworksLag = 0
     (its scales 0.4..0.9 and 0.3..0.9) till half a second in ("fireworks") */
 export class UIFireworksFX extends UIObject {
   override readonly cls: string = 'UIFireworksFX'
+  override drawsOwn = true
   em: Emitter[] = Array.from({ length: 12 }, () => new Emitter()) // +0x5c
   t = 0 // +0x48
   wait = 1 // +0x4c
@@ -679,9 +667,7 @@ export class UIFireworksFX extends UIObject {
     for (const e of this.em) e.update(dt)
     return true
   }
-  override draw() {
-    for (const e of this.em) e.draw()
-  }
+  /* 0x47d460 draws its emitters in turn (View.tsx: Particles) */
 }
 
 export const MAP_CLASSES: Record<string, new () => GameObject> = {

@@ -4,10 +4,10 @@
    ending it makes that one current again (+0x2c). The main loop runs one until it stops (its +8): its init (+4),
    then each frame the timer's due update steps (30 a second, DAT_005304c0 of them: each step the input is polled,
    then the process updates (+0x10) by 1/30 second, then +0x14, then the sound), and when there was one, the frame:
-   the back buffer cleared to black (the frame's layers begun, engine/gfx.ts), the process's before-frame (+0x20), frame (+0x18) and after-frame (+0x24)
+   the back buffer cleared to black (the frame begun, scene.ts), the process's before-frame (+0x20), frame (+0x18) and after-frame (+0x24)
    drawing. It returns the process's result (+0xc). A process may run another from within its update: that one's loop
    runs until it ends, and then the first goes on from there. */
-import { beginFrame, endFrame } from './engine/gfx.ts'
+import { beginFrame, endFrame } from './scene.ts'
 import { show } from './store.ts'
 import { poll } from './engine/input.ts'
 

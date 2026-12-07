@@ -18,8 +18,7 @@ export const keys = new Uint8Array(256)
 export const mouse = {
   x: 0,
   y: 0,
-  /** the pointer has moved over the canvas and not left it (the browser's; the game's cursor is drawn only then, as in
-      the other games: a page has no mouse position until the mouse moves) */
+  /** the pointer has moved over the stage and not left it (a page has no mouse position until the mouse moves) */
   over: false,
   lDown: false, // +0x14
   rDown: false, // +0x15
@@ -30,6 +29,14 @@ export const mouse = {
 }
 let lWas = false,
   rWas = false
+/** the pointer's place on the page (client coordinates) */
+let cx = 0,
+  cy = 0
+/** the page's elements under the pointer as the step polled (all of them, one over another: the game tests each box
+    for the mouse, not only the top one) */
+let under = new Set<Element>()
+/** an element under the pointer this step */
+export const pointerOver = (el: Element) => under.has(el)
 
 /** 0x410320 */
 export const pressed = (k: number) => (k < Vk.LButton || k > Vk.MButton ? keys[k] === KeyState.Pressed : false)
@@ -39,6 +46,7 @@ export const down = (k: number) =>
 
 /** one update step's poll (0x4103a0, 0x4102d0) */
 export function poll() {
+  under = new Set(mouse.over ? document.elementsFromPoint(cx, cy) : [])
   mouse.lPressed = lHeld && !lWas
   mouse.rPressed = rHeld && !rWas
   mouse.lUp = mouse.lDown && !lHeld
@@ -57,6 +65,8 @@ export function poll() {
 /** the input listeners; the stage (the app's 800x600 window) maps the page's coordinates to the client area */
 export function listen(canvas: HTMLElement, onGesture: () => void) {
   const pos = (e: MouseEvent) => {
+    cx = e.clientX
+    cy = e.clientY
     const r = canvas.getBoundingClientRect()
     // a WM_MOUSEMOVE's coordinates are whole pixels
     mouse.x = Math.floor(((e.clientX - r.left) / r.width) * W)

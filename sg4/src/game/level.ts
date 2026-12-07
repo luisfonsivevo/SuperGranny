@@ -35,7 +35,7 @@ import { Process, current, run } from '../process.ts'
 import { UserInterface, hud as hudValues } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
 import { pressed, down } from '../engine/input.ts'
-import { H, W, ctx, target } from '../engine/gfx.ts'
+import { shade, toCanvas } from '../scene.ts'
 import { mine, record, world } from '../progress.ts'
 import { tr } from '../engine/strings.ts'
 import { LevelResult, Vk } from './codes.ts'
@@ -261,7 +261,7 @@ export class GameProc extends Process {
   constructor(edit = false) {
     super()
     this.edit = edit
-    back ??= new UserInterface()
+    back ??= new UserInterface(true)
     level ??= new Level(back)
     setCurrentLevel(level)
     level.result = LevelResult.None
@@ -293,32 +293,25 @@ export class GameProc extends Process {
     top!.sweep()
   }
   override preDraw() {
-    target('canvas')
+    toCanvas()
     back!.preDraw()
     level!.preDraw()
-    target('dom')
     hud!.preDraw()
     top!.preDraw()
   }
   /** 0x457dd0 */
   override draw() {
-    target('canvas')
+    toCanvas()
     back!.draw()
     level!.draw()
-    target('dom')
     hud!.draw()
     top!.draw()
-    if (this.paused) {
-      const g = ctx()
-      g.fillStyle = 'rgba(0,0,0,0.5)'
-      g.fillRect(0, 0, W, H)
-    }
+    if (this.paused) shade()
     if (current === this) drawCursor()
   }
   override postDraw() {
-    target('canvas')
+    toCanvas()
     level!.postDraw()
-    target('dom')
   }
 }
 

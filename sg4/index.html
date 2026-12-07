@@ -17,29 +17,76 @@
         -webkit-user-select: none;
       }
       /* the 800x600 window (App.tsx scales it uniformly to fit, centred); black until the game draws, as its window is
-         while it reads its data; the game draws its own cursor */
+         while it reads its data */
       .stage {
         position: fixed;
         left: 50%;
         top: 50%;
         background: #000;
         overflow: hidden;
-        cursor: none;
       }
-      /* the frame's layers (Frame.tsx), one over another; none takes the mouse: the stage does */
+      /* the game's cursor replaces the system's only while the page has the focus */
+      .stage.own-cursor,
+      .stage.own-cursor * {
+        cursor: none !important;
+      }
+      /* the frame's layers (View.tsx), one over another; only the buttons and sliders take the mouse */
       .layer,
       .layer > canvas,
-      .op {
+      .spr,
+      .txt,
+      .path,
+      .frame,
+      .cv,
+      .shade {
         position: absolute;
         left: 0;
         top: 0;
         pointer-events: none;
       }
-      .layer > canvas {
+      .layer > canvas,
+      .cv {
         display: block;
       }
-      .op {
+      .spr {
         transform-origin: 0 0;
+        background-repeat: no-repeat;
+      }
+      /* text: the game's fonts as colour web fonts (engine/font.ts), each glyph its bitmap, advancing by its width and
+         the font's spacing: nothing here may space, kern, synthesise or wrap it */
+      .txt {
+        white-space: pre;
+        font-kerning: none;
+        font-variant-ligatures: none;
+        font-synthesis: none;
+        letter-spacing: 0;
+        word-spacing: 0;
+        color: #fff;
+      }
+      .path {
+        height: 32px;
+        background-repeat: repeat-x;
+        background-size: 128px 32px;
+      }
+      .frame {
+        border: 24px solid transparent;
+        border-image-slice: 24 fill;
+        border-image-width: 24px;
+        border-image-repeat: stretch;
+      }
+      .shade {
+        width: 800px;
+        height: 600px;
+        background: rgba(0, 0, 0, 0.5);
+      }
+      .hit {
+        position: absolute;
+        pointer-events: auto;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        outline: none;
       }
       .tints {
         position: absolute;

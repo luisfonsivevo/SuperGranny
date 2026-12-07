@@ -4,7 +4,8 @@
    its events. */
 import { GameObject } from './engine/objects.ts'
 import { Cur, type SList } from './sexp.ts'
-import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRenderChunk, drawFrame } from './engine/systems.ts'
+import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRenderChunk } from './engine/systems.ts'
+import { showCursor } from './scene.ts'
 import { Player, animSet, roundEven } from './engine/anim.ts'
 import { mouse, pressed, down } from './engine/input.ts'
 import { addSample, music, ownEvent, play, playEvent } from './engine/sound.ts'
@@ -21,14 +22,13 @@ export type UIReceiver = {
 }
 
 /** the mouse cursor (DAT_0053a120): gfx/interface/mouse.ani; a menu sets it to its arrow each update (0x45baf0), a
-    button the mouse is over to its hand; drawn last, at the mouse (0x45af10) */
+    button the mouse is over to its hand; drawn at the mouse (0x45af10): the page's element at the pointer (View.tsx) */
 export const cursor = new Player()
 export async function loadCursor() {
   cursor.setFile(await animSet('gfx/interface/mouse.ani'))
 }
 export function drawCursor() {
-  if (!mouse.over) return
-  drawFrame(cursor, mouse.x, mouse.y, 0, 1, 1, 1, 0, 0xffffff)
+  showCursor()
 }
 
 /** DAT_0053a55c: a button with a tooltip has the mouse this update (the menu clears it before its objects update) */
@@ -119,6 +119,7 @@ export class UIStatic extends UIObject {
 /** UIButton (ctor 0x4222e0, LoadData 0x480590, update 0x483990, message 0x4840c0) */
 export class UIButton extends UIObject {
   override readonly cls: string = 'UIButton'
+  override hitBox = true
   receiver: UIReceiver | null = null // +200
   clickEvent = '' // +0xcc
   rightClickEvent = '' // +0xd0
@@ -163,7 +164,7 @@ export class UIButton extends UIObject {
     if (this.enabled) {
       if (!coli || hover.claimed) this.hovered = false
       else {
-        this.hovered = coli.contains(mouse.x, mouse.y)
+        this.hovered = coli.hit()
         if (this.hovered && this.toolTip) hover.claimed = true
       }
       if (this.enabled && this.defaultButton && pressed(0x0d) && this.clickEvent) {
@@ -181,11 +182,11 @@ export class UIButton extends UIObject {
     if (!this.receiver || !this.enabled) return
     const coli = this.coli()!
     if (!this.clickEvent) return
-    if (code === 'LMBD' && param === 'PRES' && coli.contains(mouse.x, mouse.y)) {
+    if (code === 'LMBD' && param === 'PRES' && coli.hit()) {
       this.post(this.receiver, this.clickEvent)
       play(this.clickSound)
     }
-    if (this.clickEvent && code === 'RMBD' && param === 'PRES' && coli.contains(mouse.x, mouse.y)) {
+    if (this.clickEvent && code === 'RMBD' && param === 'PRES' && coli.hit()) {
       this.post(this.receiver, this.rightClickEvent)
       play(this.clickSound)
     }
@@ -237,7 +238,7 @@ export class UITextButton extends UIButton {
     }
     const c = this.coli()!
     let hovering = false
-    if (this.enabled && c.contains(mouse.x, mouse.y)) {
+    if (this.enabled && c.hit()) {
       hovering = true
       if (t.color !== this.hilight) this.saved = t.color
       t.color = this.hilight
@@ -305,7 +306,7 @@ export class UIBitmapButton extends UIButton {
     const s = this.sprite()!
     const s1 = this.sprite('   1')
     if (s.visible) {
-      if (!c.contains(mouse.x, mouse.y)) {
+      if (!c.hit()) {
         this.highlighted = false
         if (this.spriteHilight) s.anim.play(this.idleSprite, true, true)
       } else {
@@ -479,6 +480,7 @@ export class UIMusic extends UIObject {
     "slider_event". */
 export class UISlider extends UIObject {
   override readonly cls: string = 'UISlider'
+  override hitBox = true
   receiver: UIReceiver | null = null // +0x4c
   v = 0 // +0x48
   source = '' // +0x50
@@ -514,13 +516,13 @@ export class UISlider extends UIObject {
   override message(code: string) {
     const co = this.coli()!
     if (code === 'LMBD') {
-      if (co.contains(mouse.x, mouse.y)) {
+      if (co.hit()) {
         const left = co.x0 + co.pos.x
         this.v = (mouse.x - left) / (co.x1 + co.pos.x - left)
         this.receiver?.setValue?.(this.source, this.v)
       }
     } else if (code === 'LMBU') {
-      if (co.contains(mouse.x, mouse.y) && this.playSound) play('slider_event')
+      if (co.hit() && this.playSound) play('slider_event')
     }
   }
 }

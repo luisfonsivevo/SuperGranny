@@ -13,6 +13,7 @@ import { play as playSound } from '../engine/sound.ts'
 import { Player, loadedSet } from '../engine/anim.ts'
 import { ctx, setContext } from '../engine/gfx.ts'
 import { fonts } from '../engine/font.ts'
+import { showText } from '../scene.ts'
 import { drawFrame } from '../engine/systems.ts'
 import { Emitter, loadEmitter } from '../engine/particles.ts'
 import { mine, record, saveProgress, levelDone, worldCollected, world, flairReached, gameOver } from '../progress.ts'
@@ -426,7 +427,8 @@ export class LevelSystem extends System {
       g.restore()
     }
     // a bonus level's clock: its whole seconds left at (400, 20)
-    if (0 < this.bonusTime) fonts.main.draw(String(Math.trunc(this.bonusTime)), 400, 20, 1, 0xffffff, 1)
+    if (0 < this.bonusTime)
+      showText({ font: fonts.main, s: String(Math.trunc(this.bonusTime)), x: 400, y: 20, scale: 1, rgb: 0xffffff, alpha: 1 })
     if (this.finishing === Finishing.Asked) this.finishing = Finishing.Drawn
   }
   /** 0x453560: a granny lost: in the editor's test, back to it; in a bonus level, the level done; with no lives
