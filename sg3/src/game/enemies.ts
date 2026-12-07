@@ -254,11 +254,9 @@ export class Monkey extends Agent {
     // steal and Monkey Off. The game resets its sub only out of Action, so a monkey trapped or panned mid-steal kept its own
     // draw (0x4697a0), which skips the agent's hole and fall and frees it when the animation ends, cat and all; Monkey
     // Off's spotlight even put a dead one back in Action.
+    // Its cat (+0xe68) stays set, as when the game kills it mid-steal (Die): it will not steal again until it is made again.
     const down = this.down()
-    if (down) {
-      this.msub = MonkeySub.Normal
-      this.carry = null
-    }
+    if (down) this.msub = MonkeySub.Normal
     const fl = gr.follower as Character | null
     if (fl && Math.abs(fl.y - this.y) < 16 && Math.abs(fl.x - this.x) < 45 && !this.inCage) this.touchedByCat(fl)
     if (!down && this.state !== CharState.WarpIn && 0 < this.offT && this.game.power.monkey) {
