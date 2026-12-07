@@ -304,6 +304,33 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
     ch = Math.trunc(img.h / ty)
   const adv = new Array<number>(96).fill(0)
   for (const m of fm.matchAll(/<l\s+c="(\d+)"\s+w="([^"]+)"/g)) adv[+m[1]] = Math.trunc(parseFloat(m[2]))
+  const cells: Cell[] = []
+  for (let c = 0; c < 96; c++) {
+    const ox = (c % tx) * cw,
+      oy = Math.trunc(c / tx) * ch
+    // the cell's pixels as RGBA (alpha: the alphamap's luminance, as the archive's images take it); 0 where it is clear
+    const px = new Uint32Array(cw * ch)
+    for (let y = 0; y < ch; y++)
+      for (let x = 0; x < cw; x++) {
+        const i = (oy + y) * img.w + ox + x,
+          a = Math.round((am.rgb[i * 3] * 299 + am.rgb[i * 3 + 1] * 587 + am.rgb[i * 3 + 2] * 114) / 1000)
+        px[y * cw + x] = a === 0 ? 0 : ((img.rgb[i * 3] << 24) | (img.rgb[i * 3 + 1] << 16) | (img.rgb[i * 3 + 2] << 8) | a) >>> 0
+      }
+    cells.push({ px, w: cw, adv: adv[c], shift: Math.trunc((cw - adv[c]) / 2) })
+  }
+  // chars: 32..127 to their cells; everything else (control chars, the bytes above 0x7f) to cell 0
+  const map = new Map<number, number>()
+  for (let c = 0; c < 0x100; c++) map.set(c, c < 32 || c > 127 ? 0 : c - 32)
+  for (const c of CP1252) map.set(c, 0)
+  return { family, h: ch, w: adv, ttf: colorFont(family, ch, cells, map) }
+}
+
+/** a glyph's bitmap: its pixels (RGBA, 0 where clear), its width, the pen's advance and how far left of the pen it starts */
+export type Cell = { px: Uint32Array; w: number; adv: number; shift: number }
+
+/** Bitmaps of height `ch` as a colour font: cell i is glyph 1 + i (glyph 0, .notdef, a copy of cell 0); `map` takes each
+    char code to its cell. One unit is 1/16 px, the em the height. */
+export function colorFont(family: string, ch: number, cells: Cell[], map: Map<number, number>): ArrayBuffer {
   const upem = ch * U
 
   // colours: the palette, BGRA
@@ -319,19 +346,9 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
   }
   const glyphs: Glyph[] = []
   const base: { layers: [number, number][] }[] = [] // per cell: (layer glyph, palette index)
-  const cells: Glyph[] = []
-  for (let c = 0; c < 96; c++) {
-    const ox = (c % tx) * cw,
-      oy = Math.trunc(c / tx) * ch
-    const shift = Math.trunc((cw - adv[c]) / 2)
-    // the cell's pixels as RGBA (alpha: the alphamap's luminance, as the archive's images take it); 0 where it is clear
-    const px = new Uint32Array(cw * ch)
-    for (let y = 0; y < ch; y++)
-      for (let x = 0; x < cw; x++) {
-        const i = (oy + y) * img.w + ox + x,
-          a = Math.round((am.rgb[i * 3] * 299 + am.rgb[i * 3 + 1] * 587 + am.rgb[i * 3 + 2] * 114) / 1000)
-        px[y * cw + x] = a === 0 ? 0 : ((img.rgb[i * 3] << 24) | (img.rgb[i * 3 + 1] << 16) | (img.rgb[i * 3 + 2] << 8) | a) >>> 0
-      }
+  const plain: Glyph[] = []
+  for (const cell of cells) {
+    const { px, w: cw, adv, shift } = cell
     const units = (loops: Pt[][]) => loops.map(l => l.map(([x, y]) => [(x - shift) * U, (ch - y) * U] as Pt).reverse())
     // opaque colours, most pixels first: each one's layer also covers the opaque pixels of the layers drawn after it (which
     // paint over it), so no edge between two opaque colours is anti-aliased against what is behind the text
@@ -343,20 +360,93 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
     const order = Int32Array.from(px, v => rank.get(v) ?? -1)
     const layers: [number, number][] = []
     opaque.forEach((v, k) => {
-      glyphs.push({ contours: units(trace((x, y) => order[y * cw + x] >= k, cw, ch)), adv: adv[c] })
+      glyphs.push({ contours: units(trace((x, y) => order[y * cw + x] >= k, cw, ch)), adv })
       layers.push([glyphs.length - 1, colour(v)])
     })
     for (const v of clear) {
-      glyphs.push({ contours: units(trace((x, y) => px[y * cw + x] === v, cw, ch)), adv: adv[c] })
+      glyphs.push({ contours: units(trace((x, y) => px[y * cw + x] === v, cw, ch)), adv })
       layers.push([glyphs.length - 1, colour(v)])
     }
     base.push({ layers })
     // the plain glyph (for a renderer without colour fonts): the pixels at least half covered
-    cells.push({ contours: units(trace((x, y) => (px[y * cw + x] & 255) >= 128, cw, ch)), adv: adv[c] })
+    plain.push({ contours: units(trace((x, y) => (px[y * cw + x] & 255) >= 128, cw, ch)), adv })
   }
-  // glyph 0 (.notdef) is cell 0; cells are glyphs 1..96, then the layers
-  const all: Glyph[] = [cells[0], ...cells, ...glyphs]
-  const layerGid = (g: number) => 97 + g
+  // glyph 0 (.notdef) is cell 0; cells are glyphs 1..n, then the layers
+  const all: Glyph[] = [plain[0], ...plain, ...glyphs]
+  const layerGid = (g: number) => 1 + cells.length + g
+  const tables = fontTables(family, upem, all, cells.length, map)
+  // COLR v0
+  const colr = new W(),
+    baseRecs = base.map((b, c) => ({ gid: 1 + c, layers: b.layers })).filter(b => b.layers.length)
+  const nLayers = baseRecs.reduce((a, b) => a + b.layers.length, 0)
+  colr
+    .u16(0)
+    .u16(baseRecs.length)
+    .u32(14)
+    .u32(14 + baseRecs.length * 6)
+    .u16(nLayers)
+  let first = 0
+  for (const b of baseRecs) {
+    colr.u16(b.gid).u16(first).u16(b.layers.length)
+    first += b.layers.length
+  }
+  for (const b of baseRecs) for (const [g, p] of b.layers) colr.u16(layerGid(g)).u16(p)
+  tables.set('COLR', colr.buf())
+  const cpal = new W().u16(0).u16(palette.length).u16(1).u16(palette.length).u32(14).u16(0)
+  for (const v of palette)
+    cpal
+      .u8(v >>> 8)
+      .u8(v >>> 16)
+      .u8(v >>> 24)
+      .u8(v) // B G R A
+  tables.set('CPAL', cpal.buf())
+  return sfnt(tables)
+}
+
+/** Bitmaps of height `ch` as a font of bitmap glyphs (an sbix table, one strike at `ch` pixels an em), for bitmaps of
+    so many colours that colour layers would not do (a JPEG's): cell i is glyph 1 + i, its picture `pngs[i]` (a PNG of
+    the cell, none for an empty one) with its bottom left at the pen on the baseline, the em's bottom. Its outline (for a
+    renderer without bitmap glyphs) is the pixels at least half covered, with a point at each of the cell's corners so
+    its box is the cell's. `map` takes each char code to its cell. */
+export function stripFont(family: string, ch: number, cells: Cell[], pngs: (Uint8Array | null)[], map: Map<number, number>) {
+  const upem = ch * U
+  const plain: Glyph[] = cells.map(({ px, w: cw, adv, shift }) => {
+    const contours = trace((x, y) => (px[y * cw + x] & 255) >= 128, cw, ch).map(l =>
+      l.map(([x, y]) => [(x - shift) * U, (ch - y) * U] as Pt).reverse(),
+    )
+    if (cw) contours.push([[-shift * U, 0]], [[(cw - shift) * U, upem]])
+    return { contours, adv }
+  })
+  const all: Glyph[] = [plain[0], ...plain]
+  const tables = fontTables(family, upem, all, cells.length, map)
+  // sbix: version 1, flags (bit 0 set), one strike at offset 12: ppem, ppi, the glyphs' data offsets, the data (origin
+  // offsets x and y, 'png ', the PNG)
+  const data: Uint8Array[] = []
+  const offs: number[] = []
+  let o = 4 + (all.length + 1) * 4
+  all.forEach((_, g) => {
+    offs.push(o)
+    const png = g === 0 ? null : pngs[g - 1]
+    if (!png) return
+    const d = new W()
+      .i16(-cells[g - 1].shift)
+      .i16(0)
+      .bytes(latin1('png '))
+      .bytes(png)
+      .buf()
+    data.push(d)
+    o += d.length
+  })
+  offs.push(o)
+  const sbix = new W().u16(1).u16(1).u32(1).u32(12).u16(ch).u16(72)
+  for (const v of offs) sbix.u32(v)
+  tables.set('sbix', concat([sbix.buf(), ...data]))
+  return sfnt(tables)
+}
+
+/** the tables every font made here has: the glyphs `all` (glyph 0 .notdef, glyph 1 + i cell i of the `n` cells, then
+    any others), their metrics, the names, and `map`'s char codes to their cells' glyphs */
+function fontTables(family: string, upem: number, all: Glyph[], n: number, map: Map<number, number>) {
   const enc = all.map(glyf)
 
   const tables = new Map<string, Uint8Array>()
@@ -446,7 +536,7 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
       .u16(0)
       .buf(),
   )
-  const avg = Math.round(advs.slice(1, 97).reduce((a, b) => a + b, 0) / 96)
+  const avg = Math.round(advs.slice(1, 1 + n).reduce((a, b) => a + b, 0) / n)
   tables.set(
     'OS/2',
     new W()
@@ -491,37 +581,8 @@ export async function makeFont(family: string, bmp: Uint8Array, alpha: Uint8Arra
   )
   tables.set('post', new W().u32(0x00030000).u32(0).i16(0).i16(U).u32(0).u32(0).u32(0).u32(0).u32(0).buf())
   tables.set('name', name(family))
-  // chars: 32..127 to their cells; everything else (control chars, the bytes above 0x7f) to cell 0
-  const map = new Map<number, number>()
-  for (let c = 0; c < 0x100; c++) map.set(c, c < 32 || c > 127 ? 1 : 1 + c - 32)
-  for (const c of CP1252) map.set(c, 1)
-  tables.set('cmap', cmap([...map].sort((a, b) => a[0] - b[0])))
-  // COLR v0
-  const colr = new W(),
-    baseRecs = base.map((b, c) => ({ gid: 1 + c, layers: b.layers })).filter(b => b.layers.length)
-  const nLayers = baseRecs.reduce((a, b) => a + b.layers.length, 0)
-  colr
-    .u16(0)
-    .u16(baseRecs.length)
-    .u32(14)
-    .u32(14 + baseRecs.length * 6)
-    .u16(nLayers)
-  let first = 0
-  for (const b of baseRecs) {
-    colr.u16(b.gid).u16(first).u16(b.layers.length)
-    first += b.layers.length
-  }
-  for (const b of baseRecs) for (const [g, p] of b.layers) colr.u16(layerGid(g)).u16(p)
-  tables.set('COLR', colr.buf())
-  const cpal = new W().u16(0).u16(palette.length).u16(1).u16(palette.length).u32(14).u16(0)
-  for (const v of palette)
-    cpal
-      .u8(v >>> 8)
-      .u8(v >>> 16)
-      .u8(v >>> 24)
-      .u8(v) // B G R A
-  tables.set('CPAL', cpal.buf())
-  return { family, h: ch, w: adv, ttf: sfnt(tables) }
+  tables.set('cmap', cmap([...map].map(([c, k]) => [c, 1 + k] as [number, number]).sort((a, b) => a[0] - b[0])))
+  return tables
 }
 
 /** the family name of a font bitmap: its file name without the extension */
