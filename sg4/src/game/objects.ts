@@ -1010,13 +1010,13 @@ export class BaseMovable extends GameObj {
 
 /** Crate (ctor 0x445280, update 0x4404c0; what meets it visits it through v7 0x43e720, a granny v10 0x43e700, a movable
     v12 0x43e6e0, all 0x43cff0): pushed along the ground by what walks into it (its friction then at least the
-    crate's pushing one, 3), stood on (that one's friction at least 6, its move the crate's), falls straight ("crate_drop"
+    crate's pushing one, 20), stood on (that one's friction at least 9, its move the crate's), falls straight ("crate_drop"
     starting, "crate_crash" landing), "move" while it slides; on a ladder's top it rests on the tile grid; fallen out of
     the level, it is back where it was made */
 export class Crate extends BaseMovable {
   override readonly cls: string = 'Crate'
-  pushFriction = 3 // +0x5c
-  standFriction = 6 // +0x60
+  pushFriction = 20 // +0x5c
+  standFriction = 9 // +0x60
   wasLandedU = true // +0x64
   constructor() {
     super()
