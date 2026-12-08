@@ -222,6 +222,10 @@ export function opaque(img: HTMLCanvasElement) {
   return c
 }
 
+/** a region reaching past its texture's edges (drawn as the texture repeated: D3D's wrap addressing) */
+export const outside = (t: Tex, sx: number, sy: number, sw: number, sh: number) =>
+  sx < 0 || sy < 0 || sx + sw > t.w || sy + sh > t.h
+
 /** a texture region as a sprite quad (`dw` wide): its pivot (px, py) at (x, y), scaled, rotated by `rot` degrees,
     the colour (0xRRGGBB) times the texture, with the alpha */
 export function quad(
@@ -249,6 +253,21 @@ export function quad(
   if (rot) g.rotate((rot * Math.PI) / 180)
   if (scale !== 1) g.scale(scale, scale)
   const base = blend === 'opaque' ? opaque(t.img) : t.img
+  if (outside(t, sx, sy, sw, sh)) {
+    // a region past the texture's edges: the texture repeats (D3D's wrap addressing, 0x470590's default)
+    const src = rgb === 0xffffff ? base : tinted(base, 0, 0, t.w, t.h, rgb)
+    const pat = g.createPattern(src, 'repeat')!
+    pat.setTransform(
+      new DOMMatrix()
+        .translate(-px, -py)
+        .scale(dw / sw, 1)
+        .translate(-sx, -sy),
+    )
+    g.fillStyle = pat
+    g.fillRect(-px, -py, dw, sh)
+    g.restore()
+    return
+  }
   const src = rgb === 0xffffff ? base : tinted(base, sx, sy, sw, sh, rgb)
   if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
   else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)

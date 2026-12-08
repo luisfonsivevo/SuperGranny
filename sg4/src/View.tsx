@@ -16,7 +16,7 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { useStore } from 'zustand'
 import { frameStore, pointerStore } from './store.ts'
 import type { Item, Layer, Segment, TextDraw } from './scene.ts'
-import { ctx, opaque, setContext, urlOf } from './engine/gfx.ts'
+import { ctx, opaque, outside, setContext, urlOf } from './engine/gfx.ts'
 import { fonts } from './engine/font.ts'
 import { frameQuad, type CollisionChunk, type SpriteQuad, type TextRenderChunk } from './engine/systems.ts'
 import type { GameObject } from './engine/objects.ts'
@@ -81,6 +81,8 @@ function Sprite({ q, view }: { q: SpriteQuad; view?: number[] }) {
     backgroundPosition: `${-q.sx * kx}px ${-q.sy}px`,
     filter: tint(q.rgb),
   }
+  // a region past the texture's edges: the texture repeats (D3D's wrap addressing)
+  if (outside(q.tex, q.sx, q.sy, q.sw, q.sh)) s.backgroundRepeat = 'repeat'
   if (q.blend !== 'opaque' && q.alpha < 1) s.opacity = q.alpha
   if (q.blend === 'add') s.mixBlendMode = 'plus-lighter'
   return <div className="spr" style={s} />
