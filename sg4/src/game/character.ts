@@ -103,20 +103,20 @@ export class BaseCharacter extends BaseMovable {
     }
   }
   /** 0x42b2f0: an animation by name, its facing's ("_l", "_r") first, the sprite's variant's before that; `once`
-      does not loop it */
-  play(name: string, _a: boolean, once: boolean) {
+      does not loop it; `sound`: its sound may play */
+  play(name: string, _a: boolean, once: boolean, sound = true) {
     const s = this.sprite()
     const dir = this.pos()!.facing === Facing.Right ? '_r' : '_l'
     const loop = !once
     if (!s.variant) {
-      if (s.anim.play(name + dir, loop, false)) return true
-      return s.anim.play(name, loop, false)
+      if (s.anim.play(name + dir, loop, false, sound)) return true
+      return s.anim.play(name, loop, false, sound)
     }
     const v = s.variant + '_' + name
-    if (s.anim.play(v + dir, loop, false)) return true
-    if (s.anim.play(v, loop, false)) return true
-    if (s.anim.play(name + dir, loop, false)) return true
-    return s.anim.play(name, loop, false)
+    if (s.anim.play(v + dir, loop, false, sound)) return true
+    if (s.anim.play(v, loop, false, sound)) return true
+    if (s.anim.play(name + dir, loop, false, sound)) return true
+    return s.anim.play(name, loop, false, sound)
   }
   /** 0x43c610 */
   /** 0x42b700 */

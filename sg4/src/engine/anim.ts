@@ -7,13 +7,24 @@
      image width / w cells, left to right) with its pivot at the cell's centre, or (x y w h px py); shift sets every
      frame's pivot
    fps defaults to 30. Playback: time += dt; the frame is round(fps * time); past the last frame a looping animation
-   starts over, any other goes back to the animation it came from. */
+   starts over, any other goes back to the animation it came from.
+   Beside an .ani may be its sounds: the same name with "snd" for "ani" (0x47b0a0), read once a file. It is a list of
+   (sound (anims name...) (files ["file" weight]... or "file"...) (loop 0|1)), each a sound event of its own (a third
+   number in a file's brackets is not read: no sample is a voice); an animation named in more than one has the last.
+   Playing an animation that is not already playing (0x4761b0), when the call lets it sound (+0x4c), plays its event,
+   unless the one it follows (by the name it was played by) had the same event; then, as when the same animation is
+   played again, only a looping event (loop 1) sounds again, once the animation has started over or ended, and for the
+   same animation only once its last one is done. */
 import { parse, Cur, head, type SList } from '../sexp.ts'
 import { loadedTexture, texture, type Tex } from './gfx.ts'
+import { has } from '../archive.ts'
+import { addSample, eventPlaying, ownEvent, playEvent, type SoundEvent } from './sound.ts'
 
 export type Frame = { tex: Tex | null; sx: number; sy: number; w: number; h: number; px: number; py: number }
 export type Anim = { name: string; fps: number; frames: Frame[] }
-export type AnimSet = { file: string; anims: Map<string, Anim>; list: Anim[] }
+export type AnimSet = { file: string; anims: Map<string, Anim>; list: Anim[]; snd: Snd | null }
+/** an .ani's sounds (+0x7c the events, +0x78 the animations' events) */
+export type Snd = { events: { ev: SoundEvent; loop: boolean }[]; byAnim: Map<string, number> }
 
 const sets = new Map<string, Promise<AnimSet>>()
 const ready = new Map<string, AnimSet>()
@@ -33,7 +44,7 @@ export const loadedSet = (file: string) => ready.get(file.replace(/\\/g, '/').to
 
 async function load(file: string): Promise<AnimSet> {
   const root = parse(file)
-  const set: AnimSet = { file, anims: new Map(), list: [] }
+  const set: AnimSet = { file, anims: new Map(), list: [], snd: null }
   const files = new Set<string>()
   let defFile = '',
     defW = 0,
@@ -48,7 +59,10 @@ async function load(file: string): Promise<AnimSet> {
     else if (h === 'fileanim')
       for (const f of l) if (Array.isArray(f) && head(f).toLowerCase() === 'frame') files.add(String(f[1]))
   }
+  const sndFile = file.slice(0, -3) + 'snd'
+  const sndLoad = has(sndFile) ? loadSnd(sndFile).then(x => (set.snd = x)) : null
   await Promise.all([...files].map(texture))
+  await sndLoad
   const add = (a: Anim) => {
     set.anims.set(a.name, a)
     set.list.push(a)
@@ -112,6 +126,48 @@ async function load(file: string): Promise<AnimSet> {
   return set
 }
 
+const snds = new Map<string, Promise<Snd>>()
+/** 0x47b0a0: a .snd file's events (one set a file) */
+function loadSnd(file: string): Promise<Snd> {
+  const key = file.replace(/\\/g, '/').toLowerCase()
+  let p = snds.get(key)
+  if (!p) {
+    p = (async () => {
+      const root = parse(file)
+      const snd: Snd = { events: [], byAnim: new Map() }
+      const loads: Promise<unknown>[] = []
+      for (let i = 1; i < root.length; i++) {
+        const l = root[i]
+        if (!Array.isArray(l) || head(l).toLowerCase() !== 'sound') continue
+        const idx = snd.events.length
+        const e = { ev: ownEvent(), loop: false }
+        snd.events.push(e)
+        for (let k = 1; k < l.length; k++) {
+          const x = l[k]
+          if (!Array.isArray(x) || !x.length) continue
+          const h = head(x)
+          if (h === 'anims') {
+            for (let j = 1; j < x.length; j++) if (typeof x[j] === 'string') snd.byAnim.set(x[j] as string, idx)
+          } else if (h === 'files') {
+            for (let j = 1; j < x.length; j++) {
+              const y = x[j]
+              if (Array.isArray(y) && y.length) {
+                const c = new Cur(y)
+                const f = c.str()
+                loads.push(addSample(e.ev, f, Math.trunc(c.num())))
+              } else if (typeof y === 'string') loads.push(addSample(e.ev, y, 1))
+            }
+          } else if (h === 'loop') e.loop = Math.trunc(new Cur(x).num()) !== 0
+        }
+      }
+      await Promise.all(loads)
+      return snd
+    })()
+    snds.set(key, p)
+  }
+  return p
+}
+
 /** (frames n n ...) or (frames (x y w h px py) ...) */
 function frames(s: SList, tex: Tex | null, cw: number, ch: number, out: Frame[]) {
   const cols = tex && cw ? Math.trunc(tex.w / cw) : 0
@@ -149,6 +205,7 @@ export class Player {
   goBack = false // +0x49: a non-looping animation, ended, goes back to `back` (else it stays ended, unseen)
   wrapped = false // +0x4a: it started over this update
   finished = false // +0x4b
+  sound = true // +0x4c: the call playing an animation lets its sound play
   /** 0x47b880 then 0x475010: a new animation file, at its first animation */
   setFile(set: AnimSet) {
     this.set = set
@@ -172,29 +229,49 @@ export class Player {
     this.backName = name
     return true
   }
-  /** 0x476870 (0x4761b0): plays the animation `name`; false when the file has none of that name */
-  play(name: string, loop = true, goBack = false) {
+  /** 0x476870 (0x4761b0): plays the animation `name` (`sound`: its sound may play); false when the file has none of
+      that name */
+  play(name: string, loop = true, goBack = false, sound = true) {
     if (!this.set || !this.set.list.length) {
       this.cur = 0
       return false
     }
+    this.sound = sound
     const a = this.set.anims.get(name)
     if (!a) {
       this.loop = loop
       return false
     }
     const i = this.set.list.indexOf(a)
+    const other = i !== this.cur
     // the same animation again only restarts once it has ended or just started over
-    if (i !== this.cur || (!this.loop && this.finished) || this.wrapped) {
-      this.time = 0
-      this.frame = 0
-      this.cur = i
-      this.finished = false
+    if (other || (!this.loop && this.finished) || this.wrapped) {
+      this.playSound(name, other)
+      if (other || (!this.loop && this.finished)) {
+        this.time = 0
+        this.frame = 0
+        this.cur = i
+        this.finished = false
+      }
     }
     this.name = name
     this.goBack = goBack
     this.loop = loop
     return true
+  }
+  /** 0x4761b0's sound: `name`'s event, if it has one, as it is played (`other`: in place of another animation) */
+  private playSound(name: string, other: boolean) {
+    const snd = this.set!.snd
+    if (!this.sound || !snd) return
+    const n = snd.byAnim.get(name)
+    if (n === undefined) return
+    const e = snd.events[n]
+    if (other) {
+      const was = snd.byAnim.get(this.name)
+      if (was !== n) return playEvent(e.ev)
+    }
+    if (!e.loop || (!this.wrapped && !this.ended())) return
+    if (other || !eventPlaying(e.ev)) playEvent(e.ev)
   }
   /** 0x475030: a non-looping animation has ended */
   ended() {

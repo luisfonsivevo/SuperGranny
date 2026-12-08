@@ -667,7 +667,8 @@ export class Punk extends Enemy {
         this.nextDance()
       }
       this.busy = true
-      this.play('dance', true, true)
+      // its dance's sound only with her within 175
+      this.play('dance', true, true, d < 175)
     }
     const ai = this.chunk<AIFollowerChunk>('AISY')!
     if (!ai.found || (Math.trunc(ai.tx / 32) === Math.trunc(p.x / 32) && Math.trunc(ai.ty / 32) === Math.trunc(p.y / 32))) {
