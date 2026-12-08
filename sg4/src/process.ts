@@ -75,6 +75,12 @@ function due() {
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()))
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 let inactive = false
+// made inactive as it happens (WM_ACTIVATEAPP), not only when the loop next looks
+const deactivated = () => {
+  if (!active()) inactive = true
+}
+document.addEventListener('visibilitychange', deactivated)
+window.addEventListener('blur', deactivated)
 
 /** 0x402300 */
 export async function run(p: Process): Promise<number> {
@@ -98,6 +104,8 @@ export async function run(p: Process): Promise<number> {
       resetTimer()
     }
     await frame()
+    // a hidden page has no frames: the wait ends only once it is shown again, and it was inactive meanwhile
+    if (inactive || !active()) continue
     const n = due()
     for (let i = 0; i < n; i++) {
       poll()
