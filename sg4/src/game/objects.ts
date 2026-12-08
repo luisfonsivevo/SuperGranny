@@ -665,7 +665,8 @@ export class Teleporter extends TeleporterTarget {
 }
 
 /** Spring (v8 0x43d640, v12 0x440860): what lands on it (a cat while its AI is on) is thrown up and on (vx -150 or 150 by
-    its way or facing, vy -250, no friction, dropping), the spring playing "<granny>_jump_l/_r" */
+    its way or facing, vy -250, no friction, dropping), the spring playing "<granny>_jump_l/_r"; not what is dropping
+    already (its throw goes on as it rises out of the spring, moved on) */
 export class Spring extends GameObj {
   override readonly cls: string = 'Spring'
   override v8: V = (o, v, t, m) => {
@@ -674,9 +675,11 @@ export class Spring extends GameObj {
   }
   override v12: V = o => {
     const s = this.chunk<SpriteRenderChunk>('SPRT')!
-    const n = o.newt()!,
+    const n = o.newt(),
       p = o.pos()!
     const mv = o as GameObj & { dropping: boolean; landed: boolean }
+    // thrown once: not again while it is still in the air from it (+0x4d), nor what has no velocity
+    if (!n || mv.dropping) return
     mv.dropping = true
     mv.landed = false
     p.x = this.pos()!.x
