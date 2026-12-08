@@ -9,7 +9,7 @@
      is held; the first update of one is its "pressed" flag. */
 import { SpriteRenderChunk, drawFrame } from '../engine/systems.ts'
 import { Player, animSet } from '../engine/anim.ts'
-import { play as playSound, rand } from '../engine/sound.ts'
+import { isPlaying, play as playSound, rand } from '../engine/sound.ts'
 import { CELL, CollisionsSystem, MessageSystem, inRect, type Vec, type CollisionChunk } from '../engine/systems.ts'
 import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
@@ -533,8 +533,9 @@ export class Grandma extends BaseCharacter {
     }
     if (!ok) {
       if (!this.actWas) {
-        const who = lowerFirst(this.name)
-        playSound(who + (best && !best.canDig1 ? '_cannotdig_rock' : '_cannotdig'))
+        // (0x42f6c0: not while that one still plays)
+        const snd = lowerFirst(this.name) + (best && !best.canDig1 ? '_cannotdig_rock' : '_cannotdig')
+        if (!isPlaying(snd)) playSound(snd)
       }
       this.digging = false
       return

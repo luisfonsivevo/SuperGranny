@@ -60,6 +60,8 @@ export abstract class System {
 }
 
 export class GameObject {
+  /** its destructor's own work when its manager removes it (0x4653b0 deletes it): its sounds stopped */
+  destroyed() {}
   /** its C++ class's name (0x462c10, set by its constructor through 0x462220) */
   readonly cls: string = 'Object'
   name = '' // +0x18: its template's name
@@ -338,12 +340,13 @@ export class ObjectsManager {
   sweep() {
     for (const o of [...this.objects]) if (o.dead) this.remove(o)
   }
-  /** vtable +0xc: removes an object and its chunks */
+  /** vtable +0xc (0x4653b0): removes an object and its chunks, and deletes it (its vtable +0x78: destroyed) */
   remove(o: GameObject) {
     for (const s of this.systems.values()) s.objectRemoved(o)
     for (const list of o.chunks.values()) for (const c of list) c.sys.remove(c)
     const i = this.objects.indexOf(o)
     if (i >= 0) this.objects.splice(i, 1)
+    o.destroyed()
   }
   /** 0x465940: every object removed */
   clear() {

@@ -458,6 +458,10 @@ export class UIDecoredLabel extends UILabel {
     if (before <= shown && shown < this.t && !this.done) playEvent(this.voice)
     return r
   }
+  /** 0x422260: its voice stopped when it goes (a tutorial's next tip loaded over it, a cutscene left) */
+  override destroyed() {
+    stopEvent(this.voice)
+  }
   /** 0x47d200 */
   finish() {
     stopEvent(this.voice)

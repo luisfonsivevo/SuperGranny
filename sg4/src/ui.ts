@@ -8,7 +8,7 @@ import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRe
 import { showCursor } from './scene.ts'
 import { Player, animSet, roundEven } from './engine/anim.ts'
 import { pressed, down } from './engine/input.ts'
-import { addSample, music, ownEvent, play, playEvent } from './engine/sound.ts'
+import { addSample, music, ownEvent, play, playEvent, stopEvent } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
 import { TextAlign } from './game/codes.ts'
 
@@ -547,6 +547,10 @@ export class UISound extends UIObject {
       if (this.startTime < this.t) playEvent(this.sound)
     }
     return true
+  }
+  /** 0x47d360: its sound stopped when it goes */
+  override destroyed() {
+    stopEvent(this.sound)
   }
 }
 
