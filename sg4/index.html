@@ -87,6 +87,23 @@
         background: none;
         outline: none;
       }
+      /* a slider's range input: unseen (the game's sprites show it), its thumb a pixel wide so each value has its pixel */
+      .slin {
+        opacity: 0;
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      .slin::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 1px;
+        height: 64px;
+      }
+      .slin::-moz-range-thumb {
+        width: 1px;
+        height: 64px;
+        border: 0;
+      }
       .tints {
         position: absolute;
         width: 0;

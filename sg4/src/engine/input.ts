@@ -81,7 +81,8 @@ export function listen(canvas: HTMLElement, onGesture: () => void) {
     onGesture()
     if (e.button === 0) lHeld = true
     if (e.button === 2) rHeld = true
-    e.preventDefault()
+    // (a slider's range input takes the press itself: it is how it is dragged)
+    if (!(e.target instanceof HTMLInputElement && e.target.type === 'range')) e.preventDefault()
   })
   window.addEventListener('mouseup', e => {
     if (e.button === 0) lHeld = false

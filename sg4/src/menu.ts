@@ -16,7 +16,18 @@ import {
   TextRenderSystem,
 } from './engine/systems.ts'
 import { Process, current, resetTimer, run } from './process.ts'
-import { UI_CLASSES, UIButton, UILabel, UITimeTrigger, cursor, drawCursor, hover, input, type UIReceiver } from './ui.ts'
+import {
+  UI_CLASSES,
+  UIButton,
+  UILabel,
+  UISlider,
+  UITimeTrigger,
+  cursor,
+  drawCursor,
+  hover,
+  input,
+  type UIReceiver,
+} from './ui.ts'
 import { tr } from './engine/strings.ts'
 import { has } from './archive.ts'
 import { parse, Cur } from './sexp.ts'
@@ -109,7 +120,18 @@ function setup(m: ObjectsManager & UIReceiver) {
 function receive(m: UIReceiver, o: GameObject, buttons: string[]) {
   if (buttons.includes(o.cls)) (o as UIButton).receiver = m
   else if (o.cls === 'UILabel') (o as UILabel).receiver = m
+  else if (o.cls === 'UISlider') (o as UISlider).receiver = m
   else if (o.cls === 'UITimeTrigger') (o as UITimeTrigger).receiver = m
+}
+
+/** 0x45afa0 (the menu's and the modal manager's): a slider's volume, as BASS takes it (whole percents) */
+function setVolume(code: string, v: number) {
+  const p = prof.player
+  if (!p) return
+  if (code === 'SVOL') p.sfx = Math.fround(v)
+  else if (code === 'MVOL') p.music = Math.fround(v)
+  else return
+  setVolumes(Math.trunc(p.sfx * 100) / 100, Math.trunc(p.music * 100) / 100)
 }
 
 /** the level's values for the HUD (UserInterface 0x48a2e0 reads the level's): set by the level */
@@ -185,6 +207,9 @@ export class UserInterface extends ObjectsManager implements UIReceiver {
     if (code === 'FULL') return tr(fullscreen() ? 'Switch to Windowed' : 'Switch to Fullscreen')
     // (the modal manager's binder never blinks: a waiting key's text is gone)
     return hud.value?.(code) ?? this.keys.value(code, false) ?? ''
+  }
+  setValue(code: string, v: number) {
+    setVolume(code, v)
   }
 }
 let modal: UserInterface | null = null // DAT_0053a5a8
@@ -485,14 +510,8 @@ export class Menu extends ObjectsManager implements UIReceiver {
     return this.keys.value(code, this.t % 1 < 0.5) ?? ''
   }
 
-  /** 0x45afa0: the volumes, as BASS takes them (whole percents) */
   setValue(code: string, v: number) {
-    const p = prof.player
-    if (!p) return
-    if (code === 'SVOL') p.sfx = Math.fround(v)
-    else if (code === 'MVOL') p.music = Math.fround(v)
-    else return
-    setVolumes(Math.trunc(p.sfx * 100) / 100, Math.trunc(p.music * 100) / 100)
+    setVolume(code, v)
   }
 
   /** 0x45e190: the menu's events */

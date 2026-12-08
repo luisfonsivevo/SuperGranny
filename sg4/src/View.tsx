@@ -288,7 +288,27 @@ function Hit({ o }: { o: GameObject }) {
   const ref = (el: Element | null) => {
     c.el = el
   }
-  if (o instanceof UISlider) return <div ref={ref} className="hit" role="slider" aria-valuenow={o.v} style={s} />
+  if (o instanceof UISlider) {
+    // a range input across the box, a value per pixel: dragged to the pixel x across it, the value is x / width, as the
+    // game takes the mouse's pixel (0x47d220); its 1-pixel thumb puts each value under its own pixel
+    const w = Math.round(c.x1 - c.x0)
+    return (
+      <input
+        ref={ref}
+        type="range"
+        className="hit slin"
+        min={0}
+        max={w}
+        step={1}
+        tabIndex={-1}
+        aria-label={o.source === 'SVOL' ? 'Sound volume' : o.source === 'MVOL' ? 'Music volume' : o.source}
+        value={Math.max(0, Math.min(w, Math.round(o.v * w)))}
+        onChange={e => o.set(+e.currentTarget.value / w)}
+        onKeyDown={e => e.preventDefault()}
+        style={s}
+      />
+    )
+  }
   const label = o.chunk<TextRenderChunk>('TEXT')?.text
   return <button ref={ref} className="hit" type="button" tabIndex={-1} aria-label={label || undefined} style={s} />
 }

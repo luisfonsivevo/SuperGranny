@@ -7,7 +7,7 @@ import { Cur, type SList } from './sexp.ts'
 import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRenderChunk } from './engine/systems.ts'
 import { showCursor } from './scene.ts'
 import { Player, animSet, roundEven } from './engine/anim.ts'
-import { mouse, pressed, down } from './engine/input.ts'
+import { pressed, down } from './engine/input.ts'
 import { addSample, music, ownEvent, play, playEvent } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
 import { TextAlign } from './game/codes.ts'
@@ -477,7 +477,7 @@ export class UIMusic extends UIObject {
     three sprites: "   1" the bar right of the value (cut from 0.125 + 0.75 v), "   2" the knob (shifted (width) v - 192
     from the centre) and "   3" the filled bar left of it (cut to 0.125 + 0.75 v). While the left button is down in
     its box, the value is where the mouse is across the box, set at its receiver; let go there, with playSound it plays
-    "slider_event". */
+    "slider_event". On the page the box is a range input (View.tsx), which sets the value (set). */
 export class UISlider extends UIObject {
   override readonly cls: string = 'UISlider'
   override hitBox = true
@@ -513,15 +513,15 @@ export class UISlider extends UIObject {
     }
     return true
   }
+  /** its value from the page's range input over its box (View.tsx): the game takes (mouse x - left) / width on each
+      LMBD while the mouse is over the box (0x47d220), the input the pixel across the box the pointer drags it to */
+  set(v: number) {
+    this.v = v
+    this.receiver?.setValue?.(this.source, this.v)
+  }
   override message(code: string) {
     const co = this.coli()!
-    if (code === 'LMBD') {
-      if (co.hit()) {
-        const left = co.x0 + co.pos.x
-        this.v = (mouse.x - left) / (co.x1 + co.pos.x - left)
-        this.receiver?.setValue?.(this.source, this.v)
-      }
-    } else if (code === 'LMBU') {
+    if (code === 'LMBU') {
       if (co.hit() && this.playSound) play('slider_event')
     }
   }
