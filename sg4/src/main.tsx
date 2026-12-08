@@ -14,6 +14,7 @@ import { loadStrings } from './engine/strings.ts'
 import { loadCursor } from './ui.ts'
 import { MenuProc } from './menu.ts'
 import { run } from './process.ts'
+import { loadPause } from './scene.ts'
 
 async function boot() {
   let stage: HTMLDivElement | null = null
@@ -34,6 +35,7 @@ async function boot() {
   await loadSet('sounds.txt', 'global')
   await loadFonts()
   await loadCursor()
+  await loadPause()
   await run(new MenuProc())
   location.href = '../'
 }

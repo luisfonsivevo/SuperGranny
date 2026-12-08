@@ -6,10 +6,19 @@
    then the process updates (+0x10) by 1/30 second, then +0x14, then the sound), and when there was one, the frame:
    the back buffer cleared to black (the frame begun, scene.ts), the process's before-frame (+0x20), frame (+0x18) and after-frame (+0x24)
    drawing. It returns the process's result (+0xc). A process may run another from within its update: that one's loop
-   runs until it ends, and then the first goes on from there. */
-import { beginFrame, endFrame } from './scene.ts'
+   runs until it ends, and then the first goes on from there.
+   While the game's window is not the active one (WM_ACTIVATEAPP, 0x401540: here, while the page does not have the
+   focus or is hidden) the loop runs nothing: every 50 ms (its Sleep) it draws the frame as it stands, with the pause
+   panel over it unless the game is paused already (which draws it itself); made active again, the timer starts again
+   from then (0x41a260), so the game goes on where it stopped. The sound is paused meanwhile (engine/sound.ts). */
+import { beginFrame, endFrame, showPause } from './scene.ts'
 import { show } from './store.ts'
 import { poll } from './engine/input.ts'
+
+/** the game paused by its P key (DAT_0053a108, GameProc 0x458820) */
+export const gamePaused = { on: false }
+/** the game's window active: the page has the focus and is shown */
+export const active = () => !document.hidden && document.hasFocus()
 
 export abstract class Process {
   parent: Process | null // +4
@@ -64,12 +73,30 @@ function due() {
 }
 
 const frame = () => new Promise<void>(r => requestAnimationFrame(() => r()))
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
+let inactive = false
 
 /** 0x402300 */
 export async function run(p: Process): Promise<number> {
   await p.init()
   resetTimer()
   while (p.running) {
+    if (!active()) {
+      inactive = true
+      await sleep(50)
+      if (active()) continue
+      beginFrame()
+      p.preDraw()
+      p.draw()
+      if (!gamePaused.on) showPause()
+      p.postDraw()
+      show.now(endFrame())
+      continue
+    }
+    if (inactive) {
+      inactive = false
+      resetTimer()
+    }
     await frame()
     const n = due()
     for (let i = 0; i < n; i++) {

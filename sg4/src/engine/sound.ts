@@ -21,22 +21,25 @@ const buffers = new Map<string, Promise<AudioBuffer | null>>()
 let sfxVolume = 1,
   musicVolume = 1
 
-/* not the game's: the sound effects and the music both go through one master gain, silent while the page is out of
-   focus (another window or tab in front) and back on when it returns */
+/* the sound effects and the music both go through one master gain. While the game's window is not the active one
+   (WM_ACTIVATEAPP, 0x401540: the page out of focus or hidden) everything is paused where it is (BASS_Pause, 0x416f30),
+   and goes on from there when it is again (BASS_Start, 0x416f40). */
 let master: GainNode | null = null
+let started = false
 const focused = () => !document.hidden && document.hasFocus()
-const muteForFocus = () => {
-  if (master) master.gain.value = focused() ? 1 : 0
+const pauseForFocus = () => {
+  if (!ac || !started) return
+  if (focused()) void ac.resume()
+  else void ac.suspend()
 }
-for (const ev of ['focus', 'blur']) addEventListener(ev, muteForFocus)
-document.addEventListener('visibilitychange', muteForFocus)
+for (const ev of ['focus', 'blur']) addEventListener(ev, pauseForFocus)
+document.addEventListener('visibilitychange', pauseForFocus)
 
 function context() {
   if (!ac) {
     ac = new AudioContext()
     master = ac.createGain()
     master.connect(ac.destination)
-    muteForFocus()
     sfxGain = ac.createGain()
     sfxGain.gain.value = sfxVolume
     sfxGain.connect(master)
@@ -49,7 +52,8 @@ function context() {
 /** the browser starts audio on the first click or key */
 export function resume() {
   const c = context()
-  if (c.state === 'suspended') c.resume()
+  started = true
+  if (c.state === 'suspended' && focused()) void c.resume()
   startMusic()
 }
 

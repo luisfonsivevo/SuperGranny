@@ -341,14 +341,15 @@ function Cursor() {
 export default function View() {
   const layers = useStore(frameStore, s => s.layers)
   let canvases = 0,
-    texts = 0
+    texts = 0,
+    quads = 0
   return (
     <>
       {layers.map((l: Layer) => {
         if (l.kind === 'canvas') return <CanvasLayer key={'c' + canvases++} el={l.el} />
         if (l.kind === 'ui') return <UILayer key={`u${key(l.seg.man)}${l.seg.phase}`} seg={l.seg} />
         if (l.kind === 'text') return <Text key={'x' + texts++} t={l.t} />
-        if (l.kind === 'shade') return <div key="shade" className="shade" />
+        if (l.kind === 'quad') return <Sprite key={'q' + quads++} q={l.q} />
         return <Cursor key="cursor" />
       })}
       <Tints />

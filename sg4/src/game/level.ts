@@ -31,11 +31,11 @@ import { LevelSystem, ParticleRenderSystem } from './levelsystem.ts'
 import { GAME_CLASSES } from './classes.ts'
 import { AICatChunk } from './character.ts'
 import { AIFollowerChunk, AIMouseChunk } from './enemies.ts'
-import { Process, current, run } from '../process.ts'
+import { Process, current, run, gamePaused } from '../process.ts'
 import { UserInterface, hud as hudValues } from '../menu.ts'
 import { drawCursor, cursor } from '../ui.ts'
 import { pressed, down } from '../engine/input.ts'
-import { shade, toCanvas } from '../scene.ts'
+import { showPause, toCanvas } from '../scene.ts'
 import { mine, record, world } from '../progress.ts'
 import { tr } from '../engine/strings.ts'
 import { LevelResult, Vk } from './codes.ts'
@@ -256,7 +256,6 @@ hudValues.value = code => {
 
 /** GameProc (0x458550) */
 export class GameProc extends Process {
-  paused = false // DAT_0053a108
   edit: boolean
   constructor(edit = false) {
     super()
@@ -274,8 +273,8 @@ export class GameProc extends Process {
   }
   /** 0x458820 */
   async update(dt: number) {
-    if (pressed(0x50) && !down(0x10)) this.paused = !this.paused
-    if (this.paused) return
+    if (pressed(0x50) && !down(0x10)) gamePaused.on = !gamePaused.on
+    if (gamePaused.on) return
     cursor.play('arrow', true, false)
     await back!.update(dt)
     await level!.update(dt)
@@ -306,7 +305,7 @@ export class GameProc extends Process {
     level!.draw()
     hud!.draw()
     top!.draw()
-    if (this.paused) shade()
+    if (gamePaused.on) showPause()
     if (current === this) drawCursor()
   }
   override postDraw() {

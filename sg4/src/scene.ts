@@ -13,8 +13,15 @@
    - The cursor and the texts the game draws by itself (a bonus level's clock) are the page's elements too.
    Layers that are the page's own and canvases lie one over another in the order drawn. */
 import { type GameObject, type ObjectsManager } from './engine/objects.ts'
-import { SpriteRenderChunk, SpriteRenderSystem, TextRenderChunk, TextRenderSystem, sortZ } from './engine/systems.ts'
-import { frameCanvas, setContext, view } from './engine/gfx.ts'
+import {
+  SpriteRenderChunk,
+  SpriteRenderSystem,
+  TextRenderChunk,
+  TextRenderSystem,
+  sortZ,
+  type SpriteQuad,
+} from './engine/systems.ts'
+import { frameCanvas, setContext, texture, view, type Tex } from './engine/gfx.ts'
 import type { Font } from './engine/font.ts'
 
 export type Item =
@@ -38,7 +45,7 @@ export type Layer =
   | { kind: 'canvas'; el: HTMLCanvasElement }
   | { kind: 'ui'; seg: Segment }
   | { kind: 'text'; t: TextDraw }
-  | { kind: 'shade' }
+  | { kind: 'quad'; q: SpriteQuad }
   | { kind: 'cursor' }
 
 let layers: Layer[] = []
@@ -67,9 +74,35 @@ export function toCanvas() {
   layers.push({ kind: 'canvas', el: frameCanvas(canvases++, layers.length === 0) })
 }
 
-/** the paused game's shade over all drawn (GameProc 0x457dd0) */
-export function shade() {
-  layers.push({ kind: 'shade' })
+/** gfx/interface/pause.jpg (loaded at the start, 0x403070, into the app's +0x20) */
+let pauseTex: Tex | null = null
+export async function loadPause() {
+  pauseTex = await texture('gfx/interface/pause.jpg')
+}
+/** the pause panel ("Game paused"): the image at (272, 236), 256 x 128, over all drawn (GameProc 0x457dd0 while paused;
+    the main loop 0x402300 while the window is not active) */
+export function showPause() {
+  if (!pauseTex) return
+  layers.push({
+    kind: 'quad',
+    q: {
+      tex: pauseTex,
+      sx: 0,
+      sy: 0,
+      sw: pauseTex.w,
+      sh: pauseTex.h,
+      x: 272,
+      y: 236,
+      px: 0,
+      py: 0,
+      scale: 1,
+      rot: 0,
+      alpha: 1,
+      rgb: 0xffffff,
+      blend: 'normal',
+      dw: 256,
+    },
+  })
 }
 
 /** the cursor at the mouse (0x45af10) */
