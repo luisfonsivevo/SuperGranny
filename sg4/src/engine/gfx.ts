@@ -93,6 +93,11 @@ async function build(path: string): Promise<Tex | null> {
   const base = path.slice(0, -4)
   const alpha = [base + '_alpha.png', base + '_alpha.jpg'].find(has)
   if (alpha) {
+    // the colour image as it is, for the texture drawn with alpha blending off (opaque): once its alpha is in, the
+    // canvas keeps no colour where it is 0 (and little where it is low)
+    const rgb = canvas(col.width, col.height)
+    rgb.getContext('2d')!.drawImage(col, 0, 0)
+    colours.set(c, rgb)
     const am = await decode(alpha)
     const ac = canvas(col.width, col.height).getContext('2d', { willReadFrequently: true })!
     ac.drawImage(am, 0, 0, col.width, col.height)
@@ -198,14 +203,17 @@ function tinted(img: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: 
 
 export type Blend = 'normal' | 'add' | 'opaque'
 
-/** a texture with its alpha ignored: drawn with alpha blending off (0x412320(0)), its pixels replace what is there */
+/** a texture with its alpha ignored: drawn with alpha blending off (0x412320(0)), its pixels replace what is there.
+    A texture with an alpha map has its colour image kept for it (colours); one with an alpha of its own (a PNG, a
+    Targa file) has only the colour the canvas kept. */
 const opaques = new Map<HTMLCanvasElement, HTMLCanvasElement>()
+const colours = new Map<HTMLCanvasElement, HTMLCanvasElement>()
 export function opaque(img: HTMLCanvasElement) {
   let c = opaques.get(img)
   if (!c) {
     c = canvas(img.width, img.height)
     const t = c.getContext('2d', { willReadFrequently: true })!
-    t.drawImage(img, 0, 0)
+    t.drawImage(colours.get(img) ?? img, 0, 0)
     const px = t.getImageData(0, 0, c.width, c.height)
     for (let i = 3; i < px.data.length; i += 4) px.data[i] = 255
     t.putImageData(px, 0, 0)
