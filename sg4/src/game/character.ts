@@ -520,26 +520,29 @@ export class Grandma extends BaseCharacter {
         best = o
       }
     }
-    let ok = false
-    if (best && best.canDig1) {
-      let blocked = false
-      if (sx < 25 && cy < 17 && sx >= 0 && cy >= 0)
-        for (const o of coli.cell(sx, cy)) if (!o.helper && o.solid && !o.canDigUnder) blocked = true
-      if (!blocked) {
-        ;(best.obj as { digger?: GameObject }).digger = this
-        this.man.system<MessageSystem>('MSGS')!.post(best.obj, 'DIG1', 0)
-        ok = true
-      }
+    // 0x42f6c0: nothing to dig there, or what is there cannot be dug: she stops digging; with nothing there her
+    // "cannot dig" only on the update the key was pressed (+0xa0 and not +0xa4), with what cannot be dug the rock one
+    // whenever the key was not down the update before (+0xa4); neither started again while it still plays
+    const who = lowerFirst(this.name)
+    const say = (snd: string) => {
+      if (!isPlaying(snd)) playSound(snd)
     }
-    if (!ok) {
-      if (!this.actWas) {
-        // (0x42f6c0: not while that one still plays)
-        const snd = lowerFirst(this.name) + (best && !best.canDig1 ? '_cannotdig_rock' : '_cannotdig')
-        if (!isPlaying(snd)) playSound(snd)
-      }
+    if (!best || !best.canDig1) {
       this.digging = false
+      if (!best) {
+        if (this.act && !this.actWas) say(who + '_cannotdig')
+      } else if (!this.actWas) say(who + '_cannotdig_rock')
       return
     }
+    // something solid that cannot be dug under beside her there: the plain "cannot dig" as above (still digging)
+    if (sx < 25 && cy < 17 && sx >= 0 && cy >= 0)
+      for (const o of coli.cell(sx, cy))
+        if (!o.helper && o.solid && !o.canDigUnder) {
+          if (this.act && !this.actWas) say(who + '_cannotdig')
+          return
+        }
+    ;(best.obj as { digger?: GameObject }).digger = this
+    this.man.system<MessageSystem>('MSGS')!.post(best.obj, 'DIG1', 0)
     this.busy = true
     this.play('dig', true, true)
   }
