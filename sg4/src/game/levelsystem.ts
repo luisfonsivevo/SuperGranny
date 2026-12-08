@@ -587,6 +587,7 @@ export class LevelSystem extends System {
       if (this.granny2 === o) this.granny2 = null
       if (!this.granny && this.grannies.length) {
         this.granny = this.grannies[0]
+        this.current = 0
         if (!this.multi) {
           const k = this.granny.chunk<KeyboardChunk>('KEYB')
           if (k) k.enabled = true
