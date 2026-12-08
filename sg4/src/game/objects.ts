@@ -29,6 +29,8 @@ import { loadEmitter } from '../engine/particles.ts'
 import { currentLevel } from './current.ts'
 import { play as playSound, stop as stopSound, isPlaying } from '../engine/sound.ts'
 import { data, int } from '../ui.ts'
+import { fonts } from '../engine/font.ts'
+import { showText } from '../scene.ts'
 import type { SList } from '../sexp.ts'
 import { AIFlag, CounterGroup, Facing } from './codes.ts'
 
@@ -830,13 +832,43 @@ export class Bonus extends GameObj {
   }
 }
 
+/** CatExit (LoadData 0x43cc10, update 0x43cc70, draw 0x4439d0): a cat in is worth 10 more points than the one before
+    it, if that one was less than 2 seconds before; for those 2 seconds the points of the run ("10", "20", ...) stand in
+    a column over it, fading out */
 export class CatExit extends GameObj {
   override readonly cls: string = 'CatExit'
-  count = 0 // +0x48
+  timer = 0 // +0x44: the time left to the run
+  count = 0 // +0x48: the cats in the run
+  override loadData() {
+    this.count = 0
+    this.timer = -1
+  }
   /** 0x43cc30 */
   catIn(g: GameObject | null) {
+    this.timer = 2
     this.count++
     catIn(this.man.system<LevelSystem>('LEVS')!, g, this.count)
+  }
+  override update(dt: number) {
+    this.timer = f(this.timer - dt)
+    if (this.timer < 0) this.count = 0
+    return true
+  }
+  /** the run's points, in the tooltip font, centred on it, the column's bottom 16 above its middle; each line as
+      tall as the font less 10; the alpha the time left * 127.5 (at most 255) */
+  override draw() {
+    if (!(0 < this.timer)) return
+    const font = fonts.tooltip
+    const p = this.pos()!
+    const h = font.height
+    let y = f(p.y - 16 - (h - 10) * this.count)
+    const alpha = Math.min(255, Math.trunc(this.timer * 255 * 0.5))
+    for (let i = 0; i < this.count; i++) {
+      const s = String(10 * (i + 1))
+      const x = f(p.x - font.width(s, 1) * 0.5)
+      showText({ font, s, x, y, scale: 1, rgb: 0xffffff, alpha: alpha / 255 })
+      y = f(h - 10 + y)
+    }
   }
   override collide(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v13')(this, o, v, t, m)
