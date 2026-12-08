@@ -180,44 +180,39 @@ function LevelWindow({ dot }: { dot: UILevelDot }) {
 
 /** UIDecoredLabel's frame (0x47cfa0, 0x413c40): nine quads of its 64 x 64 texture. The corners are its texels 0-24 and
     28-52 at their size, the edges and the middle its texels 24-28 stretched round the w x h middle; the texture's
-    texels past 52 (dark, see-through) are never drawn. */
+    texels past 52 (dark, see-through) are never drawn. They are drawn into one canvas at the pixels the stage shows it
+    at, each piece's edges at whole pixels there, so the pieces meet as the game's quads do: as separate elements their
+    edges blended with what is under them wherever the stage's scale put them between pixels, a line between each two. */
 function DecoredFrame({ label }: { label: UIDecoredLabel }) {
+  const ref = useRef<HTMLCanvasElement>(null)
   const b = label.frameBox()
+  const w = b ? 48 + Math.max(0, b.w) : 0,
+    h = b ? 48 + Math.max(0, b.h) : 0
+  const res = Math.max(1, Math.ceil(Math.min(innerWidth / 800, innerHeight / 600) * devicePixelRatio))
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !b) return
+    const pw = Math.round(w * res),
+      ph = Math.round(h * res)
+    if (el.width !== pw) el.width = pw
+    if (el.height !== ph) el.height = ph
+    const g = el.getContext('2d')!
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.clearRect(0, 0, pw, ph)
+    // each piece's edges: the canvas pixel nearest its place
+    const xs = [0, 24, 24 + Math.max(0, b.w), w].map(v => Math.round(v * res)),
+      ys = [0, 24, 24 + Math.max(0, b.h), h].map(v => Math.round(v * res))
+    const ss = [0, 24, 28],
+      sl = [24, 4, 24]
+    for (let r = 0; r < 3; r++)
+      for (let c = 0; c < 3; c++) {
+        const dw = xs[c + 1] - xs[c],
+          dh = ys[r + 1] - ys[r]
+        if (dw > 0 && dh > 0) g.drawImage(b.tex.img, ss[c], ss[r], sl[c], sl[r], xs[c], ys[r], dw, dh)
+      }
+  })
   if (!b || b.alpha <= 0) return null
-  const url = `url(${urlOf(b.tex.img)})`
-  const ds = [0, 24, 24 + b.w],
-    dl = [24, b.w, 24],
-    es = [0, 24, 24 + b.h],
-    el = [24, b.h, 24]
-  const ss = [0, 24, 28],
-    sl = [24, 4, 24]
-  const pieces: ReactNode[] = []
-  for (let r = 0; r < 3; r++)
-    for (let c = 0; c < 3; c++) {
-      if (dl[c] <= 0 || el[r] <= 0) continue
-      const kx = dl[c] / sl[c],
-        ky = el[r] / sl[r]
-      pieces.push(
-        <div
-          key={r * 3 + c}
-          className="piece"
-          style={{
-            left: ds[c],
-            top: es[r],
-            width: dl[c],
-            height: el[r],
-            backgroundImage: url,
-            backgroundSize: `${b.tex.w * kx}px ${b.tex.h * ky}px`,
-            backgroundPosition: `${-ss[c] * kx}px ${-ss[r] * ky}px`,
-          }}
-        />,
-      )
-    }
-  return (
-    <div className="frame" style={{ left: b.x, top: b.y, opacity: Math.min(1, b.alpha) }}>
-      {pieces}
-    </div>
-  )
+  return <canvas ref={ref} className="cv" style={{ left: b.x, top: b.y, width: w, height: h, opacity: Math.min(1, b.alpha) }} />
 }
 
 /** emitters drawn in turn into a canvas of their own (0x410c20); those that add, into one that adds to what is under it */
