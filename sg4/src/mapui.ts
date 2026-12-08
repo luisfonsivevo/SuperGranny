@@ -478,7 +478,7 @@ export class UIDecoredLabel extends UILabel {
     return textAlpha
   }
   /** 0x47cfa0: the frame round its text (gfx/interface/cutscene_frame.jpg's 24-pixel corners at their size, its edges
-      and middle stretched round w x h), its top left at (x, y) (View.tsx: DecoredFrame) */
+      and middle stretched round w x h, 0x413c40), its top left at (x, y) (View.tsx: DecoredFrame) */
   frameBox() {
     const tx = this.text()!,
       p = this.pos()!

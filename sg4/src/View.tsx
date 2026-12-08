@@ -178,23 +178,45 @@ function LevelWindow({ dot }: { dot: UILevelDot }) {
   )
 }
 
-/** UIDecoredLabel's frame (0x47cfa0, 0x413c40): its texture's 24-pixel corners as they are, its edges and middle
-    stretched round the middle */
+/** UIDecoredLabel's frame (0x47cfa0, 0x413c40): nine quads of its 64 x 64 texture. The corners are its texels 0-24 and
+    28-52 at their size, the edges and the middle its texels 24-28 stretched round the w x h middle; the texture's
+    texels past 52 (dark, see-through) are never drawn. */
 function DecoredFrame({ label }: { label: UIDecoredLabel }) {
   const b = label.frameBox()
   if (!b || b.alpha <= 0) return null
+  const url = `url(${urlOf(b.tex.img)})`
+  const ds = [0, 24, 24 + b.w],
+    dl = [24, b.w, 24],
+    es = [0, 24, 24 + b.h],
+    el = [24, b.h, 24]
+  const ss = [0, 24, 28],
+    sl = [24, 4, 24]
+  const pieces: ReactNode[] = []
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++) {
+      if (dl[c] <= 0 || el[r] <= 0) continue
+      const kx = dl[c] / sl[c],
+        ky = el[r] / sl[r]
+      pieces.push(
+        <div
+          key={r * 3 + c}
+          className="piece"
+          style={{
+            left: ds[c],
+            top: es[r],
+            width: dl[c],
+            height: el[r],
+            backgroundImage: url,
+            backgroundSize: `${b.tex.w * kx}px ${b.tex.h * ky}px`,
+            backgroundPosition: `${-ss[c] * kx}px ${-ss[r] * ky}px`,
+          }}
+        />,
+      )
+    }
   return (
-    <div
-      className="frame"
-      style={{
-        left: b.x,
-        top: b.y,
-        width: Math.max(0, b.w),
-        height: Math.max(0, b.h),
-        borderImageSource: `url(${urlOf(b.tex.img)})`,
-        opacity: Math.min(1, b.alpha),
-      }}
-    />
+    <div className="frame" style={{ left: b.x, top: b.y, opacity: Math.min(1, b.alpha) }}>
+      {pieces}
+    </div>
   )
 }
 
