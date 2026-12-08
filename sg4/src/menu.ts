@@ -30,7 +30,7 @@ import {
 } from './ui.ts'
 import { tr } from './engine/strings.ts'
 import { has } from './archive.ts'
-import { parse, Cur } from './sexp.ts'
+import { additions, parse, Cur } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
 import { KeyBinder } from './keys.ts'
@@ -134,6 +134,18 @@ function setVolume(code: string, v: number) {
   setVolumes(Math.trunc(p.sfx * 100) / 100, Math.trunc(p.music * 100) / 100)
 }
 
+/* The port's "Reset to Defaults" (not in the game, as SG3's): on the options menus, above Back, as Back is; RSET sets the
+   profile's volumes and keys to a new profile's (profiles.ts: resetToDefaults) */
+const RESET = `(Objects
+  (UIMenuTextButton
+    (POSI (position 183 480))
+    (TEXT (text "Reset to Defaults") (scale 0.7) (color 255 200 0))
+    (Data (clickEvent RSET) (regionFromText ))
+  )
+)`
+additions.set('menus/options.txt', RESET)
+additions.set('menus/ingame_options_menu.txt', RESET)
+
 /** the level's values for the HUD (UserInterface 0x48a2e0 reads the level's): set by the level */
 export const hud: { value: ((code: string) => string | undefined) | null } = { value: null }
 
@@ -186,6 +198,11 @@ export class UserInterface extends ObjectsManager implements UIReceiver {
       if (!levs.tutorial()) {
         if (L.file) await L.load(L.file, true)
       } else levs.finishing = Finishing.Asked
+      return
+    } else if (code === 'RSET') {
+      if (prof.player) prof.resetToDefaults(prof.player)
+      const { theLevel } = await import('./game/level.ts')
+      theLevel()?.levs().keysAgain()
       return
     } else if (code === 'INOK') {
       const { theLevel } = await import('./game/level.ts')
@@ -695,6 +712,9 @@ export class Menu extends ObjectsManager implements UIReceiver {
         return
       case 'OPTS':
         await this.load('menus/options.txt', false)
+        return
+      case 'RSET':
+        if (prof.player) prof.resetToDefaults(prof.player)
         return
       case 'OPBA':
         if (prof.player) prof.save(prof.player)

@@ -112,6 +112,16 @@ function read(p: Profile, slot: number, choosing: boolean): boolean {
   return true
 }
 
+/** the port's Reset to Defaults (not in the game): a profile's volumes and keys as a new one's (0x46b3a0: both
+    volumes 1, the default keys), set and saved; its window mode stays */
+export function resetToDefaults(p: Profile) {
+  p.sfx = 1
+  p.music = 1
+  p.keys = [...DEFAULT_KEYS]
+  setVolumes(p.sfx, p.music)
+  save(p)
+}
+
 /** 0x46af60 */
 export function save(p: Profile) {
   const l = [String(p.id), p.name, p.fullscreen ? '1' : '0', String(p.music), String(p.sfx)]
