@@ -9,13 +9,23 @@ import react from '@vitejs/plugin-react'
 const GAMES = ['sg1', 'sg2', 'sg2.5', 'sg3', 'sg4']
 const ROOT = import.meta.dirname
 
-// The help pages are the games' own files, encoded as windows-1252. Static hosts such as GitHub Pages send html as
-// utf-8 and can't be told otherwise, so their few non-ASCII characters (©, ®, ’, no-break space) would show as �.
-// The files in <game>/assets/help/ stay as the games shipped them; what's served (dev) and written (build) has each
-// non-ASCII character replaced by its numeric character reference, which leaves the pages pure ASCII.
-const windows1252 = new TextDecoder('windows-1252')
+// The help pages are the games' own files, each in its own encoding: SG1 to SG3's windows-1252 (most saying so in a
+// <meta>, the rest saying nothing, which a browser reads as windows-1252 too), SG4's utf-8 (saying so, one with a byte
+// order mark as well). Static hosts such as GitHub Pages send html as utf-8 and can't be told otherwise, and that
+// header outranks a page's <meta>, so a windows-1252 page's few non-ASCII characters (©, ®, ’, no-break space) would
+// show as �. The files in <game>/assets/help/ stay as the games shipped them; what's served (dev) and written (build)
+// is each page read in its own encoding (a byte order mark's, else its <meta>'s, else windows-1252) with every
+// non-ASCII character replaced by its numeric character reference, which leaves the pages pure ASCII, the same read
+// in any encoding.
+function helpPageEncoding(bytes: Uint8Array) {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return 'utf-8'
+  // as a browser looks for a <meta> declaration: in the first 1024 bytes
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 1024))
+  const m = /<meta\b[^>]*\bcharset\s*=\s*["']?([\w.:-]+)/i.exec(head)
+  return m?.[1].toLowerCase() ?? 'windows-1252'
+}
 function asciiHelpPage(bytes: Uint8Array) {
-  return windows1252.decode(bytes).replace(/[\u0080-\u{10ffff}]/gu, c => `&#${c.codePointAt(0)};`)
+  return new TextDecoder(helpPageEncoding(bytes)).decode(bytes).replace(/[\u0080-\u{10ffff}]/gu, c => `&#${c.codePointAt(0)};`)
 }
 const isHelpPage = (rel: string) => /^help\/[^/]+\.htm$/.test(rel)
 
