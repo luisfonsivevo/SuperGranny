@@ -73,7 +73,7 @@ export abstract class Effect {
     const t = this.granny.chunk<TextRenderChunk>('TEXT')
     if (t) {
       t.text = String(Math.trunc(Math.ceil(this.timer)))
-      t.shiftY = 0 <= f(this.granny.pos()!.y - 40) ? -40 : 20
+      t.shiftY = 0 <= this.granny.pos()!.y - 40 ? -40 : 20
     }
     return 0 < this.timer
   }
@@ -333,8 +333,8 @@ class ShoppingBagEffect extends Effect {
   }
 }
 
-/** GrandmaJackhammerPowerup (0x46c0f0, update 0x46dc20): ACTV digs down (DIG2 to the land under her feet; a bridge
-    under her shakes her), "jackhammer_dig", busy while held */
+/** GrandmaJackhammerPowerup (0x46c0f0, update 0x46dc20): ACTV digs down (DIG2 to what is under her feet, which, unless
+    it is a Bridge, pulls her towards its middle), "jackhammer_dig", busy while held */
 class JackhammerEffect extends Effect {
   digging = false // +0x10
   constructor(g: Granny, p: Powerup) {
@@ -361,7 +361,8 @@ class JackhammerEffect extends Effect {
       const msgs = g.man.system<MessageSystem>('MSGS')!
       if (o.creator === 'Land' || o.creator === 'WaterLand') o.digger = g
       msgs.post(o as unknown as Receiver, 'DIG2', 0)
-      if (o.creator.includes('Bridge')) {
+      // 0x42acd0 is a not-equal test: what is not a Bridge pulls her towards its middle
+      if (o.creator !== 'Bridge') {
         const op = o.pos()!
         const k = f((op.x - p.x) * 0.03125)
         n.ax = f(12900 * k)
