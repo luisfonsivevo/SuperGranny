@@ -179,8 +179,8 @@ export class BaseCharacter extends BaseMovable {
           const coli = this.man.system<CollisionsSystem>('COLI')!
           let toL = false,
             toR = false
-          if (this.L && !this.U && !this.D) toL = coli.at(p.x - 32, p.y).some(o => o.canClimbOn)
-          if (this.R && !this.U && !this.D) toR = coli.at(p.x + 32, p.y).some(o => o.canClimbOn)
+          if (this.L && !this.U && !this.D) toL = coli.at(f(p.x - 32), p.y).some(o => o.canClimbOn)
+          if (this.R && !this.U && !this.D) toR = coli.at(f(p.x + 32), p.y).some(o => o.canClimbOn)
           if ((this.pL || (this.L && toL)) && !this.R && this.side === StepOff.None && !this.busy) {
             n.vx = 0
             this.side = StepOff.Left
