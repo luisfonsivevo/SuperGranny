@@ -590,8 +590,7 @@ export class Dog extends Enemy {
     if (l)
       for (let i = 1; i < l.length; i++) {
         const e = l[i]
-        if (Array.isArray(e) && typeof e[0] === 'string' && e[0].slice(1) === 'runSpeed'.slice(1) && e[0].length === 8)
-          this.runSpeed = f(parseFloat(String(e[1] ?? '0')) || 0)
+        if (Array.isArray(e) && e[0] === 'runSpeed') this.runSpeed = f(parseFloat(String(e[1] ?? '0')) || 0)
       }
     this.walkSpeed = this.moveSpeed
   }
