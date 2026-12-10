@@ -432,11 +432,12 @@ export class Conveyour extends BaseCollidable {
     }
     let hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
     let hx = v.x <= 0 ? -f(Math.abs(m.x0) + Math.abs(oc.x1)) : f(Math.abs(m.x1) + Math.abs(oc.x0))
-    let rx = v.x / hx
-    rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+    // as solid's (0x43c380): the ratios floats, less (or plus) 0.1 as a float
+    let rx = f(v.x / hx)
+    rx = f(rx >= 0 ? rx - 0.10000000149011612 : rx + 0.10000000149011612)
     const on = o.newt()
-    if (Math.abs(rx) <= Math.abs(v.y / hy)) {
-      if (Math.abs(hx - v.x) <= 1) return
+    if (Math.abs(rx) <= Math.abs(f(v.y / hy))) {
+      if (Math.abs(f(hx - v.x)) <= 1) return
       hy = f(hy - v.y)
       hx = 0
       if (on) on.vy = 0
