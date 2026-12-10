@@ -1091,12 +1091,13 @@ export class Crate extends BaseMovable {
     }
     let hy = v.y >= 0 ? f(Math.abs(mc.y0) + Math.abs(oc.y1)) : -f(Math.abs(mc.y1) + Math.abs(oc.y0))
     let hx = v.x <= 0 ? -f(Math.abs(mc.x0) + Math.abs(oc.x1)) : f(Math.abs(mc.x1) + Math.abs(oc.x0))
-    let rx = v.x / hx
-    rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+    // as solid's (0x43c380): the ratios floats, less (or plus) 0.1 as a float
+    let rx = f(v.x / hx)
+    rx = f(rx >= 0 ? rx - 0.10000000149011612 : rx + 0.10000000149011612)
     const on = o.newt()!,
       mine = this.newt()!
-    if (Math.abs(rx) <= Math.abs(v.y / hy)) {
-      if (Math.abs(hx - v.x) <= f(Math.abs(on.vx) * 0.03333333507180214 + 1)) return
+    if (Math.abs(rx) <= Math.abs(f(v.y / hy))) {
+      if (Math.abs(f(hx - v.x)) <= Math.abs(on.vx) * 0.03333333507180214 + 1) return
       hy = f(hy - v.y)
       hx = 0
       if (0 < v.y * on.vy) on.vy = 0
@@ -1106,7 +1107,7 @@ export class Crate extends BaseMovable {
           mine.vy = 0
           return
         }
-        if (f(f(mc.y1 + mc.pos.y) - f(oc.pos.y + oc.y0)) <= 16) return
+        if (f(mc.y1 + mc.pos.y) - f(oc.pos.y + oc.y0) <= 16) return
         op.y = f(f(mc.y0 + mc.pos.y) - oc.y1)
       } else {
         ;(o as BaseMovable).landed = true
@@ -1123,8 +1124,8 @@ export class Crate extends BaseMovable {
     } else {
       const pushing = on.lastMoveX + on.lastVx
       if (this.wasLandedU && !notGranny && (pushing <= 0 || !mc.rightWas) && (0 <= pushing || !mc.leftWas)) {
-        mp.x = v.x <= 0 ? f(f(oc.pos.x + oc.x0) - Math.abs(mc.x1)) : f(f(Math.abs(mc.x0) + oc.pos.x) + oc.x1)
-        if (on.friction < this.pushFriction && 0 <= f(pushing * v.x)) on.friction = this.pushFriction
+        mp.x = v.x <= 0 ? f(f(oc.pos.x + oc.x0) - Math.abs(mc.x1)) : f(Math.abs(mc.x0) + f(oc.pos.x + oc.x1))
+        if (on.friction < this.pushFriction && 0 <= pushing * v.x) on.friction = this.pushFriction
         if (Math.abs(on.vx) < Math.abs(mine.vx)) return
         mine.vx = on.vx
         return
@@ -1165,7 +1166,7 @@ export class Crate extends BaseMovable {
     else s.anim.play('move', true, false)
     if (this.top !== null && this.ladder === null) {
       n.vy = 0
-      p.y = f(Math.floor(p.y / 32) * 32 + Math.abs(c.y1))
+      p.y = f(Math.floor(f(p.y / 32)) * 32 + Math.abs(c.y1))
     }
     this.wasLandedU = this.landed
     if (!this.movableUpdate()) {
