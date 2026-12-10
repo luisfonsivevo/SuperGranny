@@ -324,7 +324,7 @@ export class AIMouseChunk extends AIFollowerChunk {
   override think(dt: number) {
     const p = this.obj!.chunk<PositionChunk>('POSI')!
     this.time = f(this.time - dt)
-    if (!(0 <= this.time) || !(3 <= Math.abs(p.x - p.x0))) letGo(this)
+    if (!(0 <= this.time) || !(3 <= Math.abs(f(p.x - p.x0)))) letGo(this)
     if (this.cat) {
       this.tx = p.x0
       this.ty = p.y0
