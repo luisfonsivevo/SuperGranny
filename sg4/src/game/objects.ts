@@ -39,6 +39,10 @@ type V = (o: GameObj, v: Vec, theirs: CollisionChunk, mine: CollisionChunk) => v
 
 export class GameObj extends GameObject {
   override readonly cls: string = 'Object'
+  /** +0x3c: a switch can reach it: the level keeps those (0x4543e0 as it is added, 0x450720 as it goes), and a switch's
+      message to a class goes to those of them of it (0x4510a0). Set by Bridge, Cage, Conveyour, CounterBalance and
+      LightSwitch's ctors, and a Door's switchId (0 or more: 0x43e8b0) */
+  switchable = false
   /* the visits (vtable slots 7..29), each given the visitor, its position less ours, its chunk, ours */
   v6: V = () => {}
   v7: V = (o, v, t, m) => this.v12(o, v, t, m)
@@ -402,6 +406,7 @@ export class MonkeyBars extends BaseCollidable {
     round ("left" / "right") */
 export class Conveyour extends BaseCollidable {
   override readonly cls: string = 'Conveyour'
+  override switchable = true
   rollSpeed = 0 // +0x48
   switchId = 1 // +0x4c
   override loadData(l: SList | null) {
@@ -454,6 +459,7 @@ export class Conveyour extends BaseCollidable {
     held at its place; SWCH with its switchId opens it ("opening", once), and then it is gone */
 export class Cage extends BaseCollidable {
   override readonly cls: string = 'Cage'
+  override switchable = true
   opened = false // +0x48
   opening = false // +0x49
   switchId = 1 // +0x4c
@@ -514,7 +520,7 @@ export class Switch extends GameObj {
   }
   /** 0x4510a0 */
   send() {
-    for (const o of [...this.man.objects]) if (o.creator === this.className) o.message('SWCH', this.switchNo)
+    sendTo(this, this.className, 'SWCH', this.switchNo)
   }
 }
 /** PressSwitch (v7 / v10 0x43d970, update 0x4415f0): pressed by a movable or a granny each update she is on it (SWCH
@@ -575,7 +581,11 @@ export class Door extends BaseCollidable {
   open = false // +0x48
   switchId = 1 // +0x4c
   override loadData(l: SList | null) {
-    for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
+    for (const [k, c] of data(l))
+      if (k === 'switchId') {
+        this.switchId = int(c)
+        this.switchable = this.switchId >= 0
+      }
   }
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v19')(this, o, v, t, m)
@@ -1346,6 +1356,7 @@ export class Elevator extends MovingTile {
     those of that group go down, the others up (30 a second), each till its extent ("counterbalance") */
 export class CounterBalance extends MovingTile {
   override readonly cls: string = 'CounterBalance'
+  override switchable = true
   group = CounterGroup.A // +0x68
   no = 1 // +0x6c (its id)
   up = false // +0x70
@@ -1407,7 +1418,7 @@ export class CounterBalance extends MovingTile {
 
 /** 0x4510a0: a message to the level's objects of a class */
 export function sendTo(from: GameObject, cls: string, code: string, param: unknown) {
-  for (const o of [...from.man.objects]) if (o.creator === cls) o.message(code, param)
+  for (const o of [...from.man.objects]) if ((o as GameObj).switchable && o.creator === cls) o.message(code, param)
 }
 
 /** LightSwitch (LoadData 0x43fc50, message 0x43fd40, update 0x43df40, v10 0x4427e0): a granny going through one (her
@@ -1416,6 +1427,7 @@ export function sendTo(from: GameObject, cls: string, code: string, param: unkno
     "  ON" ("turn_on", then "on") */
 export class LightSwitch extends GameObj {
   override readonly cls: string = 'LightSwitch'
+  override switchable = true
   touching = false // +0x44
   touchingWas = false // +0x45
   left = false // +0x46
@@ -1474,6 +1486,7 @@ export class LightSwitch extends GameObj {
     "shrink_second", "shrink"), a piece at a time. Solid (and walked on) only while held */
 export class Bridge extends BaseCollidable {
   override readonly cls: string = 'Bridge'
+  override switchable = true
   pressed = false // +0x48
   pressedWas = false // +0x49
   growing = false // +0x4a
