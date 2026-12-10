@@ -526,7 +526,9 @@ export class Enemy extends BaseCharacter {
       let best = 1e9
       for (const g of levs.grannies) {
         const gp = g.chunk<PositionChunk>('POSI')!
-        const d = f(Math.sqrt(f(f((gp.y - p.y) ** 2) + f((gp.x - p.x) ** 2))))
+        const dx = f(gp.x - p.x),
+          dy = f(gp.y - p.y)
+        const d = f(Math.sqrt(f(dy * dy + dx * dx)))
         if (d < best) {
           best = d
           target = g
@@ -557,7 +559,9 @@ export class Enemy extends BaseCharacter {
       }
       if (this.lastTarget !== target) this.newTarget = true
       const p = this.pos()!
-      const d = f(Math.sqrt(f(f((tp.y - p.y) ** 2) + f((tp.x - p.x) ** 2))))
+      const dx = f(tp.x - p.x),
+        dy = f(tp.y - p.y)
+      const d = f(Math.sqrt(f(dy * dy + dx * dx)))
       if (d < 175 && !(0 < this.gone) && !(0 < this.spawnTime) && this.name !== 'RegularMouse' && !this.held) {
         if (this.warned !== target) this.warnPending = true
       } else this.warned = null
@@ -660,7 +664,9 @@ export class Punk extends Enemy {
     let d = 100000
     if (levs.granny) {
       const gp = levs.granny.chunk<PositionChunk>('POSI')!
-      d = f(Math.sqrt(f(f((gp.x - p.x) * (gp.x - p.x)) + f((gp.y - p.y) * (gp.y - p.y)))))
+      const dx = f(gp.x - p.x),
+        dy = f(gp.y - p.y)
+      d = f(Math.sqrt(f(dx * dx + dy * dy)))
     }
     this.dance = f(this.dance - dt)
     if (1.5 < this.dance && this.dance < 2 && d < 175 && !this.held) {
