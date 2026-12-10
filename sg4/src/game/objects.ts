@@ -10,6 +10,7 @@
    Grandma collide v10; Cat collide v8, collided-by v23. */
 import { GameObject } from '../engine/objects.ts'
 import type { Chunk } from '../engine/objects.ts'
+import { atDepth } from '../engine/gfx.ts'
 import {
   CollisionsSystem,
   CollisionChunk,
@@ -1017,7 +1018,8 @@ export class Tutorial extends GameObj {
   }
   override draw() {
     if (!this.shown) return
-    for (const a of this.arrows) drawFrame(this.arrow, a.x, a.y, 0, 1, 1, 1, 0, 0xffffff)
+    // at depth 50 (0x4f5610)
+    for (const a of this.arrows) atDepth(50, () => drawFrame(this.arrow, a.x, a.y, 0, 1, 1, 1, 0, 0xffffff))
   }
 }
 

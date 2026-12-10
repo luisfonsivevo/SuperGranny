@@ -15,6 +15,7 @@ import { BaseMovable, GameObj } from './objects.ts'
 import { AIChunk } from './physics.ts'
 import { pickup, type Effect, type Granny, type Powerup } from './powerups.ts'
 import { mouse } from '../engine/input.ts'
+import { atDepth } from '../engine/gfx.ts'
 import type { GameObject } from '../engine/objects.ts'
 import type { SList } from '../sexp.ts'
 import { AIFlag, Facing, StepOff } from './codes.ts'
@@ -212,7 +213,8 @@ export class BaseCharacter extends BaseMovable {
           dy = f((this.sideY - p.y) * 0.03125)
         const s = this.sprite()
         const a = s.anim.set?.anims.get('ladder_side_l')
-        const dur = a ? a.frames.length / a.fps : 0.5
+        // the animation's length as the file's reading keeps it (0x47b880: 1 / fps times its frames, a float)
+        const dur = a ? f((1 / a.fps) * a.frames.length) : 0.5
         const dir = dx < 0 ? -1 : 1
         const done = (this.side === StepOff.Left && dx >= 0) || (this.side === StepOff.Right && dx <= 0)
         if (s.anim.ended()) this.play('ladder_side_last', true, false)
@@ -308,8 +310,8 @@ export class BaseCharacter extends BaseMovable {
     const bc = o.coli()!
     if (!m.canMonkeyWalk) return
     const top = f(bc.pos.y + bc.y0)
-    const d = f(top - f(m.pos.y + m.y0))
-    if (-3 < d && d < 1 && this.D) this.pos()!.y = f(f(top + 3) - m.y0)
+    const d = f(top - (m.pos.y + m.y0))
+    if (-3 < d && d < 1 && this.D) this.pos()!.y = f(top + 3 - m.y0)
   }
   /** 0x42a5b0 */
   override v28 = () => {
