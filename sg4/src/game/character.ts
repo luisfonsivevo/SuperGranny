@@ -506,7 +506,7 @@ export class Grandma extends BaseCharacter {
   }
   /** 0x42f6c0 (its dig): the tile below beside her, on her facing's side, dug while the key is held, when it can be
       dug (canDig1) and nothing solid that cannot be dug under is beside her there; else her "cannot dig" sound */
-  private dig() {
+  private dig(): boolean {
     const p = this.pos()!,
       c = this.coli()!
     const coli = this.man.system<CollisionsSystem>('COLI')!
@@ -537,19 +537,20 @@ export class Grandma extends BaseCharacter {
       if (!best) {
         if (this.act && !this.actWas) say(who + '_cannotdig')
       } else if (!this.actWas) say(who + '_cannotdig_rock')
-      return
+      return false
     }
     // something solid that cannot be dug under beside her there: the plain "cannot dig" as above (still digging)
     if (sx < 25 && cy < 17 && sx >= 0 && cy >= 0)
       for (const o of coli.cell(sx, cy))
         if (!o.helper && o.solid && !o.canDigUnder) {
           if (this.act && !this.actWas) say(who + '_cannotdig')
-          return
+          return false
         }
     ;(best.obj as { digger?: GameObject }).digger = this
     this.man.system<MessageSystem>('MSGS')!.post(best.obj, 'DIG1', 0)
     this.busy = true
     this.play('dig', true, true)
+    return true
   }
   override update(dt: number): boolean | Promise<boolean> {
     const levs = this.man.system<import('./levelsystem.ts').LevelSystem>('LEVS')!
@@ -599,7 +600,9 @@ export class Grandma extends BaseCharacter {
       this.digging = false
       this.chunk<SpriteRenderChunk>('SPRT', 'GARR')?.anim.play('hidden', true, true)
     }
-    if (this.digging) this.dig()
+    // a dig not started this update frees her if the key was down the update before (0x42fdb9)
+    const dug = this.digging && this.dig()
+    if (!dug && this.actWas) this.busy = false
     this.actWas = this.act
     this.act = this.use = false
     const died = this.movableUpdate() ? null : levs.grannyDied(this)
