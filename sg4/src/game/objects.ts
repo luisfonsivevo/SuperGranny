@@ -203,9 +203,9 @@ export class Land extends BaseCollidable {
       msgs.post(o as unknown as Receiver, 'BURY', 0)
     }
     const within =
-      f(m.y0 + m.pos.y) <= f(theirs.y0 + theirs.pos.y + 3) &&
+      m.y0 + m.pos.y <= theirs.y0 + theirs.pos.y + 3 &&
       theirs.y1 + theirs.pos.y - 3 <= m.y1 + m.pos.y &&
-      f(m.x0 + m.pos.x) <= f(theirs.x0 + theirs.pos.x + 13) &&
+      m.x0 + m.pos.x <= theirs.x0 + theirs.pos.x + 13 &&
       theirs.x1 + theirs.pos.x - 13 <= m.x1 + m.pos.x
     if (0 < this.timer && within) {
       const mp = this.pos()!,
@@ -290,7 +290,7 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
     op = o.pos()!
   if (inside(m, oc)) {
     // within it: put on its top
-    op.y = f(m.pos.y + m.y0 - oc.y1)
+    op.y = f(f(m.pos.y + m.y0) - oc.y1)
     return
   }
   const hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
@@ -302,8 +302,8 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
     mine = self.newt()
   let dx = 0,
     dy = 0
-  if (Math.abs(rx) <= Math.abs(v.y / hy)) {
-    if (Math.abs(hx - v.x) <= 1) return
+  if (Math.abs(rx) <= Math.abs(f(v.y / hy))) {
+    if (Math.abs(f(hx - v.x)) <= 1) return
     dy = f(hy - v.y)
     if (on) on.vy = 0
     if (v.y > 0) {
@@ -333,9 +333,9 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
 export function inside(a: CollisionChunk, b: CollisionChunk) {
   const k = 3
   return (
-    f(a.y0 + a.pos.y) <= f(b.y0 + b.pos.y + k) &&
+    a.y0 + a.pos.y <= b.y0 + b.pos.y + k &&
     b.y1 + b.pos.y - k <= a.y1 + a.pos.y &&
-    f(a.x0 + a.pos.x) <= f(b.x0 + b.pos.x + k) &&
+    a.x0 + a.pos.x <= b.x0 + b.pos.x + k &&
     b.x1 + b.pos.x - k <= a.x1 + a.pos.x
   )
 }

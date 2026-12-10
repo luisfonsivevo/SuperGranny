@@ -82,7 +82,9 @@ export class AIFollowerChunk extends AIChunk {
       if (L) left()
       if (R) right()
     } else {
-      const d = f(Math.sqrt(f(f((y - this.wy) * (y - this.wy)) + f((x - this.wx) * (x - this.wx)))))
+      const dx = f(x - this.wx),
+        dy = f(y - this.wy)
+      const d = f(Math.sqrt(f(dy * dy + dx * dx)))
       if (d < 8 || this.wx < 0) {
         const c = ix(Math.trunc(x / W), Math.trunc(y / H))
         this.wx = f((parent[c * 2] + 0.5) * W)
