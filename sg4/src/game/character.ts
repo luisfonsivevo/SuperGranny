@@ -389,7 +389,8 @@ export class Grandma extends BaseCharacter {
       if (t < this.activeTime) {
         let al = f((1 - (this.activeTime - t) * 5) * 0.30000001192092896)
         if (!(0 <= al)) al = 0
-        if (0 < al) drawFrame(a, x, y, 0, al, scale, 1, 0, 0xffffff)
+        // at depth 8 (0x4f42f0)
+        if (0 < al) atDepth(8, () => drawFrame(a, x, y, 0, al, scale, 1, 0, 0xffffff))
       }
     }
   }
