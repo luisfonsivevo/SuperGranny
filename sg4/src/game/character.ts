@@ -662,7 +662,7 @@ export class Cat extends BaseCharacter {
   ai() {
     return this.chunk<AICatChunk>('AISY')!
   }
-  /** 0x42aa10: where it starts (its own entries' position) */
+  /** 0x42aa10: where it starts (its own entries' position), and its moveSpeed up to 10% more or less at random */
   override loadData(l: SList | null) {
     super.loadData(l)
     const p = this.pos()
