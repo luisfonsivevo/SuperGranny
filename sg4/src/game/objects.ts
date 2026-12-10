@@ -624,14 +624,14 @@ export class Door extends BaseCollidable {
     }
     const p = t.pos,
       w = f(t.x1 - t.x0),
-      h = f(f(t.y1 - t.y0) - 2),
+      h = f(t.y1 - t.y0 - 2),
       y = f(p.y + t.y0)
     const coli = this.man.system<CollisionsSystem>('COLI')!
     if (0 < v.x && free(coli, f(f(f(m.pos.x + m.x1) + 1)), y, w, h)) {
       p.x = f(f(m.pos.x + m.x1) - t.x0)
       return
     }
-    if (!free(coli, f(f(f(m.pos.x + m.x0) - w) - 1), y, w, h)) {
+    if (!free(coli, f(f(m.pos.x + m.x0) - (t.x1 - t.x0) - 1), y, w, h)) {
       solid(this, o, v, t, m)
       return
     }
