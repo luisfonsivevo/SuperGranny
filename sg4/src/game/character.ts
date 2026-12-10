@@ -726,11 +726,15 @@ export class Cat extends BaseCharacter {
 export class AICatChunk extends AIChunk {
   target: BaseCharacter | null = null // +0x24
   timer = -1 // +0x2c
-  turnTime = 0 // +0x30
+  turnTime = -1 // +0x30
   offset = 0 // +0x34
   facing = Facing.Left // +0x38
   aligned = false // +0x39
   active = true // +0x3a
+  /** 0x4266c0: the granny it follows removed, it follows nobody */
+  override removed(o: GameObject) {
+    if (o === this.target) this.target = null
+  }
   override think(dt: number) {
     if (!this.active) return
     const cat = this.obj as BaseCharacter
