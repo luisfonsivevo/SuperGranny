@@ -670,6 +670,8 @@ export class Cat extends BaseCharacter {
       this.startX = p.x
       this.startY = p.y
     }
+    const r = rand() % 1000
+    this.moveSpeed = f(((r / 1000) * 0.20000000298023224 - 0.10000000149011612) * this.moveSpeed + this.moveSpeed)
   }
   /** 0x42d620: after its fall or its death, a cat is back where it started, following no one; in the cat door it
       plays "exit" and then is gone */
