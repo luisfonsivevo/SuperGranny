@@ -920,6 +920,9 @@ export class Bat extends BaseCharacter {
   override v28 = () => {
     this.turned = true
   }
+  /** 0x427ee0: what it meets is visited through +0x14, which no object handles: nothing stops or holds it (a wall
+      only turns it, through its v28) */
+  override collide() {}
   override v10 = (o: GameObj, _v: Vec, t: CollisionChunk) => {
     const g = o as GameObj & { powerup: Effect | null; bars: boolean; landed: boolean; wasStanding: boolean }
     if (g.powerup && g.powerup.kind() === 'ATOM') return
