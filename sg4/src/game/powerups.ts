@@ -556,7 +556,7 @@ export class FxPulseScale extends GameObj {
     const s = this.target?.chunk<SpriteRenderChunk>('SPRT')
     if (0 < this.timer) {
       const k = f((this.time - this.timer) / this.time)
-      if (s) s.scale = f(f(k + k) * f(1 - k) + 1)
+      if (s) s.scale = f((k + k) * (1 - k) + 1)
       return true
     }
     if (s) s.scale = 1
