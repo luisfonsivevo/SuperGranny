@@ -203,10 +203,10 @@ export class Land extends BaseCollidable {
       msgs.post(o as unknown as Receiver, 'BURY', 0)
     }
     const within =
-      f(m.y0 + m.pos.y) <= f(f(theirs.y0 + theirs.pos.y) + 3) &&
-      f(f(theirs.y1 + theirs.pos.y) - 3) <= f(m.y1 + m.pos.y) &&
-      f(m.x0 + m.pos.x) <= f(f(theirs.x0 + theirs.pos.x) + 13) &&
-      f(f(theirs.x1 + theirs.pos.x) - 13) <= f(m.x1 + m.pos.x)
+      f(m.y0 + m.pos.y) <= f(theirs.y0 + theirs.pos.y + 3) &&
+      theirs.y1 + theirs.pos.y - 3 <= m.y1 + m.pos.y &&
+      f(m.x0 + m.pos.x) <= f(theirs.x0 + theirs.pos.x + 13) &&
+      theirs.x1 + theirs.pos.x - 13 <= m.x1 + m.pos.x
     if (0 < this.timer && within) {
       const mp = this.pos()!,
         op = o.pos()!
