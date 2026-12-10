@@ -7,7 +7,7 @@ import { CollisionChunk, CollisionsSystem, PositionChunk } from '../engine/syste
 /** NewtonSystemChunk: velocity, the frame's acceleration and move, friction */
 export class NewtonChunk extends Chunk {
   pos!: PositionChunk // +0x20
-  useGravity = false // +0x24
+  useGravity = true // +0x24 (the ctor 0x44d8f0 sets it)
   gravity = true // +0x25: gravity this update (useGravity again after it)
   gravityWas = true // +0x26
   vx = 0 // +0x28
