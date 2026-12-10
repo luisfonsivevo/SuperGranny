@@ -678,19 +678,23 @@ export class TextRenderSystem extends System {
 
 export type { GameObject }
 
-/** 0x4327d0: the others' chunks in the cells a rectangle covers (x, y its top left), as the cells list them */
+/** 0x4327d0: the others' chunks (not disabled) in the cells a rectangle covers (x, y its top left), each once, as the
+    cells list them; what is in a cell is taken whatever its box (the callers test boxes themselves, or not) */
 export function inRect(coli: CollisionsSystem, x: number, y: number, w: number, h: number) {
   const cl = (v: number, hi: number) => Math.min(hi, Math.max(0, v))
-  const x0 = cl(Math.trunc(Math.floor(x / CELL)), 24),
-    x1 = cl(Math.trunc(Math.floor((x + w) / CELL)), 24),
-    y0 = cl(Math.trunc(Math.floor(y / CELL)), 16),
-    y1 = cl(Math.trunc(Math.floor((y + h) / CELL)), 16)
+  const x0 = cl(Math.trunc(Math.floor(fl(x / CELL))), 24),
+    x1 = cl(Math.trunc(Math.floor(fl((x + w) / CELL))), 24),
+    y0 = cl(Math.trunc(Math.floor(fl(y / CELL))), 16),
+    y1 = cl(Math.trunc(Math.floor(fl((y + h) / CELL))), 16)
+  // each chunk's mark (+0x41) cleared over the cells, then set as it is taken
+  const seen = new Set<CollisionChunk>()
   const out: CollisionChunk[] = []
   for (let cx = x0; cx <= x1; cx++)
     for (let cy = y0; cy <= y1; cy++)
-      for (const c of coli.cell(cx, cy)) {
-        const p = c.pos
-        if (!c.disabled && c.x0 + p.x <= x + w && x <= c.x1 + p.x && c.y0 + p.y <= y + h && y <= c.y1 + p.y) out.push(c)
-      }
+      for (const c of coli.cell(cx, cy))
+        if (!c.disabled && !seen.has(c)) {
+          seen.add(c)
+          out.push(c)
+        }
   return out
 }

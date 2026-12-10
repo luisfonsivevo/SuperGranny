@@ -739,11 +739,12 @@ export class AICatChunk extends AIChunk {
       c = cat.coli()!
     const coli = cat.man.system<CollisionsSystem>('COLI')!
     this.timer = f(this.timer - dt)
-    const bx = p.x + c.x0 + 4,
-      bw = c.x1 - c.x0 - 8
+    // the rectangles' sides floats (0x426ac0)
+    const bx = f(f(p.x + c.x0) + 4),
+      bw = f(c.x1 - c.x0 - 8)
     let onLadder = false,
       downOnly = false
-    for (const o of inRect(coli, bx, p.y + c.y0 + 1, bw, c.y1 - c.y0))
+    for (const o of inRect(coli, bx, f(f(p.y + c.y0) + 1), bw, f(c.y1 - c.y0 - 2)))
       if (o.ai & AIFlag.Climb) {
         onLadder = true
         downOnly = (o.ai & AIFlag.DownOnly) !== 0
@@ -751,7 +752,7 @@ export class AICatChunk extends AIChunk {
       }
     let ladderBelow = false,
       groundBelow = false
-    for (const o of inRect(coli, bx, p.y + c.y1 + 10, bw, c.y1 - c.y0 - 20)) {
+    for (const o of inRect(coli, bx, f(f(p.y + c.y1) + 10), bw, f(c.y1 - c.y0 - 20))) {
       if (o.helper) continue
       if (o.ai & AIFlag.Climb) {
         ladderBelow = true

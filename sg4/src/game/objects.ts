@@ -653,9 +653,14 @@ export class Gate extends Door {
     return true
   }
 }
-/** 0x433cc0: nothing solid (that others collide with, not a helper) in the rectangle */
+/** 0x433cc0: nothing solid (not a helper) that others collide with meeting the rectangle (a box at x, y of w by h that
+    collides: 0x4319b0) among the cells' chunks */
 function free(coli: CollisionsSystem, x: number, y: number, w: number, h: number) {
-  for (const c of inRect(coli, x, y, w, h)) if (!c.helper && c.solid && c.othersCollide) return false
+  for (const c of inRect(coli, x, y, w, h)) {
+    if (c.helper || !c.solid || !c.othersCollide) continue
+    const p = c.pos
+    if (c.y0 + p.y <= y + h && y <= c.y1 + p.y && c.x0 + p.x <= x + w && x <= c.x1 + p.x) return false
+  }
   return true
 }
 
