@@ -903,6 +903,11 @@ export class CatExit extends GameObj {
 export class GrandmaExit extends GameObj {
   override readonly cls: string = 'GrandmaExit'
   open = false // +0x44
+  /** 0x440200 */
+  override loadData() {
+    const s = this.chunk<SpriteRenderChunk>('SPRT')!
+    s.when(() => s.anim.play('idle', true, true))
+  }
   /** 0x4402a0: open, it grows into its "active" animation and its second sprite points at it; shut, "idle" */
   setOpen(b: boolean) {
     const s = this.chunk<SpriteRenderChunk>('SPRT')!
