@@ -357,9 +357,14 @@ export class Enemy extends BaseCharacter {
   held = false // +0xba
   knocked = false // +0xbb
   gone = -1 // +0xbc: the time till it is back
-  spawnTime = 0 // +0xc0
+  spawnTime = -1 // +0xc0
   attacker: GameObject | null = null // +0xc4
   pending: Promise<unknown>[] = [animSet('gfx/fx/warp_in.ani'), animSet('gfx/fx/bang.ani')]
+  /** 0x4277f0 */
+  constructor() {
+    super()
+    this.moveSpeed = 800
+  }
   override loadData(l: import('../sexp.ts').SList | null) {
     super.loadData(l)
     const p = this.pos()

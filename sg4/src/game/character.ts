@@ -52,7 +52,7 @@ export class BaseCharacter extends BaseMovable {
   airControl = false // +0x88
   moveSpeed = 0 // +0x8c
   busy = false // +0x90: an animation is playing out
-  busyTime = 0 // +0x94
+  busyTime = -1 // +0x94
   frozen = false // +0x98: takes no intents
   override loadData(l: SList | null) {
     if (!l) return
@@ -321,6 +321,11 @@ export class Grandma extends BaseCharacter {
   override readonly cls: string = 'Grandma'
   powerupKind = '' // +0xa8: her powerup's kind (WATR, DOOR)
   powerup: Effect | null = null // +0xac
+  /** 0x4275b0 */
+  constructor() {
+    super()
+    this.moveSpeed = 1644
+  }
   /** 0x42a600: with the watercan she waters a vine she meets by its "   2" box: it grows, and the watercan is used */
   override v14 = (o: GameObj, _v: Vec, t: CollisionChunk) => {
     const vine = o as GameObj & { growing: boolean; grow(): void }

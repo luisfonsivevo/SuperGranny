@@ -403,7 +403,7 @@ export class MonkeyBars extends BaseCollidable {
 export class Conveyour extends BaseCollidable {
   override readonly cls: string = 'Conveyour'
   rollSpeed = 0 // +0x48
-  switchId = 0 // +0x4c
+  switchId = 1 // +0x4c
   override loadData(l: SList | null) {
     for (const [k, c] of data(l)) {
       if (k === 'rollSpeed') this.rollSpeed = c.num()
@@ -456,7 +456,7 @@ export class Cage extends BaseCollidable {
   override readonly cls: string = 'Cage'
   opened = false // +0x48
   opening = false // +0x49
-  switchId = 0 // +0x4c
+  switchId = 1 // +0x4c
   override loadData(l: SList | null) {
     for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
   }
@@ -500,7 +500,7 @@ export class Cage extends BaseCollidable {
     with its id to the level's objects of its className. */
 export class Switch extends GameObj {
   override readonly cls: string = 'Switch'
-  switchNo = 0 // +0x40 (its id)
+  switchNo = 1 // +0x40 (its id)
   className = '' // +0x44
   pressed = false // +0x64
   override loadData(l: SList | null) {
@@ -573,7 +573,7 @@ export class ToggleSwitch extends Switch {
 export class Door extends BaseCollidable {
   override readonly cls: string = 'Door'
   open = false // +0x48
-  switchId = 0 // +0x4c
+  switchId = 1 // +0x4c
   override loadData(l: SList | null) {
     for (const [k, c] of data(l)) if (k === 'switchId') this.switchId = int(c)
   }
@@ -657,7 +657,7 @@ export class TeleporterTarget extends GameObj {
 }
 export class Teleporter extends TeleporterTarget {
   override readonly cls: string = 'Teleporter'
-  targetId = 0 // +0x4c
+  targetId = -1 // +0x4c
   override loadData(l: SList | null) {
     for (const [k, c] of data(l)) if (k === 'targetId') this.targetId = int(c)
   }
@@ -791,7 +791,7 @@ export class FakeLand extends BaseCollidable {
     through for 10 seconds ("crumbled"), then is back ("idle") */
 export class CrumblingTile extends BaseCollidable {
   override readonly cls: string = 'CrumblingTile'
-  timer = 0 // +0x48
+  timer = -1 // +0x48
   override v12: V = (o, v, t, m) => {
     if (this.timer > 0) return
     this.chunk<SpriteRenderChunk>('SPRT')!.anim.play('crumbling', false, false)
@@ -906,7 +906,7 @@ export class GrandmaExit extends GameObj {
 /** FxParticles (update 0x4048e0): gone when its time (+0x44) is up */
 export class FxParticles extends GameObj {
   override readonly cls: string = 'FxParticles'
-  life = 0 // +0x44
+  life = 1 // +0x44
   override update(dt: number) {
     this.life = f(this.life - dt)
     return 0 < this.life
@@ -943,7 +943,7 @@ export class Tutorial extends GameObj {
   override readonly cls: string = 'Tutorial'
   shown = false // +0x44
   stop = false // +0x47
-  trueTutorial = false // +0x48: the level is a tutorial (its first Tutorial's: dying costs no life, RSTR skips it)
+  trueTutorial = true // +0x48: the level is a tutorial (its first Tutorial's: dying costs no life, RSTR skips it)
   event = '' // +0x4c
   oevents: string[] = [] // +0x50
   arrows: { x: number; y: number }[] = [] // +0x70
@@ -1206,7 +1206,7 @@ export class Background extends GameObj {
 export class MovingTile extends BaseCollidable {
   override readonly cls: string = 'MovingTile'
   horizontal = true // +0x48
-  pause = 0 // +0x50
+  pause = 0.75 // +0x50
   lowX = -1 // +0x54
   lowY = -1 // +0x58
   highX = -1 // +0x5c
@@ -1479,7 +1479,7 @@ export class Bridge extends BaseCollidable {
   growing = false // +0x4a
   shrinking = false // +0x4c
   n = 0 // +0x50
-  switchId = 0 // +0x54
+  switchId = 1 // +0x54
   prefix = '' // +0x58
   dir = 1 // +0x74
   private seg(i: number) {
