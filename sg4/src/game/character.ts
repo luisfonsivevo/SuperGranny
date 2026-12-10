@@ -473,9 +473,11 @@ export class Grandma extends BaseCharacter {
     this.sprite().visible = false
     this.busyTime = 0.4
     this.busy = true
-    const facing = this.pos()!.facing === Facing.Right ? '_r' : '_l'
-    o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(lowerFirst(this.name) + facing, false, true)
     ;(this.man.system('LEVS') as { grannyIn?: (g: GameObject) => void }).grannyIn?.(this)
+    // the exit plays her name's animation, for Granny, Kamila or Mavis
+    const who = this.name === 'Granny' ? 'granny' : this.name === 'Kamila' ? 'kamila' : this.name === 'Mavis' ? 'mavis' : ''
+    const facing = this.pos()!.facing === Facing.Right ? '_r' : '_l'
+    if (who) o.chunk<SpriteRenderChunk>('SPRT')?.anim.play(who + facing, false, true)
   }
   act = false // +0xa0: ACTV this update
   digging = false // +0xa1
