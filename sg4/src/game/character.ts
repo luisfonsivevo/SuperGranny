@@ -518,13 +518,13 @@ export class Grandma extends BaseCharacter {
     const cx = Math.trunc(Math.floor(p.x / CELL)),
       cy = Math.trunc(Math.floor(p.y / CELL))
     const sx = p.facing === Facing.Left ? cx - 1 : cx + 1
-    const px = p.facing === Facing.Left ? p.x + c.x0 - 14 : p.x + c.x1 + 14
+    const px = p.facing === Facing.Left ? f(f(p.x + c.x0) - 14) : f(f(p.x + c.x1) + 14)
     const py = (cy + 1 + 0.5) * CELL
     let best: CollisionChunk | null = null,
       far = 0
     for (const o of coli.at(px, py)) {
       if (o.helper) continue
-      const d = Math.abs(p.x - (o.pos.x + o.x0 + (o.pos.x + o.x1)) * 0.5)
+      const d = Math.abs(f(p.x - f((f(o.pos.x + o.x1) + f(o.pos.x + o.x0)) * 0.5)))
       if (far < d) {
         far = d
         best = o
