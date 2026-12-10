@@ -1184,15 +1184,16 @@ export class Crate extends BaseMovable {
 export function ladderVisit(self: BaseCollidable, o: GameObj, v: Vec, mine: CollisionChunk, oc: CollisionChunk) {
   const ch = o as GameObj & { top: GameObj | null; ladder: GameObj | null }
   const c = o.coli()!
-  const edge = v.y >= 0 ? Math.abs(c.y1) + Math.abs(mine.y0) : Math.abs(c.y0) + Math.abs(mine.y1)
+  const edge = f(v.y >= 0 ? Math.abs(c.y1) + Math.abs(mine.y0) : Math.abs(c.y0) + Math.abs(mine.y1))
   const n = o.newt()
   const d = n ? Math.max(4, f(n.vy * f(1 / 30))) : 1
   let b = false
+  // (0x43e310 also asks that its y's whole part less its y be at most d: always so)
   if (Math.abs(v.x) < 18 && oc.canStandOnLadder) {
     ch.top = self
     b = true
   }
-  if (Math.abs(Math.abs(v.y) - edge) > d) {
+  if (Math.abs(f(Math.abs(v.y) - edge)) > d) {
     if (Math.abs(v.x) < 18 && oc.canClimb) {
       ch.ladder = self
       b = true
