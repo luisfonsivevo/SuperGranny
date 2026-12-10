@@ -235,8 +235,10 @@ export class Rock extends Land {
     } else if (code === 'BLOW') this.dead = true
   }
 }
+/** Ice (0x444ef0): a Rock with friction 1, not 9, so what stands on it alone slides */
 export class Ice extends Rock {
   override readonly cls: string = 'Ice'
+  override friction = 1
 }
 /** SuperRock (message 0x47d350: none): nothing digs or blows it */
 export class SuperRock extends Land {
