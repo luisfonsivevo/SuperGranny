@@ -361,7 +361,7 @@ export class Slide extends Ladder {
     ladderVisit(this, o, v, m, t)
     const n = o.newt()!
     const top = f(m.pos.y + m.y0)
-    if (2 <= t.pos.y + t.y1 - top || n.gravityWas) {
+    if (2 <= f(t.pos.y + t.y1) - top || n.gravityWas) {
       t.top = true
       if (n.vy < 0) n.vy = 0
       if (f(0.1) <= Math.abs(n.vy)) {
@@ -391,10 +391,10 @@ export class MonkeyBars extends BaseCollidable {
     const p = o.pos()!,
       n = o.newt()
     if (!t.canMonkeyWalk) return
-    const d = f(m.pos.y + m.y0 - (t.pos.y + t.y0))
+    const d = f(f(m.pos.y + m.y0) - f(t.pos.y + t.y0))
     if (!(-3 < d && d < 3)) return
     ;(o as GameObj & { bars: boolean }).bars = true
-    p.y = f(m.pos.y + m.y0 + 0.5 - t.y0)
+    p.y = f(f(m.pos.y + m.y0) + 0.5 - t.y0)
     if (n) {
       n.gravity = false
       n.vy = 0
@@ -1244,9 +1244,9 @@ export class MovingTile extends BaseCollidable {
       if (!(Math.abs(gap) < 8)) return
       const mo = o as GameObj & { ladderWas: unknown; barsWas: boolean; landed: boolean }
       const c = this.coli()!
-      if (mo.ladderWas === null && !mo.barsWas) o.pos()!.y = f(f(f(c.pos.y + c.y0) - t.y1) + 1.5)
+      if (mo.ladderWas === null && !mo.barsWas) o.pos()!.y = f(f(c.pos.y + c.y0) - t.y1 + 1.5)
       o.newt()!.vy = 0
-      if (gap < 9) mo.landed = true
+      if (f(t.pos.y + t.y1) - f(m.pos.y + m.y0) < 9) mo.landed = true
     } else if (Math.abs(gap) < 8) solid(this, o, v, t, m)
   }
   override update(dt: number) {
