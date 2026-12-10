@@ -391,10 +391,10 @@ export class MonkeyBars extends BaseCollidable {
     const p = o.pos()!,
       n = o.newt()
     if (!t.canMonkeyWalk) return
-    const d = f(f(m.pos.y + m.y0) - f(t.pos.y + t.y0))
+    const d = f(m.pos.y + m.y0 - (t.pos.y + t.y0))
     if (!(-3 < d && d < 3)) return
     ;(o as GameObj & { bars: boolean }).bars = true
-    p.y = f(f(f(m.pos.y + m.y0) + 0.5) - t.y0)
+    p.y = f(m.pos.y + m.y0 + 0.5 - t.y0)
     if (n) {
       n.gravity = false
       n.vy = 0
@@ -750,7 +750,7 @@ export class Vine extends Ladder {
     playSound('vine_grow')
   }
   override v12: V = (o, v, t, m) => {
-    if (this.growing && v.y <= f(f(this.segments * 1.1) * 32)) ladderVisit(this, o, v, m, t)
+    if (this.growing && v.y <= this.segments * 1.1 * 32) ladderVisit(this, o, v, m, t)
   }
   private segment(n: number) {
     return (this.chunks.get('SPRT') ?? [])[n] as SpriteRenderChunk | undefined
