@@ -935,7 +935,6 @@ export class Collectible extends GameObj {
   /** 0x43fa00: Granny takes it: an FxParticles of gfx/fx/collectible.prt where it was, giving off for 0.1 seconds,
       gone after 3 */
   override v10: V = o => {
-    if (this.dead) return
     this.man.system<LevelSystem>('LEVS')!.collectibleGained(o)
     this.dead = true
     playSound('collectible_gained')
