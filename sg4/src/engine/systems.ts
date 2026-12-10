@@ -12,6 +12,8 @@ import { tr } from './strings.ts'
 import { rand } from './sound.ts'
 import { AIFlag, Blending, Facing, TextAlign } from '../game/codes.ts'
 
+const fl = Math.fround
+
 /** a message receiver (MessageReceiver: its vtable 0) */
 export type Receiver = { message(code: string, param: unknown, from?: unknown): void | Promise<void> }
 
@@ -160,10 +162,10 @@ export class CollisionChunk extends Chunk {
     const p = this.pos
     const cl = (v: number, hi: number) => (v < hi + 1 ? (v < 0 ? 0 : v) : hi)
     return [
-      cl(Math.trunc(Math.floor((this.x0 + p.x) / CELL)), 25),
-      cl(Math.trunc(Math.floor((this.x1 + p.x) / CELL)), 25),
-      cl(Math.trunc(Math.floor((this.y0 + p.y) / CELL)), 17),
-      cl(Math.trunc(Math.floor((this.y1 + p.y) / CELL)), 17),
+      cl(Math.trunc(Math.floor(fl((this.x0 + p.x) / CELL))), 25),
+      cl(Math.trunc(Math.floor(fl((this.x1 + p.x) / CELL))), 25),
+      cl(Math.trunc(Math.floor(fl((this.y0 + p.y) / CELL))), 17),
+      cl(Math.trunc(Math.floor(fl((this.y1 + p.y) / CELL))), 17),
     ]
   }
 }
@@ -220,7 +222,7 @@ export class CollisionsSystem extends System {
     for (const m of this.moving) {
       const p = m.pos
       const n = m.obj.chunk<Chunk & { vx: number; lastMoveX: number; lastVx: number; moveX: number }>('NEWT')
-      if (p.x + m.x0 < 0) {
+      if (fl(p.x + m.x0) < 0) {
         m.left = true
         p.x = -m.x0
         if (n && n.lastMoveX + n.lastVx < 0) {
@@ -228,9 +230,9 @@ export class CollisionsSystem extends System {
           n.moveX = 0
         }
       }
-      if (p.x + m.x1 > 800) {
+      if (fl(p.x + m.x1) > 800) {
         m.right = true
-        p.x = 800 - m.x1
+        p.x = fl(800 - m.x1)
         if (n && n.lastMoveX + n.lastVx > 0) {
           if (n.vx > 0) n.vx = 0
           n.moveX = 0
@@ -243,7 +245,7 @@ export class CollisionsSystem extends System {
           for (let i = 0; i < list.length; i++) {
             const s = list[i]
             if (s === m || s.disabled || !m.meets(s)) continue
-            const v: Vec = { x: s.pos.x - m.pos.x, y: s.pos.y - m.pos.y }
+            const v: Vec = { x: fl(s.pos.x - m.pos.x), y: fl(s.pos.y - m.pos.y) }
             m.obj.collide(s.obj, v, s, m)
             s.obj.collidedBy(m.obj, v, m, s)
           }
@@ -433,9 +435,9 @@ export class SpriteRenderChunk extends RenderChunk {
     if (this.visualName) {
       // 0x470590: the visual's file in the skin (0x4703c0); 0x47b880 reads a file only when one is named and it is
       // not the one there is
-      const f = (this.sys as SpriteRenderSystem).skin?.sprites.get(this.visualName) ?? ''
-      if (f && f.toLowerCase() !== this.anim.set?.file.toLowerCase()) {
-        const set = loadedSet(f)
+      const file = (this.sys as SpriteRenderSystem).skin?.sprites.get(this.visualName) ?? ''
+      if (file && file.toLowerCase() !== this.anim.set?.file.toLowerCase()) {
+        const set = loadedSet(file)
         if (set) this.anim.set = set
       }
     }
