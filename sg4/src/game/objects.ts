@@ -290,35 +290,36 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
     op = o.pos()!
   if (inside(m, oc)) {
     // within it: put on its top
-    op.y = f(f(m.pos.y + m.y0) - oc.y1)
+    op.y = f(m.pos.y + m.y0 - oc.y1)
     return
   }
   const hy = v.y >= 0 ? f(Math.abs(m.y0) + Math.abs(oc.y1)) : -f(Math.abs(m.y1) + Math.abs(oc.y0))
   const hx = v.x >= 0 ? f(Math.abs(m.x0) + Math.abs(oc.x1)) : -f(Math.abs(m.x1) + Math.abs(oc.x0))
-  let rx = v.x / hx
-  rx = rx >= 0 ? rx - 0.1 : rx + 0.1
+  // the ratio a float, less (or plus) 0.1 as a float (0x4f49f0)
+  let rx = f(v.x / hx)
+  rx = f(rx >= 0 ? rx - 0.10000000149011612 : rx + 0.10000000149011612)
   const on = o.newt(),
     mine = self.newt()
   let dx = 0,
     dy = 0
   if (Math.abs(rx) <= Math.abs(v.y / hy)) {
     if (Math.abs(hx - v.x) <= 1) return
-    dy = hy - v.y
+    dy = f(hy - v.y)
     if (on) on.vy = 0
     if (v.y > 0) {
       ;(o as { landed?: boolean }).landed = true
       if (on) {
         if (on.friction < self.friction) on.friction = self.friction
         if (mine) {
-          on.moveX = mine.vx + mine.lastMoveX
-          on.moveY = mine.vy + mine.lastMoveY
+          on.moveX = f(mine.vx + mine.lastMoveX)
+          on.moveY = f(mine.vy + mine.lastMoveY)
         }
       }
     }
     if (v.y >= 0) oc.bottom = true
     else oc.top = true
   } else {
-    dx = hx - v.x
+    dx = f(hx - v.x)
     if (on && v.x * on.vx > 0) on.vx = 0
     if (v.x >= 0) oc.right = true
     else oc.left = true
@@ -332,10 +333,10 @@ export function solid(self: BaseCollidable, o: GameObj, v: Vec, t: CollisionChun
 export function inside(a: CollisionChunk, b: CollisionChunk) {
   const k = 3
   return (
-    f(a.y0 + a.pos.y) <= f(f(b.y0 + b.pos.y) + k) &&
-    f(f(b.y1 + b.pos.y) - k) <= f(a.y1 + a.pos.y) &&
-    f(a.x0 + a.pos.x) <= f(f(b.x0 + b.pos.x) + k) &&
-    f(f(b.x1 + b.pos.x) - k) <= f(a.x1 + a.pos.x)
+    f(a.y0 + a.pos.y) <= f(b.y0 + b.pos.y + k) &&
+    b.y1 + b.pos.y - k <= a.y1 + a.pos.y &&
+    f(a.x0 + a.pos.x) <= f(b.x0 + b.pos.x + k) &&
+    b.x1 + b.pos.x - k <= a.x1 + a.pos.x
   )
 }
 
