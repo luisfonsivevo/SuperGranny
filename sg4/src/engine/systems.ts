@@ -658,9 +658,12 @@ export class TextRenderChunk extends Chunk {
       }
     return { a, lines: [{ s: t, x, y: this.pos.y + this.shiftY + this.shiftY2 }] }
   }
+  /** its glyphs' quads are at its zOrder (0x474560 passes +0x4c to 0x40bae0), tested and written as a sprite's are */
   draw() {
     const { a, lines } = this.layout()
-    for (const l of lines) this.font.draw(l.s, l.x, l.y, this.scale, this.color, a)
+    atDepth(this.z, () => {
+      for (const l of lines) this.font.draw(l.s, l.x, l.y, this.scale, this.color, a)
+    })
   }
 }
 export class TextRenderSystem extends System {
