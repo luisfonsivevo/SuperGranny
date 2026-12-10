@@ -361,7 +361,7 @@ export class Slide extends Ladder {
     ladderVisit(this, o, v, m, t)
     const n = o.newt()!
     const top = f(m.pos.y + m.y0)
-    if (2 <= f(f(t.pos.y + t.y1) - top) || n.gravityWas) {
+    if (2 <= t.pos.y + t.y1 - top || n.gravityWas) {
       t.top = true
       if (n.vy < 0) n.vy = 0
       if (f(0.1) <= Math.abs(n.vy)) {
