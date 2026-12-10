@@ -773,11 +773,13 @@ export class AICatChunk extends AIChunk {
     const gn = g.newt()
     const riding = g.wasStanding && (gn?.lastMoveY ?? 0) !== 0
     if (g.wasLadder || g.wasTop || cat.wasLadder || cat.wasTop || cat.ladder || riding) this.offset = 0
-    const dy = gp.y - p.y
+    // its height off hers is tested against 16 as a float, otherwise unrounded (0x426f1d)
+    const dy = gp.y - p.y,
+      ady = Math.abs(f(dy))
     let left = false,
       right = false
-    if (Math.abs(dy) >= 16) {
-      if (Math.abs(dy) > 16) {
+    if (ady >= 16) {
+      if (ady > 16) {
         if (this.aligned) {
           this.aligned = false
           p.facing = p.x < gp.x ? Facing.Right : Facing.Left
@@ -788,7 +790,7 @@ export class AICatChunk extends AIChunk {
     } else {
       const k = riding ? 2 : 8
       if (riding) n.vx = 0
-      const d = this.offset + gp.x - p.x
+      const d = f(this.offset + gp.x) - p.x
       if (d < -k && gp.x - p.x < -k) {
         if (p.facing === Facing.Right) n.vx = 0
         p.facing = Facing.Left
