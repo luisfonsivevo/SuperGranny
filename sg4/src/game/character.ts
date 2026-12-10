@@ -310,7 +310,7 @@ export class BaseCharacter extends BaseMovable {
     const bc = o.coli()!
     if (!m.canMonkeyWalk) return
     const top = f(bc.pos.y + bc.y0)
-    const d = f(top - (m.pos.y + m.y0))
+    const d = f(top - f(m.pos.y + m.y0))
     if (-3 < d && d < 1 && this.D) this.pos()!.y = f(top + 3 - m.y0)
   }
   /** 0x42a5b0 */
