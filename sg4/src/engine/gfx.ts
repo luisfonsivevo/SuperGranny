@@ -151,6 +151,60 @@ export function urlOf(img: CanvasImageSource) {
   return u
 }
 
+/* ---- depth (the device's depth buffer: D16, made with it, cleared each frame to the far end) ----
+   The projection is orthographic from depth 1000 (near) to -1000 (far) (0x412990), and a sprite's quad is at its zOrder
+   (0x470590 to 0x475510), so a sprite with a higher zOrder is nearer. The depth test is on (the device's default) and
+   passes a quad's pixel at its depth or nearer; a sprite writes its depth over its whole quad (no alpha test: its
+   transparent texels too). The land (0x470ed0) and the particles (0x410c20) neither test nor write it. Sprites are
+   drawn by zOrder within a manager, but a sprite drawn before the frame (preRender) is under the frame's: the bog
+   (zOrder -1) is drawn before the level's background (-100, -99), which the depth test then keeps from covering it.
+   Here: the quads the sprites drew on the frame's canvas (their corners on the canvas and their zOrder), and a sprite
+   with a lower zOrder is not drawn within them. */
+type Depth = { z: number; c: [number, number][] }
+let depths: Depth[] = []
+/** the zOrder the next quad is drawn at (null: not depth tested) */
+let quadZ: number | null = null
+export function atDepth<T>(z: number, draw: () => T) {
+  quadZ = z
+  try {
+    return draw()
+  } finally {
+    quadZ = null
+  }
+}
+/** keeps the drawing out of the quads nearer than `z` that meet the canvas rectangle (x0, y0, x1, y1) */
+function depthClip(z: number, x0: number, y0: number, x1: number, y1: number) {
+  for (const d of depths) {
+    if (d.z <= z) continue
+    const xs = d.c.map(p => p[0]),
+      ys = d.c.map(p => p[1])
+    if (Math.max(...xs) <= x0 || Math.min(...xs) >= x1 || Math.max(...ys) <= y0 || Math.min(...ys) >= y1) continue
+    const m = g.getTransform()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.beginPath()
+    g.rect(0, 0, W, H)
+    // the quad the other way round: with the canvas, all but it (nonzero)
+    g.moveTo(d.c[0][0], d.c[0][1])
+    for (let i = d.c.length - 1; i > 0; i--) g.lineTo(d.c[i][0], d.c[i][1])
+    g.closePath()
+    g.clip()
+    g.setTransform(m)
+  }
+}
+/** the canvas corners of the rectangle (x, y, w, h) under the current transform */
+function corners(x: number, y: number, w: number, h: number): [number, number][] {
+  const m = g.getTransform()
+  return [
+    [x, y],
+    [x + w, y],
+    [x + w, y + h],
+    [x, y + h],
+  ].map(([u, v]) => {
+    const p = m.transformPoint(new DOMPoint(u, v))
+    return [p.x, p.y] as [number, number]
+  })
+}
+
 const pool: HTMLCanvasElement[] = []
 /** the `n`th canvas of the frame, its context the one drawn to, cleared (to black when `black`: the back buffer) */
 export function frameCanvas(n: number, black: boolean) {
@@ -165,6 +219,7 @@ export function frameCanvas(n: number, black: boolean) {
     c.fillRect(0, 0, W, H)
   } else c.clearRect(0, 0, W, H)
   g = c
+  depths = []
   return el
 }
 
@@ -252,6 +307,13 @@ export function quad(
   g.translate(x, y)
   if (rot) g.rotate((rot * Math.PI) / 180)
   if (scale !== 1) g.scale(scale, scale)
+  if (quadZ !== null) {
+    const c = corners(-px, -py, dw, sh)
+    const xs = c.map(p => p[0]),
+      ys = c.map(p => p[1])
+    depthClip(quadZ, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))
+    depths.push({ z: quadZ, c })
+  }
   const base = blend === 'opaque' ? opaque(t.img) : t.img
   if (outside(t, sx, sy, sw, sh)) {
     // a region past the texture's edges: the texture repeats (D3D's wrap addressing, 0x470590's default)

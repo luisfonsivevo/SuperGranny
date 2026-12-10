@@ -6,7 +6,7 @@ import { Chunk, System, type GameObject } from './objects.ts'
 import { Cur, type SList } from '../sexp.ts'
 import { animSet, loadedSet, Player, type AnimSet } from './anim.ts'
 import { fonts, type Font } from './font.ts'
-import { quad, applyView, resetView, ctx, type Blend, type Tex } from './gfx.ts'
+import { quad, applyView, resetView, ctx, atDepth, type Blend, type Tex } from './gfx.ts'
 import { down, keys, mouse, pointerOver, pressed } from './input.ts'
 import { tr } from './strings.ts'
 import { rand } from './sound.ts'
@@ -425,7 +425,8 @@ export class SpriteRenderChunk extends RenderChunk {
   /** 0x470590: its sprite at its place (`quad` none when nothing shows) */
   draw() {
     const q = this.quad()
-    if (q) drawQuad(q)
+    // at its zOrder: depth tested and written (gfx.ts)
+    if (q) atDepth(this.z, () => drawQuad(q))
   }
   /** what 0x470590 draws: the frame of its animation where it is */
   quad(): SpriteQuad | null {
