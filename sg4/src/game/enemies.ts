@@ -616,6 +616,11 @@ export class Punk extends Enemy {
   override readonly cls: string = 'Punk'
   dance = 0 // +0xcc: the time till it dances
   pathing = false // +0xd0
+  /** 0x427d30: its first dance within 5 seconds */
+  constructor() {
+    super()
+    this.dance = f((rand() % 1000) / 200)
+  }
   override v10 = (o: GameObj) => {
     const levs = this.levs()
     if (0 <= this.dance) return
@@ -623,7 +628,7 @@ export class Punk extends Enemy {
       this.man.system<MessageSystem>('MSGS')!.post(o as unknown as Receiver, 'KICK', 0)
   }
   private nextDance() {
-    this.dance = f(f((rand() % 1000) / 100) + 5)
+    this.dance = f((rand() % 1000) / 100 + 5)
   }
   override update(dt: number) {
     const p = this.pos()!,
