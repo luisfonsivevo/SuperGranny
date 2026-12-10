@@ -331,6 +331,10 @@ export class MessageSystem extends System {
   post(to: Receiver, code: string, param: unknown = 0) {
     this.queue.push({ to, code, param })
   }
+  /** 0x4617f0: an object removed: the messages to it are dropped */
+  override objectRemoved(o: GameObject) {
+    this.queue = this.queue.filter(m => m.to !== (o as unknown as Receiver))
+  }
   override async update() {
     while (this.queue.length) {
       const m = this.queue.shift()!
