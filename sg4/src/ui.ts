@@ -591,6 +591,10 @@ export class UIInput extends UIObject {
   value = '' // +0x48
   t = 0 // +0x64
   override loadData() {}
+  /** 0x47ee90: it is no longer the text being typed when it goes */
+  override destroyed() {
+    if (input.current === this) input.current = null
+  }
   override update(dt: number) {
     let typed = false
     this.t = Math.fround(this.t + dt)
