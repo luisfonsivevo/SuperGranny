@@ -43,10 +43,13 @@ export class Font {
     return this
   }
   /** 0x40b820: the width of `s` at `scale` */
+  /** 0x40b820's width: each glyph's (its width and the spacing, a float) times the scale added as a float, the
+      spacing times the scale taken off the sum */
   width(s: string, scale: number) {
     let w = 0
-    for (let i = 0; i < s.length; i++) w += ((this.glyphs[s.charCodeAt(i) & 0xff]?.w ?? 0) + this.spacing) * scale
-    return w - this.spacing * scale
+    for (let i = 0; i < s.length; i++)
+      w = Math.fround(Math.fround((this.glyphs[s.charCodeAt(i) & 0xff]?.w ?? 0) + this.spacing) * scale + w)
+    return Math.fround(w - this.spacing * scale)
   }
   /** 0x40bae0: `s` with its top left at (x, y) */
   draw(s: string, x: number, y: number, scale: number, rgb: number, alpha: number) {

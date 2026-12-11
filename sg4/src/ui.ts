@@ -221,14 +221,14 @@ export class UITextButton extends UIButton {
   regionFromText() {
     const t = this.text()!
     const w = t.font.width(t.text, t.scale),
-      h = t.scale * t.font.height
+      h = Math.fround(t.scale * t.font.height)
     let left = 0
-    if (t.align === TextAlign.Centre) left = -Math.floor(w * 0.5)
+    if (t.align === TextAlign.Centre) left = -Math.floor(Math.fround(w * 0.5))
     else if (t.align === TextAlign.Right) left = -w
     const c = this.coli()!
     c.x0 = left
     c.y0 = 0
-    c.x1 = left + w
+    c.x1 = Math.fround(left + w)
     c.y1 = h
   }
   override update(_dt: number) {
