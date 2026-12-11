@@ -507,10 +507,10 @@ export class UISlider extends UIObject {
       this.v = Math.fround(parseFloat(this.receiver?.value(this.source) ?? '') || 0)
       const co = this.coli()!
       const p = co.pos
-      this.sprite('   1')!.cropStart = this.v * 0.75 + 0.125
-      const left = co.x0 + p.x
-      this.sprite('   2')!.shiftX = (co.x1 + p.x - left) * this.v - 192
-      this.sprite('   3')!.cropScale = this.v * 0.75 + 0.125
+      this.sprite('   1')!.cropStart = Math.fround(this.v * 0.75 + 0.125)
+      const left = Math.fround(co.x0 + p.x)
+      this.sprite('   2')!.shiftX = Math.fround((Math.fround(co.x1 + p.x) - left) * this.v - 192)
+      this.sprite('   3')!.cropScale = Math.fround(this.v * 0.75 + 0.125)
     }
     return true
   }
