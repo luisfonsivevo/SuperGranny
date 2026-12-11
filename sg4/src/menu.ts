@@ -439,7 +439,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
       c.finish()
     } while (fos <= t)
     for (const o of [...this.objects]) {
-      const r = o.update(fos - t)
+      const r = o.update(Math.fround(fos - t))
       if (typeof r !== 'boolean') await r
     }
   }
