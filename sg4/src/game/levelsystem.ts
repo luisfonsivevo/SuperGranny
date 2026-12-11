@@ -11,7 +11,7 @@ import { MessageSystem, SpriteRenderChunk, type Receiver } from '../engine/syste
 import { NewtonChunk, AIChunk } from './physics.ts'
 import { play as playSound } from '../engine/sound.ts'
 import { Player, loadedSet } from '../engine/anim.ts'
-import { ctx, setContext } from '../engine/gfx.ts'
+import { ctx, quadAtDepth, setContext } from '../engine/gfx.ts'
 import { fonts } from '../engine/font.ts'
 import { showText } from '../scene.ts'
 import { drawFrame } from '../engine/systems.ts'
@@ -423,7 +423,9 @@ export class LevelSystem extends System {
       const g = ctx()
       g.save()
       g.setTransform(1, 0, 0, 1, 0, 0)
-      g.drawImage(darkCanvas, 0, 0, DW, DH, 0, 0, 800, 600)
+      // its quad at the depth 19 (0x454120 passes 19 as the quad's z): what is nearer than 19 is not darkened
+      const dark = darkCanvas
+      quadAtDepth(19, 0, 0, 800, 600, () => g.drawImage(dark, 0, 0, DW, DH, 0, 0, 800, 600))
       g.restore()
     }
     // a bonus level's clock: its whole seconds left at (400, 20)

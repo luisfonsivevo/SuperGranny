@@ -172,6 +172,21 @@ export function atDepth<T>(z: number, draw: () => T) {
     quadZ = null
   }
 }
+/** `draw` (a quad over the rectangle x, y, w, h under the current transform, drawn otherwise than by quad()) at the
+    depth `z`: kept out of what is nearer, and its depth written */
+export function quadAtDepth<T>(z: number, x: number, y: number, w: number, h: number, draw: () => T) {
+  const c = corners(x, y, w, h)
+  const xs = c.map(p => p[0]),
+    ys = c.map(p => p[1])
+  g.save()
+  try {
+    depthClip(z, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))
+    depths.push({ z, c })
+    return draw()
+  } finally {
+    g.restore()
+  }
+}
 /** keeps the drawing out of the quads nearer than `z` that meet the canvas rectangle (x0, y0, x1, y1) */
 function depthClip(z: number, x0: number, y0: number, x1: number, y1: number) {
   for (const d of depths) {
