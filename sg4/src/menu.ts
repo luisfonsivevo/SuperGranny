@@ -317,7 +317,7 @@ export class Menu extends ObjectsManager implements UIReceiver {
   /** 0x45b000 */
   async step(dt: number) {
     hover.claimed = false
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     await this.update(dt)
   }
 
