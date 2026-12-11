@@ -271,7 +271,9 @@ function tinted(img: HTMLCanvasElement, sx: number, sy: number, sw: number, sh: 
   return c
 }
 
-export type Blend = 'normal' | 'add' | 'opaque'
+/** 'sub': D3D's reverse subtract with the alpha blend's factors (what is there times one less the alpha, less the
+    texture times the alpha, none below black) */
+export type Blend = 'normal' | 'add' | 'opaque' | 'sub'
 
 /** a texture with its alpha ignored: drawn with alpha blending off (0x412320(0)), its pixels replace what is there.
     A texture with an alpha map has its colour image kept for it (colours); one with an alpha of its own (a PNG, a
@@ -346,6 +348,26 @@ export function quad(
     return
   }
   const src = rgb === 0xffffff ? base : tinted(base, sx, sy, sw, sh, rgb)
+  if (blend === 'sub') {
+    // what is there times one less the alpha (the texture black over it), then less the texture times the alpha:
+    // inverted, the texture added, inverted again (1 - min(1, 1 - d + s) = max(0, d - s))
+    const a = g.globalAlpha
+    g.drawImage(tinted(base, sx, sy, sw, sh, 0), 0, 0, sw, sh, -px, -py, dw, sh)
+    const invert = () => {
+      g.globalAlpha = 1
+      g.globalCompositeOperation = 'difference'
+      g.fillStyle = '#fff'
+      g.fillRect(-px, -py, dw, sh)
+    }
+    invert()
+    g.globalAlpha = a
+    g.globalCompositeOperation = 'lighter'
+    if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
+    else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)
+    invert()
+    g.restore()
+    return
+  }
   if (src === base) g.drawImage(src, sx, sy, sw, sh, -px, -py, dw, sh)
   else g.drawImage(src, 0, 0, sw, sh, -px, -py, dw, sh)
   g.restore()

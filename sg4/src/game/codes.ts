@@ -73,6 +73,8 @@ export enum TextAlign {
 export enum Blending {
   Normal = 0,
   Additive = 1,
+  /** reverse subtract (0x470590 sets D3DRS_BLENDOP 3) */
+  Subtract = 2,
 }
 
 /** a particle system's blending (+0x638) */

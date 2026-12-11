@@ -85,6 +85,19 @@ function Sprite({ q, view }: { q: SpriteQuad; view?: number[] }) {
   if (outside(q.tex, q.sx, q.sy, q.sw, q.sh)) s.backgroundRepeat = 'repeat'
   if (q.blend !== 'opaque' && q.alpha < 1) s.opacity = q.alpha
   if (q.blend === 'add') s.mixBlendMode = 'plus-lighter'
+  if (q.blend === 'sub') {
+    // reverse subtract (gfx.ts): the texture black over what is there, then that inverted, the texture added and
+    // inverted again (1 - min(1, 1 - d + s) = max(0, d - s))
+    const box: CSSProperties = { width: q.dw, height: q.sh, transform: s.transform, backdropFilter: 'invert(1)' }
+    return (
+      <>
+        <div className="spr" style={{ ...s, filter: 'brightness(0)' }} />
+        <div className="spr" style={box} />
+        <div className="spr" style={{ ...s, mixBlendMode: 'plus-lighter' }} />
+        <div className="spr" style={box} />
+      </>
+    )
+  }
   return <div className="spr" style={s} />
 }
 

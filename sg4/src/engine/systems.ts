@@ -452,7 +452,13 @@ export class SpriteRenderChunk extends RenderChunk {
       y = Math.floor(y)
     }
     return frameQuad(this.anim, x, y, this.pos.rot, this.alpha, this.scale, this.cropScale, this.cropStart, this.color, {
-      blend: !this.alphaBlend ? 'opaque' : this.blending === Blending.Additive ? 'add' : 'normal',
+      blend: !this.alphaBlend
+        ? 'opaque'
+        : this.blending === Blending.Additive
+          ? 'add'
+          : this.blending === Blending.Subtract
+            ? 'sub'
+            : 'normal',
     })
   }
 }
