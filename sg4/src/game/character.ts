@@ -725,6 +725,7 @@ export class Cat extends BaseCharacter {
     ladder or she rides something), sending itself LEFT/RGHT, and "  UP"/DOWN on a ladder towards her height */
 export class AICatChunk extends AIChunk {
   target: BaseCharacter | null = null // +0x24
+  carrier: unknown = null // +0x28: the kitty carrier it is in
   timer = -1 // +0x2c
   turnTime = -1 // +0x30
   offset = 0 // +0x34
