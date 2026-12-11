@@ -26,6 +26,8 @@ export abstract class Chunk {
   depend(_c: Chunk) {}
   /** the system's per-frame update of this chunk */
   update(_dt: number) {}
+  /** its destructor, as its object is deleted */
+  destroyed() {}
 }
 
 export abstract class System {
@@ -347,6 +349,7 @@ export class ObjectsManager {
     const i = this.objects.indexOf(o)
     if (i >= 0) this.objects.splice(i, 1)
     o.destroyed()
+    for (const list of o.chunks.values()) for (const c of list) c.destroyed()
   }
   /** 0x465940: every object removed */
   clear() {

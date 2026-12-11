@@ -725,7 +725,14 @@ export class Cat extends BaseCharacter {
     ladder or she rides something), sending itself LEFT/RGHT, and "  UP"/DOWN on a ladder towards her height */
 export class AICatChunk extends AIChunk {
   target: BaseCharacter | null = null // +0x24
-  carrier: unknown = null // +0x28: the kitty carrier it is in
+  carrier: { cats: GameObject[] } | null = null // +0x28: the kitty carrier it is in
+  /** 0x429760: deleted, its cat is out of the carrier's (0x46bbf0) */
+  override destroyed() {
+    if (this.carrier) {
+      const i = this.carrier.cats.indexOf(this.obj)
+      if (i >= 0) this.carrier.cats.splice(i, 1)
+    }
+  }
   timer = -1 // +0x2c
   turnTime = -1 // +0x30
   offset = 0 // +0x34
