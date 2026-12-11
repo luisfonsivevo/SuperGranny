@@ -9,8 +9,9 @@
    fps defaults to 30. Playback: time += dt; the frame is round(fps * time); past the last frame a looping animation
    starts over, any other goes back to the animation it came from.
    Beside an .ani may be its sounds: the same name with "snd" for "ani" (0x47b0a0), read once a file. It is a list of
-   (sound (anims name...) (files ["file" weight]... or "file"...) (loop 0|1)), each a sound event of its own (a third
-   number in a file's brackets is not read: no sample is a voice); an animation named in more than one has the last.
+   (sound (anims name...) (files ["file" weight voice?]... or "file"...) (loop 0|1)), each a sound event of its own (a
+   third number non-zero in a file's brackets: a voice, engine/sound.ts); an animation named in more than one has the
+   last.
    Playing an animation that is not already playing (0x4761b0), when the call lets it sound (+0x4c), plays its event,
    unless the one it follows (by the name it was played by) had the same event; then, as when the same animation is
    played again, only a looping event (loop 1) sounds again, once the animation has started over or ended, and for the
