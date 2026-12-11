@@ -154,7 +154,9 @@ function loadSnd(file: string): Promise<Snd> {
               if (Array.isArray(y) && y.length) {
                 const c = new Cur(y)
                 const f = c.str()
-                loads.push(addSample(e.ev, f, Math.trunc(c.num())))
+                const w = Math.trunc(c.num())
+                // a third number non-zero: a voice (0x47b0a0)
+                loads.push(addSample(e.ev, f, w, c.more() ? Math.trunc(c.num()) !== 0 : false))
               } else if (typeof y === 'string') loads.push(addSample(e.ev, y, 1))
             }
           } else if (h === 'loop') e.loop = Math.trunc(new Cur(x).num()) !== 0

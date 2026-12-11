@@ -6,7 +6,7 @@
      manager's sprites use it, and its BAFL file (menus/backN.txt) is loaded as the background (DAT_0053a5a0).
      (Name text) is the level's name (+0x108), (BonusTime t) the level system's.
    - Loaded (0x44bd80): the skin's music for the level's number (DAT_005304dc - 1: 0x44bcb0), or its bonus music in a
-     bonus level.
+     bonus level; voice samples off while its first Tutorial is a true tutorial, on otherwise (engine/sound.ts).
    The game process holds four managers, updated and drawn in this order: the background (DAT_0053a5a0), the level,
    the HUD (DAT_0053a5a4, menus/game.txt) and the one over it (DAT_0053a5ac); P pauses (DAT_0053a108). It ends with the
    level's result (+0x100). */
@@ -23,7 +23,7 @@ import {
 import { parse, Cur } from '../sexp.ts'
 import { animSet } from '../engine/anim.ts'
 import { texture } from '../engine/gfx.ts'
-import { music } from '../engine/sound.ts'
+import { music, voices } from '../engine/sound.ts'
 import { has } from '../archive.ts'
 import { AISystem, NewtonSystem } from './physics.ts'
 import { LandRenderSystem, loadMasks, type TileSet } from './land.ts'
@@ -137,6 +137,9 @@ export class Level extends ObjectsManager {
     const levs = this.levs()
     const m = levs.bonus ? this.skin.bonusMusic : this.skin.music[(this.number - 1) % this.skin.music.length]
     if (m) music(m)
+    // voices off in a true tutorial (its first Tutorial's +0x48)
+    const t = levs.tutorials[0] as { trueTutorial?: boolean } | undefined
+    voices.on = !t?.trueTutorial
     levs.started = true
   }
   /** 0x44e670: the level's events: Esc the in-game options (in the editor's test, back to it); RLOD the characters

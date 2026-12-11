@@ -2,8 +2,13 @@
    - sounds.txt (0x418830): (set name (event sample...)...), of which the "global" set is loaded at the start (the
      characters' sets come with a level). A sample is a word (a file, weight 1) or a list [file weight voice?].
    - Playing an event (0x418d60 then 0x417450): a random one of its samples by weight (rand() % total against the
-     running sum); a voice sample (its third number non-zero) is passed over while another voice plays, the pick made
-     again (ten tries at most).
+     running sum); a voice sample (its third number non-zero) is passed over while another voice plays, or always
+     while voices are off (DAT_0053033c: off in a level whose first Tutorial is a true tutorial, 0x44bd80), the pick
+     made again (ten tries at most). Every event there is (0x418110 adds each to DAT_00530344) counts for "another
+     voice plays".
+   - A sample plays on three channels at most (BASS_SampleLoad's max 3, BASS_SAMPLE_OVER_POS): a fourth takes the
+     one that has played longest. It keeps the channel it last started (+4): "playing" (0x417140, 0x4170d0) is that
+     channel's; stopping (0x417070) stops all its channels and forgets it.
    - Music (0x4190d0): a file streamed, looping; a different file than the one playing fades the old one out over three
      seconds (0x417700) and the new one in from silence over three seconds; the same file again does nothing.
    - Volumes (0x416f50, 0x416f70): the player's sound and music volumes (0..1) as BASS's global sample and stream
@@ -11,7 +16,14 @@
 import { bytes, has } from '../archive.ts'
 import { parse, Cur } from '../sexp.ts'
 
-type Sample = { file: string; weight: number; voice: boolean; buf: AudioBuffer | null; playing: AudioBufferSourceNode[] }
+type Sample = {
+  file: string
+  weight: number
+  voice: boolean
+  buf: AudioBuffer | null
+  playing: AudioBufferSourceNode[]
+  last: AudioBufferSourceNode | null
+}
 type Event = { samples: Sample[]; total: number }
 
 let ac: AudioContext | null = null
@@ -92,8 +104,8 @@ export async function loadSet(file: string, set: string) {
           const f = c.str()
           const weight = Math.trunc(c.num())
           const voice = c.more() ? Math.trunc(c.num()) !== 0 : false
-          smp = { file: f, weight, voice, buf: null, playing: [] }
-        } else if (typeof x === 'string') smp = { file: x, weight: 1, voice: false, buf: null, playing: [] }
+          smp = { file: f, weight, voice, buf: null, playing: [], last: null }
+        } else if (typeof x === 'string') smp = { file: x, weight: 1, voice: false, buf: null, playing: [], last: null }
         if (!smp) continue
         const sm = smp
         loads.push(decode(sm.file).then(b => (sm.buf = b)))
@@ -101,6 +113,7 @@ export async function loadSet(file: string, set: string) {
         ev.total += sm.weight
       }
       events.set(e[0], ev)
+      all.add(ev)
     }
   }
   await Promise.all(loads)
@@ -108,10 +121,12 @@ export async function loadSet(file: string, set: string) {
 
 /** an object's own event (UISound's): one sample added (0x4183f0) */
 export function ownEvent(): Event {
-  return { samples: [], total: 0 }
+  const ev = { samples: [], total: 0 }
+  all.add(ev)
+  return ev
 }
-export function addSample(ev: Event, file: string, weight: number) {
-  const sm: Sample = { file, weight, voice: false, buf: null, playing: [] }
+export function addSample(ev: Event, file: string, weight: number, voice = false) {
+  const sm: Sample = { file, weight, voice, buf: null, playing: [], last: null }
   ev.samples.push(sm)
   ev.total += weight
   return decode(file).then(b => (sm.buf = b))
@@ -126,8 +141,15 @@ export function rand() {
 }
 export const srand = (s: number) => (seed = s >>> 0)
 
+/** every event (DAT_00530344) */
+const all = new Set<Event>()
+/** DAT_0053033c: voice samples may play */
+export const voices = { on: true }
+/** 0x417140: its last channel playing */
+const samplePlaying = (s: Sample) => !!s.last && s.playing.includes(s.last)
+/** 0x4172f0: a voice sample of any event playing */
 const voicePlaying = () => {
-  for (const e of events.values()) for (const s of e.samples) if (s.voice && s.playing.length) return true
+  for (const e of all) for (const s of e.samples) if (s.voice && samplePlaying(s)) return true
   return false
 }
 
@@ -142,20 +164,22 @@ export function stop(name: string) {
   if (ev) stopEvent(ev)
 }
 export function stopEvent(ev: Event) {
-  for (const s of ev.samples)
+  for (const s of ev.samples) {
+    s.last = null
     for (const n of s.playing.splice(0))
       try {
         n.stop()
       } catch {
         /* not started */
       }
+  }
 }
 /** 0x418ef0 (0x4170d0): one of an event's sounds is playing */
 export function isPlaying(name: string) {
   const ev = events.get(name)
   return !!ev && eventPlaying(ev)
 }
-export const eventPlaying = (ev: Event) => ev.samples.some(s => s.playing.length > 0)
+export const eventPlaying = (ev: Event) => ev.samples.some(samplePlaying)
 /** 0x417450 */
 export function playEvent(ev: Event, loop = false) {
   if (!ev.samples.length || !ac) return
@@ -165,13 +189,24 @@ export function playEvent(ev: Event, loop = false) {
     for (const s of ev.samples) {
       sum += s.weight
       if (r < sum) {
-        if (s.voice && voicePlaying()) break
+        if (s.voice && (!voices.on || voicePlaying())) break
         if (s.buf) {
+          // a fourth channel: the one that has played longest is taken
+          if (s.playing.length >= 3) {
+            const old = s.playing.shift()!
+            old.onended = null
+            try {
+              old.stop()
+            } catch {
+              /* not started */
+            }
+          }
           const n = ac.createBufferSource()
           n.buffer = s.buf
           n.loop = loop
           n.connect(sfxGain)
           s.playing.push(n)
+          s.last = n
           n.onended = () => {
             const i = s.playing.indexOf(n)
             if (i >= 0) s.playing.splice(i, 1)
