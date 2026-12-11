@@ -966,12 +966,12 @@ export class Bat extends BaseCharacter {
       p = this.pos()!,
       c = this.coli()!,
       s = this.sprite()
-    if (p.x + c.x0 <= 0) {
+    if (f(p.x + c.x0) <= 0) {
       this.turned = true
       n.vx = -this.speed
       p.x = -c.x0
     }
-    if (800 <= p.x + c.x1) {
+    if (800 <= f(p.x + c.x1)) {
       this.turned = true
       n.vx = this.speed
       p.x = f(800 - c.x1)
