@@ -162,7 +162,9 @@ export class UIFlyInFX extends UIObject {
       this.prepared = true
     }
     const first = this.objects[0]?.chunk<PositionChunk>('POSI')
-    const d = first ? f(Math.sqrt(f(f((first.x - first.x0) ** 2) + f((first.y - first.y0) ** 2)))) : 0
+    const dx = first ? f(first.x - first.x0) : 0,
+      dy = first ? f(first.y - first.y0) : 0
+    const d = first ? f(Math.sqrt(f(dx * dx + dy * dy))) : 0
     if (d < f(0.1) || 5 < this.t) {
       for (const o of this.objects) {
         const p = o.chunk<PositionChunk>('POSI')!
@@ -182,8 +184,10 @@ export class UIFlyInFX extends UIObject {
       const p = o.chunk<PositionChunk>('POSI')!
       const s = this.sprite1(o)
       const k = this.speed
-      p.x = f(f(dt * k * (p.x0 - p.x)) + p.x)
-      p.y = f(f(k * (p.y0 - p.y) * dt) + p.y)
+      const ddx = f(p.x0 - p.x),
+        ddy = f(p.y0 - p.y)
+      p.x = f(f(f(ddx * k) * dt) + p.x)
+      p.y = f(f(f(k * ddy) * dt) + p.y)
       s.scale = f((s.scale0 - s.scale) * k * dt + s.scale)
       s.alpha = f((1 - s.alpha) * k * dt + s.alpha)
     }
