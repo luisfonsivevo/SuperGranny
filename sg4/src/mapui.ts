@@ -22,7 +22,7 @@ import {
   type SoundEvent,
 } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
-import { UIObject, UIStatic, UIBitmapButton, UILabel, data, code4, type UIReceiver } from './ui.ts'
+import { UIObject, UIStatic, UIBitmapButton, UILabel, data, code4, frameRect, type UIReceiver } from './ui.ts'
 import { adventures, adventure, advLevel, record, world } from './progress.ts'
 
 const f = Math.fround
@@ -153,8 +153,9 @@ export class UIFlyInFX extends UIObject {
         s.z = 50
         s.alpha = 0
         const fr = s.anim.anim()?.frames[0]
-        const w = fr ? Math.trunc(fr.w) : 0,
-          h = fr ? Math.trunc(fr.h) : 0
+        // 0x484520 takes the right and bottom of the frame's rectangle (0x476430) as its size
+        const w = fr ? frameRect(fr).x1 : 0,
+          h = fr ? frameRect(fr).y1 : 0
         p.x = f(this.sx - w * 0.5 * 4)
         p.y = f(this.sy - h * 0.5 * 4)
       }

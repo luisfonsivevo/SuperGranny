@@ -34,6 +34,14 @@ export function drawCursor() {
 /** DAT_0053a55c: a button with a tooltip has the mouse this update (the menu clears it before its objects update) */
 export const hover = { claimed: false }
 
+/** 0x476430: an animation's first frame's rectangle about its pivot, as whole numbers (each truncated: the left
+    and top its pivot negated, the right and bottom its size added to them) */
+export function frameRect(fr: { w: number; h: number; px: number; py: number }) {
+  const x0 = Math.trunc(-fr.px),
+    y0 = Math.trunc(-fr.py)
+  return { x0, y0, x1: Math.trunc(fr.w + x0), y1: Math.trunc(fr.h + y0) }
+}
+
 /** each (key ...) list of a Data list */
 export function* data(l: SList | null): Generator<[string, Cur]> {
   if (!l) return
@@ -285,13 +293,13 @@ export class UIBitmapButton extends UIButton {
         const s = this.sprite()!
         const a = s.anim.set?.anims.get(name)
         const f = a?.frames[0]
-        // 0x476430: the frame's rectangle about its pivot
         const co = this.coli()!
         if (f) {
-          co.x0 = -f.px
-          co.y0 = -f.py
-          co.x1 = f.w - f.px
-          co.y1 = f.h - f.py
+          const r = frameRect(f)
+          co.x0 = r.x0
+          co.y0 = r.y0
+          co.x1 = r.x1
+          co.y1 = r.y1
         }
       } else if (k === 'fadeInStart') this.fadeInStart = c.num()
       else if (k === 'fadeInTime') this.fadeInTime = c.num()
@@ -493,10 +501,11 @@ export class UISlider extends UIObject {
         const f = a?.frames[0]
         const co = this.coli()!
         if (f) {
-          co.x0 = -f.px
-          co.y0 = -f.py
-          co.x1 = f.w - f.px
-          co.y1 = f.h - f.py
+          const r = frameRect(f)
+          co.x0 = r.x0
+          co.y0 = r.y0
+          co.x1 = r.x1
+          co.y1 = r.y1
         }
       } else if (k === 'dataSource') this.source = code4(c.str())
       else if (k === 'playSound') this.playSound = int(c) !== 0
@@ -677,7 +686,7 @@ export class UICloudsFX extends UIObject {
       const p = o.chunk<PositionChunk>('POSI')!
       const s = o.chunk<SpriteRenderChunk>('SPRT')!
       const f = s.anim.anim()?.frames[0]
-      const right = f ? f.w - f.px : 0
+      const right = f ? frameRect(f).x1 : 0
       p.x = Math.fround(this.moveSpeed * dt + p.x)
       if (800 < p.x) p.x = -right
       else if (p.x < -right) p.x = 800
