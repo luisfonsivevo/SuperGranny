@@ -600,6 +600,7 @@ export class LevelSystem extends System {
     else if (o.creator === 'HiddenLadder') out(this.hidden)
     else if (['Enemy', 'Punk', 'RegularMouse', 'Diver', 'Mummy', 'Magician', 'Dog'].includes(o.creator)) out(this.enemies)
     else if (o.creator === 'Collectible') this.collectibles--
+    else if (o.creator === 'Tutorial') out(this.tutorials)
   }
   /** 0x451ec0 (vtable +0x30): after RLOD, the cats as at the start: following no one, falling, shown */
   charactersAgain() {
