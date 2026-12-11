@@ -536,7 +536,7 @@ export class UIBonusFX extends UIObject {
       this.started = true
     }
     const k = f(this.t / this.time)
-    const a = f(f(k * 4) * f(1 - k))
+    const a = f((1 - k) * 4 * k)
     for (const o of this.objects) {
       const s = o.chunk<SpriteRenderChunk>('SPRT')!
       s.alpha = a
@@ -576,7 +576,7 @@ export class UIShiftBkgFX extends UIObject {
     if (5 < this.t) return false
     for (const o of this.objects) {
       const p = o.chunk<PositionChunk>('POSI')!
-      p.x = f(f((p.x0 - p.x) * 5 * dt) + p.x)
+      p.x = f((p.x0 - p.x) * 5 * dt + p.x)
     }
     this.t = f(dt + this.t)
     return true
