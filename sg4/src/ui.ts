@@ -60,6 +60,7 @@ function fade(t: number, fis: number, fit: number, fos: number, fot: number, bas
       force = true
     }
   }
+  a = Math.fround(a)
   return { a, set: force || a !== 1 }
 }
 
@@ -108,7 +109,7 @@ export class UIStatic extends UIObject {
     }
   }
   override update(dt: number) {
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     const s = this.sprite()!
     const f = fade(this.t, this.fadeInStart, this.fadeInTime, this.fadeOutStart, this.fadeOutTime, s.alpha0, true)
     if (f.set) s.alpha = f.a
@@ -301,7 +302,7 @@ export class UIBitmapButton extends UIButton {
     }
   }
   override update(dt: number) {
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     const c = this.coli()!
     const s = this.sprite()!
     const s1 = this.sprite('   1')
@@ -353,7 +354,7 @@ export class UILabel extends UIObject {
     this.t = 0
   }
   override update(dt: number) {
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     const tx = this.text()!
     if (this.textSource) tx.text = this.receiver?.value(this.textSource) ?? ''
     let a = 1
@@ -409,7 +410,7 @@ export class UIMenuFX extends UIObject {
     }
   }
   override update(dt: number) {
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     if (0 <= this.t && this.t < this.duration) {
       const n = Math.trunc(Math.floor(this.t / this.timeGap))
       let k = 0,
@@ -543,7 +544,7 @@ export class UISound extends UIObject {
   }
   override update(dt: number) {
     if (!(this.startTime < this.t)) {
-      this.t += dt
+      this.t = Math.fround(this.t + dt)
       if (this.startTime < this.t) playEvent(this.sound)
     }
     return true
@@ -569,7 +570,7 @@ export class UITimeTrigger extends UIObject {
   }
   override update(dt: number) {
     if (!(this.time < this.t)) {
-      this.t += dt
+      this.t = Math.fround(this.t + dt)
       if (this.time < this.t) {
         this.post(this.receiver, this.event)
         return false
@@ -592,7 +593,7 @@ export class UIInput extends UIObject {
   override loadData() {}
   override update(dt: number) {
     let typed = false
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     if (this.value.length < input.max) {
       const shift = down(0x10)
       for (let k = 0x41; k <= 0x5a; k++)
@@ -677,7 +678,7 @@ export class UICloudsFX extends UIObject {
       if (!(p.x < 800)) p.x = -right
       else if (!(-right < p.x)) p.x = 800
     }
-    this.t += dt
+    this.t = Math.fround(this.t + dt)
     return true
   }
 }
