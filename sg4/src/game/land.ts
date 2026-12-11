@@ -134,9 +134,10 @@ export class LandRenderSystem extends System {
     const px = c.pos.x,
       py = c.pos.y
     const t = this.skin?.tiles.get(c.code()) ?? null
-    this.quarter(t, this.mask(c, x - 1, y - 1), px - 32, py - 32)
-    if (!this.same(c, x + 1, y)) this.quarter(t, this.mask(c, x, y - 1), px, py - 32)
-    if (!this.same(c, x, y + 1)) this.quarter(t, this.mask(c, x - 1, y), px - 32, py)
+    const f = Math.fround
+    this.quarter(t, this.mask(c, x - 1, y - 1), f(px - 32), f(py - 32))
+    if (!this.same(c, x + 1, y)) this.quarter(t, this.mask(c, x, y - 1), px, f(py - 32))
+    if (!this.same(c, x, y + 1)) this.quarter(t, this.mask(c, x - 1, y), f(px - 32), py)
     if (!this.same(c, x + 1, y + 1)) this.quarter(t, this.mask(c, x, y), px, py)
   }
   /** what is drawn about cell (x, y) (the 64 x 64 from (32x - 16, 32y - 16), within the 800 x 600 screen) */
@@ -187,10 +188,11 @@ export class LandRenderSystem extends System {
       for (let y = 16; y >= 0; y--)
         for (let x = 0; x < 25; x++)
           for (const c of this.cells[x * 17 + y])
-            if (c.shown && c.dig && kept.length < 6 && Math.abs(c.z - z) < 0.10000000149011612)
+            if (c.shown && c.dig && kept.length < 6 && Math.abs(Math.fround(c.z - z)) < 0.10000000149011612)
               kept.push({ c, x, y, px: this.keep(x, y) })
       for (let y = 16; y >= 0; y--)
-        for (let x = 0; x < 25; x++) for (const c of this.cells[x * 17 + y]) if (Math.abs(c.z - z) <= 0.1) this.tile(c, x, y)
+        for (let x = 0; x < 25; x++)
+          for (const c of this.cells[x * 17 + y]) if (Math.abs(Math.fround(c.z - z)) <= 0.10000000149011612) this.tile(c, x, y)
       for (const k of kept) this.putBack(k)
     }
     this.dirty = false
