@@ -445,8 +445,8 @@ export class SpriteRenderChunk extends RenderChunk {
         if (set) this.anim.set = set
       }
     }
-    let x = this.pos.x + this.shiftX,
-      y = this.pos.y + this.shiftY
+    let x = fl(this.pos.x + this.shiftX),
+      y = fl(this.pos.y + this.shiftY)
     if (this.scale === 1) {
       x = Math.floor(x)
       y = Math.floor(y)
