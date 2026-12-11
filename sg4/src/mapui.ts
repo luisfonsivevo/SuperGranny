@@ -88,8 +88,8 @@ export class UIMapZoomFX extends UIObject {
     const u = this.out ? f(1 - this.t) : this.t
     const p = f(Math.pow(u, 3))
     // T(-target) S(scale) T(target) T((400 - tx) p, (300 - ty) p)
-    const ex = f(f(f(400 - this.tx) * p) + f(this.tx - f(scale * this.tx)))
-    const ey = f(f(f(300 - this.ty) * p) + f(this.ty - f(scale * this.ty)))
+    const ex = f(f((400 - this.tx) * p) + f(this.tx - f(scale * this.tx)))
+    const ey = f(f((300 - this.ty) * p) + f(this.ty - f(scale * this.ty)))
     view.m = [scale, 0, 0, scale, ex, ey]
     if (s) s.alpha = u
     return true
