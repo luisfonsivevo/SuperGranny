@@ -528,7 +528,7 @@ export function frameQuad(
     sy: f.sy,
     sw: sx1 - sx0,
     sh: f.h,
-    x: x + cropStart * f.w,
+    x: fl(cropStart * f.w + x),
     y,
     px: f.px,
     py: f.py,
@@ -537,7 +537,7 @@ export function frameQuad(
     alpha,
     rgb: color & 0xffffff,
     blend: o.blend,
-    dw: cropScale * f.w * (1 - cropStart),
+    dw: fl(f.w * cropScale * (1 - cropStart)),
   }
   if (q.sw <= 0 || q.sh === 0 || q.dw <= 0 || scale === 0 || (alpha <= 0 && o.blend !== 'opaque')) return null
   return q
