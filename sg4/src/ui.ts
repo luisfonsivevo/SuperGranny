@@ -367,7 +367,7 @@ export class UILabel extends UIObject {
       if (this.fadeOutStart <= t && t <= this.fadeOutStart + this.fadeOutTime) a = 1 - (t - this.fadeOutStart) / this.fadeOutTime
       else if (this.fadeOutStart <= t) a = 0
     }
-    if (this.fadeInStart >= 0 || this.fadeOutStart >= 0) tx.alpha = a
+    if (this.fadeInStart >= 0 || this.fadeOutStart >= 0) tx.alpha = Math.fround(a)
     return true
   }
 }
@@ -412,7 +412,7 @@ export class UIMenuFX extends UIObject {
   override update(dt: number) {
     this.t = Math.fround(this.t + dt)
     if (0 <= this.t && this.t < this.duration) {
-      const n = Math.trunc(Math.floor(this.t / this.timeGap))
+      const n = Math.trunc(Math.floor(Math.fround(this.t / this.timeGap)))
       let k = 0,
         any = false
       for (const o of this.man.objects) {
@@ -421,15 +421,15 @@ export class UIMenuFX extends UIObject {
         if (!tx || !(o as UIObject).animate || this.old.has(o) || !p) continue
         if (this.first) {
           any = true
-          p.y = p.y0 + this.initShift
+          p.y = Math.fround(p.y0 + this.initShift)
           tx.scale = this.initialScale
           tx.alpha = 0
         }
         if ((o as UIObject).animate) {
           if (k <= n) {
-            p.y += dt * (p.y0 - p.y) * this.zoomSpeed
-            tx.scale = (tx.scale0 - tx.scale) * this.zoomSpeed * dt + tx.scale
-            tx.alpha = (1 - tx.alpha) * this.zoomSpeed * dt + tx.alpha
+            p.y = Math.fround((p.y0 - p.y) * this.zoomSpeed * dt + p.y)
+            tx.scale = Math.fround((tx.scale0 - tx.scale) * this.zoomSpeed * dt + tx.scale)
+            tx.alpha = Math.fround((1 - tx.alpha) * this.zoomSpeed * dt + tx.alpha)
           }
           k++
         }
@@ -441,7 +441,7 @@ export class UIMenuFX extends UIObject {
       for (const o of this.old) {
         const p = o.chunk<PositionChunk>('POSI'),
           tx = o.chunk<TextRenderChunk>('TEXT')
-        if (p && tx) p.x = (650 - p.y) * this.slideOutSpeed * dt + p.x
+        if (p && tx) p.x = Math.fround((650 - p.y) * this.slideOutSpeed * dt + p.x)
       }
       return true
     }
