@@ -6,7 +6,7 @@ import { GameObject } from './engine/objects.ts'
 import { Cur, type SList } from './sexp.ts'
 import { CollisionChunk, MessageSystem, PositionChunk, SpriteRenderChunk, TextRenderChunk } from './engine/systems.ts'
 import { showCursor } from './scene.ts'
-import { Player, animSet, roundEven } from './engine/anim.ts'
+import { Player, animSet } from './engine/anim.ts'
 import { pressed, down } from './engine/input.ts'
 import { addSample, music, ownEvent, play, playEvent, stopEvent } from './engine/sound.ts'
 import { tr } from './engine/strings.ts'
@@ -768,7 +768,7 @@ export class UILightsFX extends UIBackFX {
         d = f(h * r + h)
       c.splice(0, 15, a, 0, 1, d, 0, 1, a, e, 0, a, 0, r, 0, a, r)
     }
-    const byte = (v: number) => roundEven(v * 255) & 0xff
+    const byte = (v: number) => Math.trunc(v * 255) & 0xff
     for (let i = 0; i < 5; i++) {
       const s = this.sprite('LIG' + (i + 1))
       if (s) s.color = (byte(c[i]) << 16) | (byte(c[5 + i]) << 8) | byte(c[10 + i])

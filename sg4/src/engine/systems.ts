@@ -659,7 +659,7 @@ export class TextRenderChunk extends Chunk {
     if (this.align === TextAlign.Centre) off = fl((this.extra + w) * -0.5)
     else if (this.align === TextAlign.Right) off = -w
     if (this.scale === 1) off = Math.floor(off)
-    const a = this.alpha >= 1 ? 1 : this.alpha > 0 ? Math.round(this.alpha * 255 + 0.5) / 255 : 0
+    const a = this.alpha >= 1 ? 1 : this.alpha > 0 ? Math.trunc(this.alpha * 255 + 0.5) / 255 : 0
     const x = this.pos.x + off + this.shiftX
     if (this.width >= 0)
       return {

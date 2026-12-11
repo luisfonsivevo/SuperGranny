@@ -6,7 +6,7 @@
    - (framedAnim name [file w h] (fps n) (frames ...) (shift x y)): cells of one image; a frame is a cell index (rows of
      image width / w cells, left to right) with its pivot at the cell's centre, or (x y w h px py); shift sets every
      frame's pivot
-   fps defaults to 30. Playback: time += dt; the frame is round(fps * time); past the last frame a looping animation
+   fps defaults to 30. Playback: time += dt; the frame is (int)(fps * time), truncated; past the last frame a looping animation
    starts over, any other goes back to the animation it came from.
    Beside an .ani may be its sounds: the same name with "snd" for "ani" (0x47b0a0), read once a file. It is a list of
    (sound (anims name...) (files ["file" weight voice?]... or "file"...) (loop 0|1)), each a sound event of its own (a
@@ -286,7 +286,8 @@ export class Player {
     const a = this.anim()
     if (!a) return
     this.time = Math.fround(this.time + dt)
-    this.frame = roundEven(a.fps * this.time)
+    // (int) of the product: truncated (the control word's rounding set to chop)
+    this.frame = Math.trunc(a.fps * this.time)
     if (this.frame >= a.frames.length) {
       if (this.loop) {
         this.frame = 0
@@ -311,10 +312,4 @@ export class Player {
     if (!this.loop && this.finished) return undefined
     return this.anim()?.frames[this.frame]
   }
-}
-
-/** the FPU's default rounding (fistp): to nearest, ties to even */
-export function roundEven(x: number) {
-  const r = Math.round(x)
-  return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r
 }
