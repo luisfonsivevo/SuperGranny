@@ -367,9 +367,10 @@ export class ObjectsManager {
   postDraw() {
     for (const s of this.systems.values()) s.postDraw()
   }
-  /** an object by its (Name X) id */
+  /** an object by its (Name X) id: 0x4675d0 sets the map's entry for it (+0xf4) as each joins, so the last that joined */
   byId(id: string) {
-    return this.objects.find(o => o.id === id)
+    for (let i = this.objects.length - 1; i >= 0; i--) if (this.objects[i].id === id) return this.objects[i]
+    return undefined
   }
   /** a system by its code */
   system<T extends System>(code: string) {
