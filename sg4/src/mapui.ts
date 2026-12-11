@@ -628,13 +628,13 @@ export class UIFireworksFX extends UIObject {
         this.slot = 3 < this.count ? rand() & 3 : this.count
         const x = f((rand() % 500) + 150)
         const y = f((rand() % 300) + 150)
-        let r = f((rand() % 10) * 0.1)
+        let r = f((rand() % 10) * 0.10000000149011612)
         const a = this.em[this.slot]
         a.x = x
         a.y = y
         a.flag = true
-        a.scale = r > 0.4 ? r : 0.4000000059604645
-        r = f((rand() % 10) * 0.1)
+        a.scale = r > 0.4000000059604645 ? r : 0.4000000059604645
+        r = f((rand() % 10) * 0.10000000149011612)
         const b = this.em[this.slot + 4]
         b.y = y
         b.x = x
@@ -650,8 +650,9 @@ export class UIFireworksFX extends UIObject {
         this.burst = 0.5
         this.n4 = 4
         this.rise = 0.25
-        const k = f(f(f(rand() / 32767) * 0.5) + 0.75)
-        this.wait = f(f(this.count < 4 ? k * 0.4 : k * this.timeGap) + fireworksLag)
+        // one rounding: ((rand / 32767) * 0.5 + 0.75) times 0.4 (or timeGap), the lag added
+        const k = (rand() / 32767) * 0.5 + 0.75
+        this.wait = f((this.count < 4 ? k * 0.4 : k * this.timeGap) + fireworksLag)
         fireworksLag = 1
         playSound('fireworks')
         this.count++
