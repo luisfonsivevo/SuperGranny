@@ -607,9 +607,10 @@ export class LevelSystem extends System {
     lights.on = true
     for (const c of this.cats) {
       ;(c as GameObject & { respawn: boolean }).respawn = true
-      const ai = c.chunk<AIChunk & { target: unknown; timer: number; active: boolean }>('AISY')!
+      const ai = c.chunk<AIChunk & { target: unknown; carrier: unknown; timer: number; active: boolean }>('AISY')!
       ai.timer = -1
       ai.active = true
+      ai.carrier = null
       ai.target = null
       c.chunk<NewtonChunk>('NEWT')!.useGravity = true
       c.chunk<SpriteRenderChunk>('SPRT')!.visible = true
