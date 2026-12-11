@@ -678,9 +678,9 @@ export class UICloudsFX extends UIObject {
       const s = o.chunk<SpriteRenderChunk>('SPRT')!
       const f = s.anim.anim()?.frames[0]
       const right = f ? f.w - f.px : 0
-      p.x = this.moveSpeed * dt + p.x
-      if (!(p.x < 800)) p.x = -right
-      else if (!(-right < p.x)) p.x = 800
+      p.x = Math.fround(this.moveSpeed * dt + p.x)
+      if (800 < p.x) p.x = -right
+      else if (p.x < -right) p.x = 800
     }
     this.t = Math.fround(this.t + dt)
     return true
