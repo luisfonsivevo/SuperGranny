@@ -294,8 +294,10 @@ export class UILevelArrow extends UIStatic {
     if (this.timer <= 0) stop('pathicon_move')
     else {
       const k = f(1 - this.timer / this.step)
-      p.x = f(k * (this.tox - this.fx) + this.fx)
-      p.y = f(k * (this.toy - this.fy) + this.fy)
+      const dx = f(this.tox - this.fx),
+        dy = f(this.toy - this.fy)
+      p.x = f(f(dx * k) + this.fx)
+      p.y = f(this.fy + f(k * dy))
       if (!isPlaying('pathicon_move')) play('pathicon_move')
     }
     return true
