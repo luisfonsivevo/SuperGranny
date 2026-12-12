@@ -41,7 +41,7 @@ export class BonusFlower extends AnimObject {
     this.type = TileType.BonusFlower
   }
   init() {
-    this.build('bonusflower')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     this.anim.play('seed')
     this.st = FlowerState.Seed
     this.first = true
@@ -158,7 +158,7 @@ export class SuperFlower extends AnimObject {
     this.type = TileType.SuperBonusFlower
   }
   init() {
-    this.build('superbonus')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     this.anim.play('seed')
     this.st = SuperFlowerState.Seed
     this.anim.advance(single((rand() / 32767) * this.anim.length()), true)
@@ -174,7 +174,7 @@ export class SuperFlower extends AnimObject {
   activate() {
     if (this.active) return
     this.game.trigger('/tips/tutorial/1_6')
-    this.game.sfxFrom(this.anim.sound ?? 'superbonus', 'alert') // 0x451e30: FUN_004038b0("alert"), a sound only
+    this.game.sfxFrom(this.anim.sound, 'alert') // 0x451e30: FUN_004038b0("alert"), a sound only
     this.t = 0
     this.active = true
   }
@@ -230,7 +230,7 @@ export class SuperFlower extends AnimObject {
           dz = single(sp * dz)
           const px = single(single(this.col * 32.0 + 8.0) + single(single(single(rand() / 32767) * 32.0) * 0.5))
           this.game.animEffect('heart', vector(px, this.row * 32.0 + 16.0), vector(dx, dy, dz), vector(0, 0.3, 0))
-          this.game.sfxFrom(this.anim.sound ?? 'superbonus', 'hearts') // FUN_004038b0("hearts") per heart (its rand() pick comes here)
+          this.game.sfxFrom(this.anim.sound, 'hearts') // FUN_004038b0("hearts") per heart (its rand() pick comes here)
           this.heartT = single(30.0 + single((rand() / 32767) * 30.0))
         }
       }
@@ -254,7 +254,7 @@ export class CatDoor extends AnimObject {
     this.type = TileType.CatDoor
   }
   init() {
-    this.build('catdoor')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     this.anim.play('idle')
   }
   place(map: GameMap, c: number, r: number) {
@@ -315,7 +315,7 @@ export class ExitFlower extends AnimObject {
     this.lateUpdate = true
   }
   init() {
-    this.build('exit')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     this.anim.play('seed')
     this.st = ExitState.Seed
   }
@@ -407,7 +407,6 @@ export class GrannySpawn extends MapObject {
   }
 }
 
-const CAT_SETS = ['orange_cat', 'white_cat', 'dark_cat', 'black_cat']
 export class CatSpawn extends MapObject {
   cat: Cat | null = null
   pending = true // +0x5c: its cat is still to be rescued (cleared when the cat is home)
@@ -423,10 +422,15 @@ export class CatSpawn extends MapObject {
       this.cat = null
       return
     }
-    const which = rand() % CAT_SETS.length
+    // one of its tile's <cats>, each its <animator> (tiles.txt <9>), at random
+    const extra = this.game.data.types[this.tile]?.extra ?? {}
+    const sets = Object.keys(extra)
+      .filter(k => /^cats\/[^/]+\/animator$/.test(k))
+      .map(k => extra[k])
+    const which = rand() % sets.length
     const cat = new Cat(this)
     cat.game = this.game
-    cat.init(CAT_SETS[which], map)
+    cat.init(sets[which], map)
     this.cat = cat
     this.game.addObject(cat)
   }

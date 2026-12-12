@@ -48,7 +48,7 @@ export class Crate extends MovingObject {
   } // +0xddc
   init() {
     const t = this.game.data.types[this.spawn.tile]
-    const s = this.game.data.sets[t?.extra?.['crate/animator'] ?? 'crate']
+    const s = this.game.data.sets[t?.extra?.['crate/animator'] ?? '']
     this.anim = new AnimSet(
       s.anims,
       s.art.map(k => this.game.img(k)),

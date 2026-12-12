@@ -494,6 +494,8 @@ export class Character extends MovingObject {
 /* ---------------- Grandma ---------------- */
 
 export class Grandma extends Character {
+  /** her <font>: the item's time over her */
+  font: string | undefined = undefined
   sub = GrannySub.None // +0xe10
   keys = 0 // +0xe88
   digKey = false // +0xe92
@@ -577,7 +579,10 @@ export class Grandma extends Character {
     this.digCooldown = single(-1)
   }
   init(spawn: MapObject, map: GameMap) {
-    const sets = this.game.data.sets.granny
+    // her spawn tile's <granny><font> (the item's time)
+    this.font = this.game.data.types[spawn.tile]?.fonts?.['granny/font']
+    // her spawn tile's <granny><animator> (tiles.txt <8>)
+    const sets = this.game.data.sets[this.game.data.types[spawn.tile]?.extra?.['granny/animator'] ?? '']
     // 0x41ca60: +0xde0 from the art_left list built flipped, +0xde4 from art_right unflipped
     this.left = new AnimSet(
       sets.anims,
@@ -603,7 +608,7 @@ export class Grandma extends Character {
     this.vz = 0
     this.setMap(map)
     // +0xf80 the key carried over her head (tiles.txt <8><granny><keyanim>)
-    const k = this.game.data.sets[this.game.data.types[8]?.extra?.['granny/keyanim'] ?? 'key']
+    const k = this.game.data.sets[this.game.data.types[spawn.tile]?.extra?.['granny/keyanim'] ?? '']
     if (k) {
       this.key = new AnimSet(
         k.anims,
@@ -698,7 +703,7 @@ export class Grandma extends Character {
       9: 'pickup_walker',
       11: 'pickup_atom',
     }
-    if (SND[id]) this.game.sfxFrom(this.right?.sound ?? 'granny', SND[id]) // FUN_004038b0 on +0xde0: a sound only
+    if (SND[id]) this.game.sfxFrom(this.right?.sound, SND[id]) // FUN_004038b0 on +0xde0: a sound only
     return true
   }
   /** 0x418c10: let go of the item (back to its spawn point when asked), and drop its idle/walk variant */
@@ -793,7 +798,7 @@ export class Grandma extends Character {
     const off = 49 <= this.y ? 49 : 0
     const s = String(ftol(this.itemTime / 30.0))
     const t = this.game.text
-    this.game.text.draw(s, ftol(this.x - Math.trunc(t.width(s, 'tahoma') / 2)), ftol(this.y - off), 1, undefined, 'tahoma')
+    this.game.text.draw(s, ftol(this.x - Math.trunc(t.width(s, this.font) / 2)), ftol(this.y - off), 1, undefined, this.font)
   }
   /** slot 25 0x41c2f0 */
   touch(o: GameObject) {
@@ -1121,7 +1126,7 @@ export class Grandma extends Character {
   shieldBubble(g: CanvasRenderingContext2D) {
     if (!this.game.power.shield && !(0 < this.invuln)) return
     if (0 <= this.graceSeen && !(this.graceSeen % 5 < 2.5)) return
-    g.drawImage(this.game.img('granny_shield').el, ftol(this.x - 22.0), ftol(this.y - 36.0))
+    g.drawImage(this.game.img('shield').el, ftol(this.x - 22.0), ftol(this.y - 36.0))
   }
   /** slot 3 0x41a9e0: during the spotlight she is drawn again over the dimmed screen, with the bubble */
   drawOverSpotlight(g: CanvasRenderingContext2D) {
@@ -1279,8 +1284,8 @@ export class Grandma extends Character {
     if (!(0 < this.arrowT)) return
     if ((ftol(this.arrowT / 10.0) & 1) === 0) return
     const y = this.y - 64.0
-    if (0 <= y) g.drawImage(this.game.img('leftarrow').el, ftol(this.x) + 16, ftol(y))
-    else g.drawImage(this.game.img('bottom_rightarrow').el, ftol(this.x) - 32, ftol(this.y))
+    if (0 <= y) g.drawImage(this.game.img('granny_arrow').el, ftol(this.x) + 16, ftol(y))
+    else g.drawImage(this.game.img('granny_rotated_arrow').el, ftol(this.x) - 32, ftol(this.y))
   }
 }
 
@@ -1545,7 +1550,7 @@ export class Cat extends Character {
       this.cryT = single(prevFallT - dt)
       if (this.cryT < 0) {
         if ((Math.trunc(Math.abs(ftol(this.cryT)) / 10) & 1) !== 0)
-          g.drawImage(this.game.img('leftarrow').el, ftol(this.x), ftol(single(this.y - 64.0)))
+          g.drawImage(this.game.img('granny_arrow').el, ftol(this.x), ftol(single(this.y - 64.0)))
         const tear = this.game.img('fx_yellow')
         if (0 <= single(this.cryT + dt)) {
           // 0x46c180: "cat_cry" from the cat's sound table (+0xde0)

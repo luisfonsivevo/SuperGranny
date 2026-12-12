@@ -4,7 +4,7 @@ import { useStore, SPEED, TICKS_PER_SEC, mapFadeClock } from './store.ts'
 import Level from './Level.tsx'
 import { layout, face, fonts, textWidth, markTip, markState, type Row } from './layout.ts'
 import { ASSETS, artSize } from './assetmap.ts'
-import { flower, tooltipBack, cursorArt, takesKeyboard } from './ui.ts'
+import { flower, tooltipBack, tooltipFont, cursorArt, takesKeyboard } from './ui.ts'
 import { checkSound, musicForPage, escapeTarget, menuSound, voiceForPage } from './audio.ts'
 import MenuTip from './MenuTip.tsx'
 import { tickShop, fx } from './shop.ts'
@@ -231,10 +231,10 @@ function useTip() {
   return [tip, handlers] as const
 }
 
-/** One line of /skin/text/font (gill-sans-mt-11) text: the tooltips' and the menu tips' */
-export function Scaled({ text, left, top }: { text: string; left: number; top: number }) {
+/** One line of a font's text: the tooltips' and the menu tips' */
+export function Scaled({ text, left, top, font }: { text: string; left: number; top: number; font: FontName }) {
   return (
-    <div className="tl" style={{ left, top, width: textWidth('gill', text), height: fonts.gill.h, ...face('gill') }}>
+    <div className="tl" style={{ left, top, width: textWidth(font, text), height: fonts[font].h, ...face(font) }}>
       <span>{text}</span>
     </div>
   )
@@ -246,7 +246,8 @@ const BACK_W = () => tooltipBack().w
 function Tip({ tip }: { tip: TipState | null }) {
   if (!tip) return null
   const lines = tip.text.split('\n')
-  const w = tip.back ? BACK_W() : Math.max(...lines.map(l => textWidth('gill', l)))
+  const font = tooltipFont()
+  const w = tip.back ? BACK_W() : Math.max(...lines.map(l => textWidth(font, l)))
   let x = tip.x
   if (x + w >= 640) x -= w
   if (x < 0) x = 0
@@ -255,14 +256,14 @@ function Tip({ tip }: { tip: TipState | null }) {
       <>
         <img className="tipw" src={ASSETS[tooltipBack().key]} alt="" style={{ left: x - 10, top: tip.y - 10 }} />
         {lines.map((l, i) => (
-          <Scaled key={i} text={l} left={x + (tip.offs?.[i]?.[0] ?? 0)} top={tip.y + (tip.offs?.[i]?.[1] ?? 0)} />
+          <Scaled key={i} text={l} font={font} left={x + (tip.offs?.[i]?.[0] ?? 0)} top={tip.y + (tip.offs?.[i]?.[1] ?? 0)} />
         ))}
       </>
     )
   return (
-    <div className="tip" style={{ left: x, top: tip.y, width: w, height: lines.length * fonts.gill.h }}>
+    <div className="tip" style={{ left: x, top: tip.y, width: w, height: lines.length * fonts[font].h }}>
       {lines.map((l, i) => (
-        <Scaled key={i} text={l} left={0} top={i * fonts.gill.h} />
+        <Scaled key={i} text={l} font={font} left={0} top={i * fonts[font].h} />
       ))}
     </div>
   )
@@ -537,10 +538,11 @@ function MenuPage({ name, ctx, leaving, onGo }: PageProps) {
         }
         if (it.cls === 'UIGranny') {
           if (leaving) return null
-          if (!world) return null
+          if (!world || !it.animator) return null
           return (
             <MapGranny
               key={i}
+              animator={it.animator}
               world={world}
               at={ctx.prog?.pos ?? 1}
               path={walk}

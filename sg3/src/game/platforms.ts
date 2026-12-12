@@ -305,8 +305,7 @@ export class MovingPlatformBase extends MovingPlatform {
       const before = this.untouchedT
       this.untouchedT = single(this.untouchedT - dt)
       if (this.untouchedT < 0) {
-        if (0 < before && single(this.row * 32 - 16) === this.pos.y)
-          this.game.sfxFrom(this.anim.sound ?? 'counter_balance', 'moving_sound')
+        if (0 < before && single(this.row * 32 - 16) === this.pos.y) this.game.sfxFrom(this.anim.sound, 'moving_sound')
         this.untouchedT = single(30)
         this.mult = single(1)
         this.pairUp(-1)
@@ -366,7 +365,7 @@ export class MovingPlatformBase extends MovingPlatform {
     if (0 < dt) {
       this.vel = { x: single((this.pos.x - ox) / dt), y: single((this.pos.y - oy) / dt), z: 0 }
     } else this.vel = { x: 0, y: 0, z: 0 }
-    if (this.kind === PlatformKind.Elevator && this.sound) this.game.sfxFrom(this.anim.sound ?? 'elevator', 'moving_sound')
+    if (this.kind === PlatformKind.Elevator && this.sound) this.game.sfxFrom(this.anim.sound, 'moving_sound')
     this.sound = false
     this.touched = false
     this.draw(g, dt)

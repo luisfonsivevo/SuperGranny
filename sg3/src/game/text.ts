@@ -2,6 +2,7 @@
    Each frame the game calls draw() for every string the original would blit, at the same top-left (the pen's start and the
    line's top); end() hides what was not drawn. Elements are pooled, so a steady frame creates nothing. */
 import { face, textWidth, fonts } from '../layout.ts'
+import { textFont } from '../ui.ts'
 import type { FontName } from '../types.ts'
 
 /** A transform applied to a group of strings: they are laid out in local coordinates, then scaled about (ox, oy) and moved there. */
@@ -14,15 +15,15 @@ export class TextLayer {
   private used = 0
   constructor(readonly root: HTMLElement) {}
   static get H() {
-    return fonts.gill.h
+    return fonts[textFont()].h
   }
-  width(s: string, font: FontName = 'gill') {
+  width(s: string, font: FontName = textFont()) {
     return textWidth(font, s)
   }
   begin() {
     this.used = 0
   }
-  draw(s: string, x: number, y: number, alpha = 1, grp?: TextGroup, font: FontName = 'gill') {
+  draw(s: string, x: number, y: number, alpha = 1, grp?: TextGroup, font: FontName = textFont()) {
     if (!s || alpha <= 0) return
     let slot = this.slots[this.used]
     if (!slot) {
@@ -31,7 +32,7 @@ export class TextLayer {
       el.className = 'gt'
       el.appendChild(span)
       this.root.appendChild(el)
-      slot = { el, span, key: '', font: 'gill' }
+      slot = { el, span, key: '', font: '' }
       this.slots.push(slot)
     }
     this.used++

@@ -458,7 +458,7 @@ function UpsellLoadScreen() {
       />
       <img className="bm" src={ASSETS[a.image.key]} alt="" style={{ left: (640 >> 1) - (a.image.w >> 1), top: 0 }} />
       {u.texts.map((t, i) => (
-        <div key={i} className="gt" style={{ transform: `translate(${t.x}px, ${t.y}px)`, ...face('gill') }}>
+        <div key={i} className="gt" style={{ transform: `translate(${t.x}px, ${t.y}px)`, ...face(t.font) }}>
           <span>{t.text}</span>
         </div>
       ))}

@@ -7,25 +7,32 @@ import { menuTipArt } from './MenuTip.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { AnimSet, type Frame } from './game/anim.ts'
 import FrameEl from './FrameEl.tsx'
-import { image, text, type Img } from './archive.ts'
-import { parseXml, at, child, textOf } from './xml.ts'
+import { image, type Img } from './archive.ts'
+import { child, textOf, type XNode } from './xml.ts'
 import type { World } from './worldmap.ts'
 
 /* the parsed animations and art are shared; each marker gets its own AnimSets (a page that is leaving still runs its marker,
    and a shared set let its walk play on under the new page's resting Granny) */
-let data: Promise<{ anims: Record<string, string>; left: Img[]; right: Img[] }> | null = null
-function loadSets() {
-  return (data ??= (async () => {
-    const b = at(parseXml(text('assets/xml/animations.txt')), 'animations/map_granny')
-    const anims: Record<string, string> = {}
-    for (const k of child(b, 'animations')?.kids ?? []) anims[k.tag] = textOf(k)
-    const art = async (tag: string): Promise<Img[]> =>
-      Promise.all((child(b, tag)?.kids ?? []).map(k => image({ b: k.attrs.bitmap, a: k.attrs.alphamap })))
-    return { anims, left: await art('art_left'), right: await art('art_right') }
-  })()).then(d => ({ l: new AnimSet(d.anims, d.left), r: new AnimSet(d.anims, d.right) }))
+const data = new WeakMap<XNode, Promise<{ anims: Record<string, string>; left: Img[]; right: Img[] }>>()
+/** the marker's set: its UIGranny's <animator> */
+function loadSets(b: XNode) {
+  let d = data.get(b)
+  if (!d)
+    data.set(
+      b,
+      (d = (async () => {
+        const anims: Record<string, string> = {}
+        for (const k of child(b, 'animations')?.kids ?? []) anims[k.tag] = textOf(k)
+        const art = async (tag: string): Promise<Img[]> =>
+          Promise.all((child(b, tag)?.kids ?? []).map(k => image({ b: k.attrs.bitmap, a: k.attrs.alphamap })))
+        return { anims, left: await art('art_left'), right: await art('art_right') }
+      })()),
+    )
+  return d.then(x => ({ l: new AnimSet(x.anims, x.left), r: new AnimSet(x.anims, x.right) }))
 }
 
 export default function MapGranny({
+  animator,
   world,
   at: pos,
   path,
@@ -33,6 +40,7 @@ export default function MapGranny({
   onArrive,
   onPass,
 }: {
+  animator: XNode
   world: World
   at: number
   path: number[]
@@ -64,7 +72,7 @@ export default function MapGranny({
     let raf = 0,
       last = performance.now(),
       alive = true
-    loadSets().then(({ l, r }) => {
+    loadSets(animator).then(({ l, r }) => {
       const state = st.current,
         anim = state.moving ? (stick ? 'walkingstick_walk' : 'walk') : stick ? 'walkingstick_idle' : 'idle'
       l.play(anim)
@@ -118,6 +126,6 @@ export default function MapGranny({
       alive = false
       cancelAnimationFrame(raf)
     }
-  }, [world, stick])
+  }, [world, stick, animator])
   return <FrameEl fr={shown.fr} x={shown.x} y={shown.y} />
 }

@@ -87,6 +87,7 @@ export type LevelData = {
       extra?: Record<string, string>
       attrs?: Record<string, string>
       vals?: Record<string, string>
+      fonts?: Record<string, string>
     }
   >
   tutorial: boolean
@@ -110,6 +111,10 @@ export type LevelData = {
     loop: boolean
   }[]
   skinSets?: Record<string, string>
+  /** game.txt <fx><shine>'s set */
+  shine?: string
+  /** game.txt <animeffect>'s set */
+  animEffect?: string
   /** the map's <skin> (app+0x570 holds the one loaded) */
   skinName: string
 }
@@ -621,8 +626,8 @@ export class Game {
   agentGrid: (Agent | null)[] = new Array(280).fill(null)
   /** game+0x4a0: the tips' <enemiesmove>false freezes enemies */
   enemiesFrozen = false
-  sfxFrom(set: string, name: string) {
-    playTable(set, name, rand)
+  sfxFrom(set: string | undefined, name: string) {
+    if (set !== undefined) playTable(set, name, rand)
   }
   liveCats() {
     return this.objects.filter(o => o instanceof Cat && o.alive).length
@@ -682,9 +687,9 @@ export class Game {
   }
 
   /* ---- effects ---- */
-  /** 0x413ec0(game, 0, 0, "animeffect") + 0x4113a0: an animation from /animations/fx into the 0x510 list */
+  /** 0x413ec0(game, 0, 0, "animeffect") + 0x4113a0: an animation from game.txt <animeffect>'s set into the 0x510 list */
   animEffect(name: string, p: V3, v: V3, a: V3, life = 0, top = false) {
-    const s = this.data.sets.fx
+    const s = this.data.sets[this.data.animEffect ?? '']
     const e = new AnimatedEffect(
       new AnimSet(
         s.anims,
@@ -714,11 +719,11 @@ export class Game {
   private shine(dt: number) {
     this.shineT = single(this.shineT - dt)
     const sp = this.map.catSpawns as CatSpawn[]
-    if (!(this.shineT < 0) || !sp.length || !this.data.sets.shine_fx) return
+    if (!(this.shineT < 0) || !sp.length || !this.data.shine || !this.data.sets[this.data.shine]) return
     for (let i = 0; i < 10; i++) {
       const c = sp[rand() % sp.length]?.cat
       if (c && c.state === CharState.Action) {
-        const s = this.data.sets.shine_fx
+        const s = this.data.sets[this.data.shine]
         this.fxFront.push(
           new AnimatedEffect(
             new AnimSet(

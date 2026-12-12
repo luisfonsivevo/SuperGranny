@@ -1,20 +1,22 @@
 /* A hidden map mark's shine (UILevelMark, hidden="1": the secret levels, whose mark art is see-through). Its init (0x45ddd0)
-   gives it a "game/fx/shine" effect and a wait of rand() / 32767 * 60 ticks (0x4c8a20); its draw (0x466950) counts the
+   gives it a "game/fx/shine" effect (game.txt <fx><shine>) and a wait of rand() / 32767 * 60 ticks (0x4c8a20); its draw (0x466950) counts the
    wait down and, when it runs out, plays "shine" once at the mark's bottom centre; when that ends the next wait is
    rand() / 32767 * 300 ticks (0x4c47d0). The wait only runs while the map is drawn. The shine is an element, its frame. */
 import { useEffect, useState } from 'react'
 import { AnimSet, type Frame } from './game/anim.ts'
 import FrameEl from './FrameEl.tsx'
 import { rand } from './game/float.ts'
-import { image, text } from './archive.ts'
-import { parseXml, at, child, textOf } from './xml.ts'
+import { image } from './archive.ts'
+import { child, textOf } from './xml.ts'
+import { node } from './db.ts'
 import { useStore } from './store.ts'
 import { menuTipArt } from './MenuTip.tsx'
 
 let data: Promise<{ anims: Record<string, string>; arts: Awaited<ReturnType<typeof image>>[] }> | null = null
 function loadShine() {
   return (data ??= (async () => {
-    const b = at(parseXml(text('assets/xml/animations.txt')), 'animations/shine_fx')
+    // the mark's effect: game.txt <fx><shine><animator> (0x45ddd0, "game/fx/shine")
+    const b = node('game/fx/shine/animator')
     const anims: Record<string, string> = {}
     for (const k of child(b, 'animations')?.kids ?? []) anims[k.tag] = textOf(k)
     const arts = await Promise.all((child(b, 'art')?.kids ?? []).map(k => image({ b: k.attrs.bitmap, a: k.attrs.alphamap })))

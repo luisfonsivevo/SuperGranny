@@ -5,6 +5,7 @@ import { image, text, type Img, type Recipe } from '../archive.ts'
 import { parseXml, at, child, textOf, type XNode } from '../xml.ts'
 import type { LevelData, SetData, TipData } from './game.ts'
 import { node as dbNode } from '../db.ts'
+import { fontOf } from '../ui.ts'
 
 const A = 'assets/'
 const base = (p: string) => p.split('/').pop()!
@@ -30,9 +31,11 @@ function animList(n: XNode | null): Record<string, string> {
   return o
 }
 
-/** the sets level objects use: name in animations.txt -> art lists + animation table */
-const SETS_LR = ['granny', 'orange_cat', 'white_cat', 'dark_cat', 'black_cat']
-const SETS_ONE = ['exit', 'catdoor', 'bonusflower', 'superbonus', 'fx']
+/** an <animator _extends="/animations/x"> (or "animations/x") node's set name: x */
+const setOf = (n: XNode | null | undefined) => n?.attrs._extends?.split('/').pop()
+/** an image node's recipe: its bitmap, with its alphamap */
+const imageOf = (n: XNode | null | undefined): Recipe | null =>
+  n?.attrs.bitmap ? (n.attrs.alphamap ? { b: n.attrs.bitmap, a: n.attrs.alphamap } : { b: n.attrs.bitmap }) : null
 
 export type Loaded = { data: LevelData; imgs: Map<string, Img>; music: number; bonus: boolean }
 /* app+0x570: the skin loaded last. A level of another skin (the first one of the session included) loads behind
@@ -73,7 +76,10 @@ export function upsellScreen() {
   return {
     image: child(ls, 'image')?.attrs ?? {},
     background: child(ls, 'background')?.attrs ?? {},
-    texts: (ls?.kids ?? []).filter(k => k.tag === 'text').map(k => ({ x: +k.attrs.x, y: +k.attrs.y, text: k.attrs.text ?? '' })),
+    // each line in its own <font> (the resolved node's)
+    texts: (dbNode('game/upsell/loadscreen')?.kids ?? [])
+      .filter(k => k.tag === 'text')
+      .map(k => ({ x: +k.attrs.x, y: +k.attrs.y, text: k.attrs.text ?? '', font: fontOf(child(k, 'font'))! })),
     autocontinue: parseFloat(textOf(child(ls, 'autocontinue')) || '-666'),
   }
 }
@@ -94,12 +100,18 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
       sound,
     }
   }
-  for (const s of SETS_LR) addSet(s, s === 'granny' ? 'granny' : 'cat')
-  for (const s of SETS_ONE) addSet(s, s === 'fx' ? undefined : s)
-  addSet('shine_fx') // game.txt <fx><shine>
+  // (the level objects' own sets come with their tile types below)
+  // the effects' set: game.txt <animeffect><animator> (0x413ec0, "animeffect")
+  const animEffect = setOf(at(xml('game.txt'), 'game/animeffect/animator'))
+  if (animEffect) addSet(animEffect)
+  // the idle cats' shine: game.txt <fx><shine><animator> ("game/fx/shine")
+  const shine = setOf(at(xml('game.txt'), 'game/fx/shine/animator'))
+  if (shine) addSet(shine, setOf(at(xml('game.txt'), 'game/fx/shine/sfx')))
   // particle images (the Game constructor: +0xc fx/white, +0x10 fx/blue, +0x14 fx/yellow)
-  for (const k of ['white', 'blue', 'yellow'])
-    want.set('fx_' + k, { b: `${A}graphics/fx/${k}.png`, a: `${A}graphics/fx/alpha.png` })
+  for (const k of ['white', 'blue', 'yellow']) {
+    const r = imageOf(at(xml('game.txt'), 'game/fx/' + k))
+    if (r) want.set('fx_' + k, r)
+  }
 
   const map = parseXml(text(`${A}maps/${world}/${n}.map`))
   const m = child(map, 'map')!
@@ -134,8 +146,11 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     addSet(nm, child(k, 'sfx')?.attrs._extends?.split('/').pop())
     skinSets[k.tag] = nm
   }
-  // the dig masks are luminance: white = the background shows through
-  for (let i = 0; i < 3; i++) want.set('dig' + i, { b: `${A}graphics/digalpha${i}.png`, lum: true })
+  // the skin's dig masks (<dig0>..<dig2>) are luminance: white = the background shows through
+  for (let i = 0; i < 3; i++) {
+    const b = child(skin, 'dig' + i)?.attrs.bitmap
+    if (b) want.set('dig' + i, { b, lum: true })
+  }
   // the skin's <background>: a SimpleMapBackgroundObject (0x44a3b0: its bitmap, also what dug holes show) and the
   // AnimatedMapBackgroundObjects (0x44a830: frames, position, velocity, frame_time (2), animpause, initpause, dont_loop)
   const flags: string[] = []
@@ -171,17 +186,17 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
       })
     }
   }
-  const g = (k: string, f: string) => want.set(k, { b: `${A}graphics/${f}.png`, a: `${A}graphics/${f}-alpha.png` })
-  g('hud', 'hud')
-  {
-    const sb = dbNode('tiles/8/granny/shield_bitmap')
-    if (sb?.attrs.bitmap) want.set('granny_shield', { b: sb.attrs.bitmap, a: sb.attrs.alphamap })
-  } // Grandma init: <shield_bitmap>
-  const hudButton = at(xml('game.txt'), 'game/hud/button')
-  if (hudButton?.attrs.bitmap) want.set('hud_button', { b: hudButton.attrs.bitmap, a: hudButton.attrs.alphamap })
-  g('leftarrow', 'leftarrow')
-  g('rightarrow', 'rightarrow')
-  g('bottom_rightarrow', 'bottom_rightarrow')
+  // game.txt <hud><bitmap> and <button>; Grandma's init (0x41ca60): <shield_bitmap>, <arrow>, <rotated_arrow> (the
+  // cats' crying arrow is hers too)
+  const img = (k: string, nd: XNode | null | undefined) => {
+    const r = imageOf(nd)
+    if (r) want.set(k, r)
+  }
+  img('hud', at(xml('game.txt'), 'game/hud/bitmap'))
+  img('hud_button', at(xml('game.txt'), 'game/hud/button'))
+  img('shield', dbNode('tiles/8/granny/shield_bitmap'))
+  img('granny_arrow', dbNode('tiles/8/granny/arrow'))
+  img('granny_rotated_arrow', dbNode('tiles/8/granny/rotated_arrow'))
 
   const cellNodes = child(m, 'tiles')?.kids ?? []
   const cells = cellNodes.map(k => parseInt(k.tag, 10) || 0)
@@ -216,7 +231,18 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
     for (const c of node.kids) if (c.attrs.bitmap) want.set(`tile${t}_${c.tag}`, { b: c.attrs.bitmap, a: c.attrs.alphamap })
     const vals: Record<string, string> = {}
     for (const c of node.kids) if (!c.kids.length && !c.attrs._extends && textOf(c)) vals[c.tag] = textOf(c)
-    types[t] = { cls: node.attrs._class ?? '', set, sound, extra, attrs, vals }
+    // its <font> nodes (the cat gate's count, Grandma's item time, the bomb's seconds), by their path ('granny/font')
+    const fonts: Record<string, string> = {}
+    const findFonts = (nd: XNode | null, path: string) => {
+      for (const c of nd?.kids ?? []) {
+        if (c.tag === 'font') {
+          const f = fontOf(c)
+          if (f) fonts[path + 'font'] = f
+        } else findFonts(c, path + c.tag + '/')
+      }
+    }
+    findFonts(dbNode('tiles/' + t), '')
+    types[t] = { cls: node.attrs._class ?? '', set, sound, extra, attrs, vals, fonts }
   }
 
   // the bomb's explosion (0x470120): animations/bomb_blow_animation, and the dirt and rock chunks cut by fx/blow_alpha
@@ -380,6 +406,8 @@ export async function loadLevel(world: string, n: number): Promise<Loaded> {
       skinName,
       agents,
       skinSets,
+      shine,
+      animEffect,
     },
     imgs,
     music,

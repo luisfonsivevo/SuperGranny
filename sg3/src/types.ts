@@ -1,5 +1,6 @@
 /** The five bitmap fonts the menus use (ui.ts reads their metrics). */
-export type FontName = 'slapstick' | 'slapstickVar' | 'gill' | 'gillLarge' | 'tahoma' | 'catDoor'
+/** a font, by its bitmap's path (lower case): the data's <font> nodes name it */
+export type FontName = string
 
 /** A font: the web font the build made of its bitmap (bitmapFonts.ts; named after the bitmap's file), its line height (the
     cell height) and the advance of each of its 96 cells (chars 0x20..0x7f), from its .fm. */
@@ -30,6 +31,7 @@ export type Item = {
   dir: number // slide direction: -1 left, 1 right, 0 none
   font: FontName | null
   linkFaces?: { hilight: string; pushed: string } // UILink: the families of its hilightfont and pushedfont
+  animator?: import('./xml.ts').XNode | null // UIGranny: its <animator> (resolved)
   text: string | null
   usertext: string | null // a dynamic string looked up by name (textOf)
   target: string | null // destination page or action

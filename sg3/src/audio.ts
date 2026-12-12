@@ -3,6 +3,7 @@
 import { bytes, has, text } from './archive.ts'
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
 import { pages } from './ui.ts'
+import { node as dbNode } from './db.ts'
 
 /* Everything plays through Web Audio, decoded straight from the archive's bytes: no <audio> element and no URL,
    which sandboxed previewers may block for media. The context starts suspended and resumes on the first click or key. */
@@ -333,8 +334,9 @@ export function uiSound(path: string) {
   for (const q of parts.slice(1)) n = child(n, q)
   if (n?.attrs.file) sfx(n.attrs.file)
 }
+/** ui.txt's <mouseover> / <activate>: the menus' sounds */
 export function menuSound(which: 'mouseover' | 'activate') {
-  const f = child(at(parseXml(text('assets/xml/sfx.txt')), 'sfx/menu'), which)?.attrs.file
+  const f = dbNode('ui/' + which)?.attrs.file
   if (f) sfx(f)
 }
 /** the link (or image button) of a page that answers Escape (key 27) */

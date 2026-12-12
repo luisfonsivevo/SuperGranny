@@ -43,7 +43,7 @@ export class SpringBlock extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'spring_block')
+    this.build(t?.set ?? '')
     this.anim.play('idle')
     this.vx = parseFloat(t?.vals?.vx ?? '5')
     this.vy = parseFloat(t?.vals?.vy ?? '14')
@@ -125,7 +125,7 @@ export class Teleport extends AnimObject {
   init() {
     const t = this.game.data.types[this.tile]
     this.landing = parseInt(t?.attrs?.landing ?? '0', 10)
-    this.build(t?.set ?? 'teleport')
+    this.build(t?.set ?? '')
     this.type = TileType.Teleport + this.landing
     this.st = TeleportState.Idle
   }
@@ -193,7 +193,7 @@ export class TeleportTarget extends AnimObject {
     const t = this.game.data.types[this.tile]
     this.landing = parseInt(t?.attrs?.landing ?? '0', 10)
     this.type = TileType.TeleportTarget + this.landing
-    this.build(t?.set ?? 'teleporttarget')
+    this.build(t?.set ?? '')
     this.st = TeleportState.Idle
     this.anim.play('idle')
   }
@@ -249,7 +249,7 @@ export class Pirate extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'fx')
+    this.build(t?.set ?? '')
     this.anim.sound = t?.sound // its own <sfx> (bonusheart) on the shared fx art
     this.anim.play('pirate')
     this.timer = single(80)
@@ -314,7 +314,7 @@ export class Switch extends AnimObject {
     this.reportsTouches = true
   }
   init() {
-    this.build(this.game.data.types[this.tile]?.set ?? 'cage_switch')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     if (this.tile === TileType.CageSwitch) {
       this.type = TileType.CageSwitch
       this.kind = SwitchKind.Cage
@@ -464,7 +464,7 @@ export class CrumblingTile extends AnimObject {
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
-    this.build(this.game.data.skinSets?.crumbling ?? 'pirate_crumbling')
+    this.build(this.game.data.skinSets?.crumbling ?? '')
     this.st = CrumbleState.Whole
     this.anim.play('idle')
     this.isSolid = true
@@ -521,7 +521,7 @@ export class ConveyorBelt extends AnimObject {
     this.reportsTouches = true
   }
   init() {
-    this.build(this.game.data.types[this.tile]?.set ?? 'conveyor')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     if (this.tile === TileType.ConveyorLeft) {
       this.startDir = -1
       this.type = TileType.ConveyorLeft
@@ -567,7 +567,7 @@ export class ConveyorBelt extends AnimObject {
   }
   touchedByGranny(_o: GameObject) {
     this.touched = true
-    if (this.fresh) this.game.sfxFrom(this.anim.sound ?? 'conveyor', 'granny_on')
+    if (this.fresh) this.game.sfxFrom(this.anim.sound, 'granny_on')
     this.fresh = false
   }
   /** 0x44ba90 */
@@ -601,8 +601,8 @@ export class LockedDoor extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'door')
-    const k = this.game.data.sets[t?.extra?.keyanim ?? 'key']
+    this.build(t?.set ?? '')
+    const k = this.game.data.sets[t?.extra?.keyanim ?? '']
     this.keyAnim = new AnimSet(
       k.anims,
       k.art.map(x => this.game.img(x)),
@@ -655,7 +655,7 @@ export class Gate extends AnimObject {
     this.type = TileType.Gate
   }
   init() {
-    this.build(this.game.data.types[this.tile]?.set ?? 'gate')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
   }
   readCell() {
     super.readCell()
@@ -758,7 +758,7 @@ export class AirJetBase extends AnimObject {
     this.reportsTouches = true
   }
   init() {
-    this.build(this.game.data.types[this.tile]?.set ?? 'airjet')
+    this.build(this.game.data.types[this.tile]?.set ?? '')
     this.anim.play('idle')
     this.active = false
   }
@@ -830,7 +830,7 @@ export class CatGate extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'cat_gate')
+    this.build(t?.set ?? '')
   }
   readCell() {
     super.readCell()
@@ -926,7 +926,7 @@ export class CatGate extends AnimObject {
     if (this.st !== CatGateState.Open) this.drawAnim(g)
     if (this.st === CatGateState.Locked || this.st === CatGateState.CatIn || this.st === CatGateState.LastCatIn) {
       const s = String(this.need - this.cats.length)
-      this.game.text.draw(s, this.col * 32 + 0x12, this.row * 32, 1, undefined, 'catDoor')
+      this.game.text.draw(s, this.col * 32 + 0x12, this.row * 32, 1, undefined, this.game.data.types[this.tile]?.fonts?.font)
     }
     return true
   }
@@ -945,7 +945,7 @@ export class LightSwitch extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'lightswitch')
+    this.build(t?.set ?? '')
   }
   place(map: GameMap, c: number, r: number) {
     this.anim.play('on', false)

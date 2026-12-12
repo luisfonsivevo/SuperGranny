@@ -132,7 +132,9 @@ export class Powerup extends GameObject {
         // (local_40[2]), but every glyph's x is worked out again in its loop, as the plain draw 0x47fdc0 does: the
         // number is drawn exactly as plain text at its x.
         const n = String(ftol(single(this.time / this.timeTotal) * 5.0 + 1.0))
-        this.game.text.draw(n, ftol(this.pos.x), ftol(this.pos.y) - 35, 1, undefined, 'tahoma')
+        // in its own <font> (tiles.txt: its spawn's)
+        const font = this.game.data.types[this.spawner.tile]?.fonts?.[this.node + '/font']
+        this.game.text.draw(n, ftol(this.pos.x), ftol(this.pos.y) - 35, 1, undefined, font)
       }
     }
     this.anim.advance(dt, true)
@@ -283,15 +285,15 @@ export class VineBase extends AnimObject {
   }
   init() {
     const t = this.game.data.types[19]
-    this.build(t?.set ?? 'vinebase')
-    const s = this.game.data.sets[t?.set ?? 'vinebase']
+    this.build(t?.set ?? '')
+    const s = this.game.data.sets[t?.set ?? '']
     this.stalkAnim = new AnimSet(
       s.anims,
       s.art.map(k => this.game.img(k)),
       false,
       s.sound,
     )
-    const w = this.game.data.sets[t?.extra?.wateranim ?? 'watercan']
+    const w = this.game.data.sets[t?.extra?.wateranim ?? '']
     this.water = new AnimSet(
       w.anims,
       w.art.map(k => this.game.img(k)),
@@ -349,7 +351,7 @@ export class VineBase extends AnimObject {
       this.growing = true
       this.watered = true
       this.game.trigger('/tips/tutorial/3_3') // 0x4236c0
-      this.game.sfxFrom(this.anim.sound ?? 'vinebase', 'activate') // FUN_004038b0: a sound only
+      this.game.sfxFrom(this.anim.sound, 'activate') // FUN_004038b0: a sound only
       return
     }
     const up = this.map!.col.cell(this.col, this.row - 1)
@@ -383,7 +385,7 @@ export class Vine extends AnimObject {
     this.type = TileType.Vine
   }
   init() {
-    this.build(this.game.data.types[27]?.set ?? 'vinebase')
+    this.build(this.game.data.types[27]?.set ?? '')
   }
   place(map: GameMap, c: number, r: number) {
     super.place(map, c, r)
@@ -588,8 +590,8 @@ export class AgentTrap extends AnimObject {
   }
   init() {
     const t = this.game.data.types[this.tile]
-    this.build(t?.set ?? 'venustrap')
-    const w = this.game.data.sets[t?.extra?.wateranim ?? 'watercan']
+    this.build(t?.set ?? '')
+    const w = this.game.data.sets[t?.extra?.wateranim ?? '']
     this.water = new AnimSet(
       w.anims,
       w.art.map(k => this.game.img(k)),

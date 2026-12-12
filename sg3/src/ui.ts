@@ -21,22 +21,21 @@ import { artKey, artSize } from './assetmap.ts'
 import type { FontMetrics, FontName, Item } from './types.ts'
 import { familyOf } from './bitmapFonts.ts'
 
-/* ---- fonts: the five bitmap fonts by their bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
-const FONT_BY_BITMAP: Record<string, FontName> = {
-  'assets/fonts/sf-slapstick-comic-24.png': 'slapstick',
-  'assets/fonts/sf-slapstick-comic-24-vara.png': 'slapstickVar',
-  'assets/fonts/gill-sans-mt-11.png': 'gill',
-  'assets/fonts/gill-sans-mt-14.png': 'gillLarge',
-  'assets/fonts/microsoft-sans-serif-8.png': 'tahoma',
-  'assets/fonts/catdoor-12.png': 'catDoor',
-}
+/* ---- fonts: each <font> node's, by its bitmap; metrics from the .fm (advances) and the bitmap (height / tilesy) ---- */
 export const fonts = {} as Record<FontName, FontMetrics>
 /** game.txt <hud><factory_font> (IngameHud +0x14): the bonus level's clock */
-export const hudFont = (): FontName => fontOf(node('game/hud/factory_font')) ?? 'slapstickVar'
-function fontOf(n: XNode | null): FontName | null {
+export const hudFont = (): FontName => fontOf(node('game/hud/factory_font'))!
+/** game.txt <hud><font> (IngameHud +0xc): the HUD's words, and a blocking tip's "press any key" */
+export const hudTextFont = (): FontName => fontOf(node('game/hud/font'))!
+/** /skin/text/font (the Game's +4, 0x40b780): the level's words */
+export const textFont = (): FontName => fontOf(node('skin/text/font'))!
+/** /skin/tooltip/font: the map's tooltips */
+export const tooltipFont = (): FontName => fontOf(node('skin/tooltip/font'))!
+/** a <font> node's font (its metrics read once) */
+export function fontOf(n: XNode | null | undefined): FontName | null {
   const b = child(n, 'bitmap')
   const bm = b?.attrs.bitmap?.toLowerCase()
-  const f = bm ? FONT_BY_BITMAP[bm] : undefined
+  const f = bm
   if (!f) return null
   if (!fonts[f]) {
     const fm = new TextDecoder('windows-1252').decode(bytes(n!.attrs.metrics ?? textOf(child(n, 'metrics'))))
@@ -312,9 +311,12 @@ function widget(tag: string, n: XNode, out: Item[]) {
       out.push(it)
       return
     }
-    case 'UIGranny':
-      out.push(base(tag, cls, n))
+    case 'UIGranny': {
+      const it = base(tag, cls, n)
+      it.animator = child(n, 'animator')
+      out.push(it)
       return
+    }
     case 'UIMedalParticles':
     case 'UISceneParticles':
     case 'UIPreviewGranny': {
@@ -415,6 +417,9 @@ export const tipWindowArt = (n: XNode) =>
 export function buildChrome() {
   fontOf(node('tiles/82/font')) // the cat gate's count
   hudFont()
+  hudTextFont()
+  textFont()
+  tooltipFont()
   flower()
   tooltipBack()
   cursorArt()

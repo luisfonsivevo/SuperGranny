@@ -20,7 +20,7 @@ export class MapCoin extends LandTile {
   }
   init() {
     const t = this.game.data.types[107],
-      s = this.game.data.sets[t?.set ?? 'coin']
+      s = this.game.data.sets[t?.set ?? '']
     this.anim = new AnimSet(
       s.anims,
       s.art.map(k => this.game.img(k)),
