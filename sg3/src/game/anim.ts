@@ -7,7 +7,7 @@ import { playTable } from '../audio.ts'
 export type { Img } from '../archive.ts'
 import type { Img } from '../archive.ts'
 
-type Frame = {
+export type Frame = {
   img: Img
   sx: number
   sy: number
@@ -106,6 +106,11 @@ export class AnimSet {
       a.timer = single(a.frames[a.frame].dur + a.timer)
     }
     return ok
+  }
+  /** the frame showing, if any */
+  frame(): Frame | null {
+    const a = this.cur
+    return a ? a.frames[a.frame] : null
   }
   /** 0x4037a0: blit the current frame at (x - ax, y - ay). */
   draw(g: CanvasRenderingContext2D, x: number, y: number) {

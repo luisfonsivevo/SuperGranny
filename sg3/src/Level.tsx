@@ -1,5 +1,6 @@
 import { settingsTarget } from './settings.ts'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { Game, LevelData } from './game/game.ts'
 import { theGame } from './session.ts'
 import type { Img } from './archive.ts'
@@ -78,7 +79,8 @@ export default function Level() {
       setLoading(true)
       loadLevel(wName(), levelNo).then(async r => {
         await upsellWait(() => stopped)
-        setLoading(false)
+        // the level's canvases are there again (none while the loadscreen covers the window) before it begins in them
+        if (!stopped) flushSync(() => setLoading(false))
         begin(r)
       })
     }
@@ -358,18 +360,24 @@ export default function Level() {
   }
   return (
     <>
+      {/* the upsell loadscreen covers the whole window: no level, so none of its canvases, under it */}
       {loading && <UpsellLoadScreen />}
-      <canvas key={`c${run}`} ref={canvas} width={640} height={480} className="bg" />
-      <div key={`t${run}`} ref={textRoot} className="lvl" />
-      {/* over the level's words: the darkness, the dim, the spotlights' second pass, the top effects and the HUD, with the
-          HUD's words (the game draws them all after the level's words, so they cover those) */}
-      <canvas key={`hc${run}`} ref={hudCanvas} width={640} height={480} className="bg" />
-      <div key={`ht${run}`} ref={hudRoot} className="lvl" />
+      {!loading && (
+        <>
+          <canvas key={`c${run}`} ref={canvas} width={640} height={480} className="bg" />
+          <div key={`t${run}`} ref={textRoot} className="lvl" />
+          {/* over the level's words: the darkness, the dim, the spotlights' second pass, the top effects and the HUD, with
+              the HUD's words (the game draws them all after the level's words, so they cover those) */}
+          <canvas key={`hc${run}`} ref={hudCanvas} width={640} height={480} className="bg" />
+          <div key={`ht${run}`} ref={hudRoot} className="lvl" />
+          <HudButton onPress={openIngame} />
+          {/* the tip windows and their text, over the HUD and everything else of the game (the app draws them after
+              Game::update) */}
+          <canvas key={`tc${run}`} ref={tipCanvas} width={640} height={480} className="bg tips" />
+          <div key={`tt${run}`} ref={tipRoot} className="lvl" />
+        </>
+      )}
       {((onGoRef.current = onGo), null)}
-      <HudButton onPress={openIngame} />
-      {/* the tip windows and their text, over the HUD and everything else of the game (the app draws them after Game::update) */}
-      <canvas key={`tc${run}`} ref={tipCanvas} width={640} height={480} className="bg tips" />
-      <div key={`tt${run}`} ref={tipRoot} className="lvl" />
       {menu && (
         <div className="ovl">
           <div className="tint" />

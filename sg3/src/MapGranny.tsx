@@ -2,9 +2,11 @@ import { useStore } from './store.ts'
 import { menuTipArt } from './MenuTip.tsx'
 /* UIGranny (0x468890): Granny's marker on the world map. She walks the queued dots in straight segments; a segment takes
    length / 2 ticks (length / 4 with the walking stick); the set follows the walking direction; "walk" while moving and
-   "idle" (or "walkingstick_idle") at rest. Drawn bottom-centre on the point, through the game's animation code. */
-import { useEffect, useRef } from 'react'
-import { AnimSet } from './game/anim.ts'
+   "idle" (or "walkingstick_idle") at rest. Drawn bottom-centre on the point, through the game's animation code: an
+   element, its frame. */
+import { useEffect, useRef, useState } from 'react'
+import { AnimSet, type Frame } from './game/anim.ts'
+import FrameEl from './FrameEl.tsx'
 import { image, text, type Img } from './archive.ts'
 import { parseXml, at, child, textOf } from './xml.ts'
 import type { World } from './worldmap.ts'
@@ -38,7 +40,7 @@ export default function MapGranny({
   onArrive: (n: number) => void
   onPass?: (n: number) => void
 }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const [shown, setShown] = useState<{ fr: Frame | null; x: number; y: number }>({ fr: null, x: 0, y: 0 })
   const st = useRef({ x: 0, y: 0, from: { x: 0, y: 0 }, queue: [] as number[], t: 0, right: true, moving: false, init: false })
   const arrive = useRef(onArrive)
   arrive.current = onArrive
@@ -73,8 +75,7 @@ export default function MapGranny({
         const tip = useStore.getState().menuTip
         const dt = tip && menuTipArt(tip)?.blocking ? 0 : (now - last) / 33.333
         last = now
-        const s = st.current,
-          g = ref.current?.getContext('2d')
+        const s = st.current
         const target = s.queue.length ? world.nodes.get(s.queue[0]) : null
         if (target) {
           if (s.t === 0 && !s.moving) pass.current?.(s.queue[0]) // +0x4c: set to the dot she sets off for
@@ -108,13 +109,7 @@ export default function MapGranny({
         }
         const set = s.right ? r : l
         set.advance(dt, true)
-        if (g && ref.current) {
-          const c = ref.current
-          c.style.left = Math.trunc(s.x) - 32 + 'px'
-          c.style.top = Math.trunc(s.y) - 48 + 'px'
-          g.clearRect(0, 0, 64, 64)
-          set.draw(g as unknown as CanvasRenderingContext2D, 32, 48)
-        }
+        setShown({ fr: set.frame(), x: Math.trunc(s.x), y: Math.trunc(s.y) })
         raf = requestAnimationFrame(tick)
       }
       raf = requestAnimationFrame(tick)
@@ -124,5 +119,5 @@ export default function MapGranny({
       cancelAnimationFrame(raf)
     }
   }, [world, stick])
-  return <canvas ref={ref} width={64} height={64} className="bm" style={{ position: 'absolute' }} />
+  return <FrameEl fr={shown.fr} x={shown.x} y={shown.y} />
 }

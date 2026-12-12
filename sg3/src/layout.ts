@@ -4,7 +4,7 @@ import { advance, cellOf } from './cells.ts'
 import { text } from './archive.ts'
 import { parseXml, at, textOf as xtext } from './xml.ts'
 import { node } from './db.ts'
-import { buildNumber } from './loadscreen.ts'
+import { buildNumber } from './loadscreen.tsx'
 import { WORLDS } from './worldmap.ts'
 import { fx, stock, price, itemText, idleText } from './shop.ts'
 export { pages, fonts }
