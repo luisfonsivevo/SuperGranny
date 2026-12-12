@@ -9,7 +9,8 @@ import { bytes, has } from '../archive.ts'
 export const W = 800
 export const H = 600
 
-export type Tex = { w: number; h: number; img: HTMLCanvasElement }
+/** a texture; `opaque`: every texel of it fully opaque */
+export type Tex = { w: number; h: number; img: HTMLCanvasElement; opaque: boolean }
 
 const textures = new Map<string, Promise<Tex | null>>()
 const loaded = new Map<string, Tex | null>()
@@ -107,10 +108,17 @@ async function build(path: string): Promise<Tex | null> {
     for (let i = 0; i < d.length; i += 4) d[i + 3] = a[i]
     g.putImageData(px, 0, 0)
   }
+  let solid = true
+  const all = g.getImageData(0, 0, col.width, col.height).data
+  for (let i = 3; i < all.length; i += 4)
+    if (all[i] !== 255) {
+      solid = false
+      break
+    }
   // its URL for the page's elements (urlOf): made now, while loading may wait for it
   const blob = await new Promise<Blob | null>(r => (c.toBlob ? c.toBlob(r) : r(null)))
   if (blob) urls.set(c, URL.createObjectURL(blob))
-  return { w: col.width, h: col.height, img: c }
+  return { w: col.width, h: col.height, img: c, opaque: solid }
 }
 
 /** a texture by its file name, loaded once */

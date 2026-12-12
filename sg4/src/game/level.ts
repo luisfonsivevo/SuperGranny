@@ -312,6 +312,8 @@ export class GameProc extends Process {
     if (current === this) drawCursor()
   }
   override postDraw() {
+    // the darkness and the particles over everything: a canvas over the page only when there are any
+    if (!level!.drawsAfter()) return
     toCanvas()
     level!.postDraw()
   }

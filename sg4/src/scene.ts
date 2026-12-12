@@ -56,11 +56,24 @@ export function beginFrame() {
   layers = []
   canvases = 0
 }
-/** the frame's layers, bottom first */
+/** a sprite that covers the whole stage with opaque texels: nothing drawn under it shows */
+function covers(q: SpriteQuad | null, v: number[]) {
+  if (!q || q.rot !== 0 || v.some((x, i) => x !== ID[i])) return false
+  if (q.blend !== 'opaque' && (q.blend !== 'normal' || q.alpha < 1 || !q.tex.opaque)) return false
+  const x0 = q.x - q.px * q.scale,
+    y0 = q.y - q.py * q.scale
+  return x0 <= 0 && y0 <= 0 && x0 + q.dw * q.scale >= 800 && y0 + q.sh * q.scale >= 600
+}
+/** the frame's layers, bottom first. The level's canvases under a page that covers the whole stage are left out: only
+    while the level shows does the page have a canvas under it. */
 export function endFrame(): Layer[] {
   const f = layers
   layers = []
-  return f
+  let top = -1
+  f.forEach((l, i) => {
+    if (l.kind === 'ui' && l.seg.items.some(it => it.k === 'spr' && covers(it.c.quad(), l.seg.view))) top = i
+  })
+  return top < 0 ? f : f.filter((l, i) => i >= top || l.kind !== 'canvas')
 }
 
 /** the level's drawing goes on from here: in the canvas on top, else in a new one over what there is (the first is

@@ -55,6 +55,10 @@ export abstract class System {
   draw() {}
   /** +0xc: after the frame */
   postDraw() {}
+  /** its after-the-frame drawing draws anything (for the page: a canvas only for a drawing) */
+  drawsAfter() {
+    return false
+  }
   /** +0x1c: an object joined the world */
   objectAdded(_o: GameObject) {}
   /** an object leaves its manager */
@@ -369,6 +373,11 @@ export class ObjectsManager {
   /** 0x4654a0 */
   postDraw() {
     for (const s of this.systems.values()) s.postDraw()
+  }
+  /** any of its systems' after-the-frame drawing draws anything */
+  drawsAfter() {
+    for (const s of this.systems.values()) if (s.drawsAfter()) return true
+    return false
   }
   /** an object by its (Name X) id: 0x4675d0 sets the map's entry for it (+0xf4) as each joins, so the last that joined */
   byId(id: string) {

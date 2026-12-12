@@ -418,6 +418,9 @@ export class LevelSystem extends System {
   }
   /** 0x454120 (in part): the dark over everything; the frame drawn with the level done asked: done at the next
       update */
+  override drawsAfter() {
+    return !lights.on && !!darkCanvas
+  }
   override postDraw() {
     if (!lights.on && darkCanvas) {
       const g = ctx()
@@ -667,6 +670,9 @@ export class ParticleRenderSystem extends System {
   }
   override update(dt: number) {
     for (const c of this.chunks as ParticleChunk[]) c.update(dt)
+  }
+  override drawsAfter() {
+    return (this.chunks as ParticleChunk[]).some(c => c.visible && c.em.parts.some(p => p.alive))
   }
   override postDraw() {
     for (const c of this.chunks as ParticleChunk[]) if (c.visible) c.em.draw()

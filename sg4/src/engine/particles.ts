@@ -209,7 +209,25 @@ export class Emitter {
   }
   /** 0x410c20 */
   draw() {
+    for (const q of this.quads()) rect(q.t, q.sx, q.sy, q.sw, q.sh, q.x, q.y, q.size, q.size, q.rot, q.alpha, q.rgb, q.blend)
+  }
+  /** its particles' squares as drawn, in order */
+  quads() {
     const t = this.tex
+    const out: {
+      t: Tex | null
+      sx: number
+      sy: number
+      sw: number
+      sh: number
+      x: number
+      y: number
+      size: number
+      rot: number
+      alpha: number
+      rgb: number
+      blend: 'add' | 'normal'
+    }[] = []
     for (const p of this.parts) {
       if (!p.alive) continue
       const k = Math.trunc(p.age * 1000)
@@ -219,22 +237,24 @@ export class Emitter {
       const [u0, v0, u1, v1] = p.coords
       const byte = (v: number) => Math.max(0, Math.min(255, Math.trunc(v * 255)))
       const rgb = (byte(r) << 16) | (byte(g) << 8) | byte(b)
-      rect(
+      const a = byte(alpha) / 255
+      if (size === 0 || a <= 0) continue
+      out.push({
         t,
-        t ? u0 * t.w : 0,
-        t ? v0 * t.h : 0,
-        t ? (u1 - u0) * t.w : 0,
-        t ? (v1 - v0) * t.h : 0,
-        f(p.x - 0.5 * size),
-        f(p.y - 0.5 * size),
+        sx: t ? u0 * t.w : 0,
+        sy: t ? v0 * t.h : 0,
+        sw: t ? (u1 - u0) * t.w : 0,
+        sh: t ? (v1 - v0) * t.h : 0,
+        x: f(p.x - 0.5 * size),
+        y: f(p.y - 0.5 * size),
         size,
-        size,
-        p.rot,
-        byte(alpha) / 255,
+        rot: p.rot,
+        alpha: a,
         rgb,
-        this.blend === ParticleBlend.Add ? 'add' : 'normal',
-      )
+        blend: this.blend === ParticleBlend.Add ? 'add' : 'normal',
+      })
     }
+    return out
   }
 }
 

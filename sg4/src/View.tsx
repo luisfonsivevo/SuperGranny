@@ -1,5 +1,6 @@
 /* The frame on the page (scene.ts): its layers one over another in the 800x600 stage.
-   - A canvas layer is the canvas the level was drawn into.
+   - A canvas layer is the canvas the level was drawn into: the only canvases on the page, and only while the level
+     shows (scene.ts leaves out those under a page covering the whole stage).
    - A menu's, modal screen's or the HUD's layer is its sprites and texts as elements, in the order the game draws
      them, each kept from frame to frame (keyed by the sprite, the text or the object), then its buttons and sliders:
      each an element over its collision box; the game's test of the box for the mouse is the pointer over the element
@@ -16,12 +17,10 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { useStore } from 'zustand'
 import { frameStore, pointerStore } from './store.ts'
 import type { Item, Layer, Segment, TextDraw } from './scene.ts'
-import { ctx, opaque, outside, setContext, urlOf } from './engine/gfx.ts'
+import { opaque, outside, urlOf } from './engine/gfx.ts'
 import { fonts } from './engine/font.ts'
 import { frameQuad, type CollisionChunk, type SpriteQuad, type TextRenderChunk } from './engine/systems.ts'
 import type { GameObject } from './engine/objects.ts'
-import type { Emitter } from './engine/particles.ts'
-import { ParticleBlend } from './game/codes.ts'
 import { UISlider, cursor } from './ui.ts'
 import { UIDecoredLabel, UIFireworksFX, UILevelDot } from './mapui.ts'
 
@@ -195,71 +194,102 @@ function LevelWindow({ dot }: { dot: UILevelDot }) {
 
 /** UIDecoredLabel's frame (0x47cfa0, 0x413c40): nine quads of its 64 x 64 texture. The corners are its texels 0-24 and
     28-52 at their size, the edges and the middle its texels 24-28 stretched round the w x h middle; the texture's
-    texels past 52 (dark, see-through) are never drawn. They are drawn into one canvas at the pixels the stage shows it
-    at, each piece's edges at whole pixels there, so the pieces meet as the game's quads do: as separate elements their
-    edges blended with what is under them wherever the stage's scale put them between pixels, a line between each two. */
+    texels past 52 (dark, see-through) are never drawn. The nine pieces are put together into one picture (off the page)
+    at the pixels the stage shows it at, each piece's edges at whole pixels there, and that picture is the element's: as
+    separate pieces their edges blended with what is under them wherever the stage's scale put them between pixels, a
+    line between each two, where the game's quads meet without one. */
+const frames = new Map<string, string>()
+function framePicture(img: CanvasImageSource, w: number, h: number, bw: number, bh: number, res: number) {
+  const k = `${w},${h},${res}`
+  let u = frames.get(k)
+  if (u !== undefined) return u
+  const pw = Math.round(w * res),
+    ph = Math.round(h * res)
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, pw)
+  c.height = Math.max(1, ph)
+  const g = c.getContext('2d')!
+  const xs = [0, 24, 24 + bw, w].map(v => Math.round(v * res)),
+    ys = [0, 24, 24 + bh, h].map(v => Math.round(v * res))
+  const ss = [0, 24, 28],
+    sl = [24, 4, 24]
+  for (let r = 0; r < 3; r++)
+    for (let col = 0; col < 3; col++) {
+      const dw = xs[col + 1] - xs[col],
+        dh = ys[r + 1] - ys[r]
+      if (dw > 0 && dh > 0) g.drawImage(img, ss[col], ss[r], sl[col], sl[r], xs[col], ys[r], dw, dh)
+    }
+  u = c.toDataURL()
+  // the frames of the last few sizes (a frame grows to its width over 0.3 seconds, then stays)
+  if (frames.size > 64) frames.delete(frames.keys().next().value!)
+  frames.set(k, u)
+  return u
+}
 function DecoredFrame({ label }: { label: UIDecoredLabel }) {
-  const ref = useRef<HTMLCanvasElement>(null)
   const b = label.frameBox()
-  const w = b ? 48 + Math.max(0, b.w) : 0,
-    h = b ? 48 + Math.max(0, b.h) : 0
-  const res = Math.max(1, Math.ceil(Math.min(innerWidth / 800, innerHeight / 600) * devicePixelRatio))
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || !b) return
-    const pw = Math.round(w * res),
-      ph = Math.round(h * res)
-    if (el.width !== pw) el.width = pw
-    if (el.height !== ph) el.height = ph
-    const g = el.getContext('2d')!
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    g.clearRect(0, 0, pw, ph)
-    // each piece's edges: the canvas pixel nearest its place
-    const xs = [0, 24, 24 + Math.max(0, b.w), w].map(v => Math.round(v * res)),
-      ys = [0, 24, 24 + Math.max(0, b.h), h].map(v => Math.round(v * res))
-    const ss = [0, 24, 28],
-      sl = [24, 4, 24]
-    for (let r = 0; r < 3; r++)
-      for (let c = 0; c < 3; c++) {
-        const dw = xs[c + 1] - xs[c],
-          dh = ys[r + 1] - ys[r]
-        if (dw > 0 && dh > 0) g.drawImage(b.tex.img, ss[c], ss[r], sl[c], sl[r], xs[c], ys[r], dw, dh)
-      }
-  })
   if (!b || b.alpha <= 0) return null
-  return <canvas ref={ref} className="cv" style={{ left: b.x, top: b.y, width: w, height: h, opacity: Math.min(1, b.alpha) }} />
+  const bw = Math.max(0, b.w),
+    bh = Math.max(0, b.h)
+  const w = 48 + bw,
+    h = 48 + bh
+  const res = Math.max(1, Math.ceil(Math.min(innerWidth / 800, innerHeight / 600) * devicePixelRatio))
+  return (
+    <div
+      className="decor"
+      style={{
+        left: b.x,
+        top: b.y,
+        width: w,
+        height: h,
+        backgroundImage: `url(${framePicture(b.tex.img, w, h, bw, bh, res)})`,
+        opacity: Math.min(1, b.alpha),
+      }}
+    />
+  )
 }
 
-/** emitters drawn in turn into a canvas of their own (0x410c20); those that add, into one that adds to what is under it */
-function ParticleCanvas({ ems, add }: { ems: Emitter[]; add: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  useLayoutEffect(() => {
-    const c = ref.current!.getContext('2d')!
-    c.setTransform(1, 0, 0, 1, 0, 0)
-    c.clearRect(0, 0, 800, 600)
-    const was = ctx()
-    setContext(c)
-    for (const e of ems) e.draw()
-    setContext(was)
-  })
-  return <canvas ref={ref} className="cv" width={800} height={600} style={add ? { mixBlendMode: 'plus-lighter' } : undefined} />
-}
-/** UIFireworksFX's emitters (0x47d460) */
+/** UIFireworksFX's emitters (0x47d460), each in turn (0x410c20): each particle a square of its texture's region (or of
+    its colour, untextured), turned about its top left corner, those of an emitter that adds adding to what is under */
 function Particles({ fx }: { fx: UIFireworksFX }) {
-  const runs: { ems: Emitter[]; add: boolean }[] = []
-  for (const e of fx.em) {
-    const add = e.blend === ParticleBlend.Add
-    const last = runs[runs.length - 1]
-    if (last && last.add === add) last.ems.push(e)
-    else runs.push({ ems: [e], add })
-  }
-  return (
-    <>
-      {runs.map((r, i) => (
-        <ParticleCanvas key={i} ems={r.ems} add={r.add} />
-      ))}
-    </>
+  const out: ReactNode[] = []
+  fx.em.forEach((e, i) =>
+    e.quads().forEach((p, j) => {
+      const k = `${i}.${j}`
+      if (!p.t) {
+        const s: CSSProperties = {
+          width: p.size,
+          height: p.size,
+          transform: `translate(${p.x}px,${p.y}px)` + (p.rot ? ` rotate(${p.rot}deg)` : ''),
+          background: '#' + hex(p.rgb),
+          opacity: Math.min(1, p.alpha),
+        }
+        if (p.blend === 'add') s.mixBlendMode = 'plus-lighter'
+        out.push(<div key={k} className="spr" style={s} />)
+        return
+      }
+      if (p.sw <= 0 || p.sh <= 0) return
+      // the region at its height, as wide as high, then scaled to the square
+      const q: SpriteQuad = {
+        tex: p.t,
+        sx: p.sx,
+        sy: p.sy,
+        sw: p.sw,
+        sh: p.sh,
+        x: p.x,
+        y: p.y,
+        px: 0,
+        py: 0,
+        scale: p.size / p.sh,
+        rot: p.rot,
+        alpha: p.alpha,
+        rgb: p.rgb,
+        blend: p.blend,
+        dw: p.sh,
+      }
+      out.push(<Sprite key={k} q={q} />)
+    }),
   )
+  return <>{out}</>
 }
 
 /** an object's own drawing */
