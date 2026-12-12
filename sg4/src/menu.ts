@@ -30,7 +30,7 @@ import {
 } from './ui.ts'
 import { tr } from './engine/strings.ts'
 import { has } from './archive.ts'
-import { additions, parse, Cur } from './sexp.ts'
+import { additions, parse, Cur, get, lists, type SList } from './sexp.ts'
 import { setVolumes } from './engine/sound.ts'
 import * as prof from './profiles.ts'
 import { KeyBinder } from './keys.ts'
@@ -134,12 +134,25 @@ function setVolume(code: string, v: number) {
   setVolumes(Math.trunc(p.sfx * 100) / 100, Math.trunc(p.music * 100) / 100)
 }
 
-/* The port's "Reset to Defaults" (not in the game, as SG3's): on the options menus, above Back, as Back is; RSET sets the
-   profile's volumes and keys to a new profile's (profiles.ts: resetToDefaults) */
-const RESET = `(Objects
+/* The port's reset (not in the game, as SG3's): on the options menus, above Back, as Back is, worded as the keys menu's
+   own reset (its SDEF button's text); RSET sets the profile's volumes and keys to a new profile's (profiles.ts:
+   resetToDefaults) */
+function keysResetText(l: SList): string | undefined {
+  for (const [x] of lists(l)) {
+    const ev = get(get(x, 'Data'), 'clickEvent')
+    if (ev?.[1] === 'SDEF') {
+      const t = get(get(x, 'TEXT'), 'text')?.[1]
+      if (typeof t === 'string') return t
+    }
+    const inner = keysResetText(x)
+    if (inner !== undefined) return inner
+  }
+  return undefined
+}
+const RESET = () => `(Objects
   (UIMenuTextButton
     (POSI (position 183 480))
-    (TEXT (text "Reset to Defaults") (scale 0.7) (color 255 200 0))
+    (TEXT (text "${(keysResetText(parse('menus/keys.txt')) ?? '').replace(/"/g, '\\"')}") (scale 0.7) (color 255 200 0))
     (Data (clickEvent RSET) (regionFromText ))
   )
 )`

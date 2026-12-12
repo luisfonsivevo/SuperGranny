@@ -405,13 +405,13 @@ export const useStore = create<State>()(
         p.pos = n
         const progress = s.progress.slice()
         progress[s.active] = p
+        // strings.txt's texts as the file has them
+        const str = (name: string) => dbNode('strings/' + name)?.text ?? ''
         const extra = {
-          flowers_found: r.total
-            ? 'Flowers Found : ' + Math.trunc((r.picked * 100) / r.total) + '%'
-            : 'No bonus flowers in level',
-          label_points: '', // "All Hearts Collected +500 points!" only in a level with hearts
+          flowers_found: r.total ? str('flowers_found') + Math.trunc((r.picked * 100) / r.total) + '%' : str('no_bonus_flowers'),
+          label_points: '', // strings/all_hearts only in a level with hearts
           completion_time: 'Time: ' + Math.trunc(r.time / 30),
-          next_level: 'Next Level',
+          next_level: str('next_level'),
           ranking: rankingOf(r.score), // 0x413950, for the end of the game's page
         }
         set({ progress, prog: p, extra, ...(first ? { mapFade: true } : {}) })

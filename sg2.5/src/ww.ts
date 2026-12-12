@@ -61,16 +61,18 @@ export function command(app: App, t: string): boolean {
   return false
 }
 
-/** (not in the game) The difficulty page has no way back: it gets a "Back to Main Menu" under its two choices, after
-    its closing 20 px gap, as the game's other pages word and place it (/skin/linkR, the side after Super Granny Mode's),
-    and Escape follows it, as on the pages SG2's port gives Escape (sg2/src/app.ts ESCAPE). */
+/** (not in the game) The difficulty page has no way back: it gets a link back to the main menu under its two choices,
+    after its closing 20 px gap, worded as play_game's (the page SG2's Play Game opens, which the difficulty page took
+    the place of) and placed as /skin/linkR (the side after
+    Super Granny Mode's), and Escape follows it, as on the pages SG2's port gives Escape (sg2/src/app.ts ESCAPE). */
 export function pages(root: XNode | null) {
   const page = child(root, 'choose_diff'),
-    link = node('skin/linkR')
-  if (!WW || !page || !link) return
+    link = node('skin/linkR'),
+    back = child(root, 'play_game')?.kids.find(k => k.attrs.target === '/mainmenu' && k.attrs.text)
+  if (!WW || !page || !link || !back) return
   page.kids.push({
     tag: 'back',
-    attrs: { ...link.attrs, text: 'Back to Main Menu', target: '/mainmenu', key: '27' },
+    attrs: { ...link.attrs, text: back.attrs.text, target: '/mainmenu', key: '27' },
     kids: link.kids,
     text: '',
     parent: page,
