@@ -49,15 +49,14 @@ function tokens(src: string, out: string[]) {
   }
 }
 
-/** the port's own additions to a data file, read after it as if they ended it (menu.ts: Reset to Defaults), each made
-    when the file is read */
-export const additions = new Map<string, () => string>()
+/** the port's own additions to a data file, read after it as if they ended it (menu.ts: Reset to Defaults) */
+export const additions = new Map<string, string>()
 
 /** a data file as its list ("__root__" first) */
 export function parse(path: string): SList {
   const toks: string[] = []
   tokens(text(path), toks)
-  const add = additions.get(path)?.()
+  const add = additions.get(path)
   if (add) tokens(add, toks)
   let p = 0
   const include = (name: string) => {

@@ -21,8 +21,7 @@ export type MapEntry = { file: string; skin: string; name: string }
 const ftol = Math.trunc
 
 /** Contest Mode without WildTangent's online parts: its page loses "Show High Scores" and the "latest contests" line, and
-    its game over page loses its link to post the score, its other link (to the game over page) worded as grannydied's
-    Continue */
+    its game over page loses "Post high score", its other link (to the game over page) saying "Continue" */
 function offline() {
   const pages = node('ui/pages')
   const t = child(pages, 'tournament')
@@ -30,9 +29,7 @@ function offline() {
   const go = child(pages, 'tournament_gameover')
   if (go) {
     go.kids = go.kids.filter(k => k.attrs.target !== 'gameover_postscore')
-    // worded as the game's other way on after a level ends: grannydied's Enter link
-    const cont = child(pages, 'grannydied')?.kids.find(k => k.attrs.key === '13')?.attrs.text
-    if (cont) for (const k of go.kids) if (k.attrs.target === 'gameover') k.attrs.text = cont
+    for (const k of go.kids) if (k.attrs.target === 'gameover') k.attrs.text = 'Continue'
   }
 }
 
