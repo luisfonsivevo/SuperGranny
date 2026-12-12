@@ -27,9 +27,93 @@ export const cursor = { hand: false }
 
 export type Text = { font: Font; text: string; x: number; y: number; alpha?: number }
 /** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips and the menus */
-export type Layers = { world: CanvasRenderingContext2D; hud: CanvasRenderingContext2D; over: CanvasRenderingContext2D }
-/** a frame's words, by layer (the level's, the HUD's, the menus'), and the box the level's are cut to (the dark's hole) */
-export type FrameTexts = { layers: Text[][]; clip: { x: number; y: number; w: number; h: number } | null }
+/** the splats behind the pages as the page shows them: the colours' picture (A: black, then each splat's colour through
+    its shape, last on top) seen through where they show (B: each painted splat's shape white, each wiped one's black,
+    in order, from nothing). Each part starts from a picture of the canvas it stands for (none: A's black, B empty) once
+    its splats grow many. */
+export type SplatOp = { url: string; x: number; y: number; w: number; h: number }
+export type Splats = { a0: string | null; a: SplatOp[]; b0: string | null; b: SplatOp[] }
+/** a picture the menus draw: a region of an image at a place and size, at an opacity; a box of a colour; the splats */
+export type Pic =
+  | {
+      el: HTMLCanvasElement
+      sx: number
+      sy: number
+      sw: number
+      sh: number
+      x: number
+      y: number
+      w: number
+      h: number
+      alpha: number
+    }
+  | { fill: string; x: number; y: number; w: number; h: number; alpha: number }
+  | { splats: Splats; x: number; y: number; w: number; h: number; alpha: number }
+/** what the menus draw on: the pictures recorded in order, for the page to show as its elements (the menus are never
+    drawn on a canvas); the part of a 2D context's drawing they use */
+export class Paint {
+  pics: Pic[] = []
+  fillStyle = '#000'
+  globalAlpha = 1
+  fillRect(x: number, y: number, w: number, h: number) {
+    this.pics.push({ fill: this.fillStyle, x, y, w, h, alpha: this.globalAlpha })
+  }
+  drawImage(el: HTMLCanvasElement, ...a: number[]) {
+    const [sx, sy, sw, sh, x, y, w, h] =
+      a.length === 2
+        ? [0, 0, el.width, el.height, a[0], a[1], el.width, el.height]
+        : (a as [number, number, number, number, number, number, number, number])
+    this.pics.push({ el, sx, sy, sw, sh, x, y, w, h, alpha: this.globalAlpha })
+  }
+  splats(s: Splats) {
+    this.pics.push({ splats: s, x: 0, y: 0, w: 640, h: 480, alpha: this.globalAlpha })
+  }
+}
+/** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips (canvases, the level's) and the menus */
+export type Layers = {
+  world: CanvasRenderingContext2D
+  hud: CanvasRenderingContext2D
+  over: CanvasRenderingContext2D
+  menu: Paint
+}
+/** the background tile the menus show with no level: its art and its offset (0x40dec0) */
+export type Backdrop = { key: string; w: number; h: number; o: number }
+/** a frame's words, by layer (the level's, the HUD's, the menus'), and the box the level's are cut to (the dark's hole);
+    whether the level was drawn (its canvases shown), the menus' pictures and the background tile */
+export type FrameTexts = {
+  layers: Text[][]
+  clip: { x: number; y: number; w: number; h: number } | null
+  level: boolean
+  pics: Pic[]
+  backdrop: Backdrop | null
+}
+
+/** the pictures' URLs for the page's elements, made once a picture (again when it changed) */
+const urls = new WeakMap<HTMLCanvasElement, string>()
+export function urlOf(c: HTMLCanvasElement) {
+  let u = urls.get(c)
+  if (u === undefined) urls.set(c, (u = c.toDataURL('image/png')))
+  return u
+}
+const changed = (c: HTMLCanvasElement) => urls.delete(c)
+/** a picture with every pixel opaque (worked out once) */
+const solid = new WeakMap<HTMLCanvasElement, boolean>()
+export function opaque(c: HTMLCanvasElement) {
+  let o = solid.get(c)
+  if (o === undefined) {
+    o = true
+    const d = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data
+    for (let i = 3; i < d.length; i += 4)
+      if (d[i] !== 255) {
+        o = false
+        break
+      }
+    solid.set(c, o)
+  }
+  return o
+}
+/** past this many splats a part of the splats starts again from a picture of its canvas */
+const MANY = 48
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc
@@ -57,7 +141,8 @@ export class MenuDialog {
   private splats: Splat[] = [] // +0x48
   private A = canvas(640, 480) // +0x10: the splats' colours
   private B = canvas(640, 480) // +0x2c: where they show (its alpha)
-  private mix = canvas(640, 480)
+  /** A and B as the page shows them (A and B, kept as the game keeps them, are their pictures when they grow many) */
+  private view: Splats = { a0: null, a: [], b0: null, b: [] }
   private flower: Art
   constructor(private app: MenuApp) {
     const ui = node('ui')
@@ -107,13 +192,43 @@ export class MenuDialog {
     // (both offsets are half the width)
     this.A.getContext('2d')!.drawImage(tint, x - (w >> 1), y - (w >> 1))
     this.B.getContext('2d')!.drawImage(a, x - (w >> 1), y - (w >> 1))
+    const v = this.view
+    v.a = [...v.a, { url: tint.toDataURL(), x: x - (w >> 1), y: y - (w >> 1), w, h }]
+    v.b = [...v.b, { url: a.toDataURL(), x: x - (w >> 1), y: y - (w >> 1), w, h }]
+    if (v.a.length > MANY) {
+      v.a0 = this.A.toDataURL()
+      v.a = []
+    }
+    this.manyB()
+  }
+  /** B's splats many: B's picture (its colour white, as the shapes are, so its alpha is where they show) */
+  private manyB() {
+    const v = this.view
+    if (v.b.length <= MANY) return
+    v.b0 = this.B.toDataURL()
+    v.b = []
+  }
+  /** B emptied */
+  private clearB() {
+    this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
+    this.view.b0 = null
+    this.view.b = []
   }
   /* closing: black through the shape into B, hiding the colours there */
   private wipe(s: Splat, x: number, y: number) {
     const bg = this.B.getContext('2d')!
+    const a = alphaOf(s.shape)
     bg.globalCompositeOperation = 'destination-out'
-    bg.drawImage(alphaOf(s.shape), x, y)
+    bg.drawImage(a, x, y)
     bg.globalCompositeOperation = 'source-over'
+    // on the page: the shape black over B's white
+    const k = canvas(a.width, a.height),
+      kg = k.getContext('2d')!
+    kg.drawImage(a, 0, 0)
+    kg.globalCompositeOperation = 'source-in'
+    kg.fillRect(0, 0, k.width, k.height)
+    this.view.b = [...this.view.b, { url: k.toDataURL(), x, y, w: a.width, h: a.height }]
+    this.manyB()
   }
   /** 0x4196a0: the page to switch to at the next draw ("none" closes the menu) */
   open(page: string) {
@@ -129,7 +244,7 @@ export class MenuDialog {
   }
   /** 0x418ec0: the menu gone at once, its splats too */
   clear() {
-    this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
+    this.clearB()
     this.old = null
     this.pressed = null
     this.pos = 0
@@ -192,7 +307,7 @@ export class MenuDialog {
     return () => menuSound('mouseover')
   }
   /** 0x418f00 */
-  draw(g: CanvasRenderingContext2D, dt: number): Text[] {
+  draw(g: Paint, dt: number): Text[] {
     const texts: Text[] = []
     if (this.pending) {
       const p = this.pending
@@ -219,7 +334,7 @@ export class MenuDialog {
       }
     } else {
       this.pos = 0
-      if (!this.cur) this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
+      if (!this.cur) this.clearB()
     }
     if (this.pos <= full) {
       if (this.cur) {
@@ -236,12 +351,7 @@ export class MenuDialog {
       }
     } else this.pos = full
     // A through B's alpha, onto the screen
-    const m = this.mix.getContext('2d')!
-    m.globalCompositeOperation = 'copy'
-    m.drawImage(this.A, 0, 0)
-    m.globalCompositeOperation = 'destination-in'
-    m.drawImage(this.B, 0, 0)
-    g.drawImage(this.mix, 0, 0)
+    g.splats({ ...this.view })
     if (this.cur) {
       this.row = 0
       for (const w of this.cur) {
@@ -409,6 +519,7 @@ function previewOf(map: string) {
       p.width = w
       p.height = h
       p.getContext('2d')!.drawImage(el, 0, 0)
+      changed(p)
     }
     if (has(path)) image({ b: path }).then(im => show(im.el, im.w, im.h))
     else if (saved) {
@@ -441,7 +552,7 @@ export function savePreview(map: string, pic: HTMLCanvasElement) {
 }
 
 /** slot 2 */
-function drawWidget(w: Widget, d: MenuDialog, g: CanvasRenderingContext2D, dt: number, out: Text[]) {
+function drawWidget(w: Widget, d: MenuDialog, g: Paint, dt: number, out: Text[]) {
   switch (w.cls) {
     case 'UIText': {
       // 0x419b60
@@ -519,7 +630,7 @@ function drawLink(w: LinkWidget, d: MenuDialog, dt: number, out: Text[]) {
 }
 
 /* 0x41aef0: the underlay centred, the overlay cut to its value; the mouse held over it sets the value from its x */
-function drawSlider(w: SliderWidget, d: MenuDialog, g: CanvasRenderingContext2D) {
+function drawSlider(w: SliderWidget, d: MenuDialog, g: Paint) {
   if (!w.on) return
   const app = d.api
   if (w.reread) {

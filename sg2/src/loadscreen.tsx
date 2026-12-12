@@ -1,15 +1,17 @@
-/* The loading screen (vtable 0x435550, ctor 0x412540, draw 0x4127c0), shown while the game's data loads. Each draw is one
+/* The loading screen (vtable 0x48787c, ctor 0x42ae20, draw 0x42afc0), shown while the game's data loads. Each draw is one
    load step and counts it (+0x10): the background tiled, moving 2 px left per draw, the title centred at y 50, the bar
-   (loadcount - wtloadcount long, centred at y 250: a 50% black box, red, then yellow inside it, as long as the steps
-   past wtloadcount), and the Sandlot logo centred at y 250 over it.
-   The exe is WildTangent's build: for the first <wtloadcount> steps it shows WildTangent's logo instead (its art,
-   wtlogo.png and the unused batarang.png, under assets/graphics/wt/). Sandlot's own game would not have had that, so
-   it is left out here and the bar runs over the whole load instead: its fill is the load's part of the bar's length.
-   The data is not there yet, so these files are static ones extracted from it (sg1/assets/loadscreen: app.txt's
-   <loadscreen> as app.xml, and the images it names). */
+   (loadcount / 2 long, centred at y 250: a 50% black box, red, then yellow inside it, half as long as the steps so far),
+   and the Sandlot logo centred at y 250 over it. (ww.ts: Winter Wonderland's background also scrolls down, its layout
+   higher.) (SG1's WildTangent phase is not in this exe.)
+   The data is not there yet, so these files are static ones extracted from it (sg2/assets/loadscreen: app.txt's
+   <loadscreen> as app.xml, and the images it names).
+   It is the page's elements, rendered by React into its own root until the game's app takes over: the background one
+   element with the tile repeated from its place, the pictures images, the bar its boxes. */
+import { createRoot } from 'react-dom/client'
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
+import { LOADSCREEN as L } from '../../sg2.5/src/ww.ts'
 
-/** a file of sg1/assets/loadscreen, by the data path that names it */
+/** a file of sg2/assets/loadscreen, by the data path that names it */
 const url = (path: string) => 'loadscreen/' + path.replace(/^.*\//, '')
 
 function img(src: string) {
@@ -36,23 +38,27 @@ async function withAlpha(n: XNode | null) {
   return c
 }
 
+type Pic = { src: string; w: number; h: number }
+type Art = { bg: Pic; title: Pic; sandlot: Pic }
+const pic = (c: HTMLCanvasElement | HTMLImageElement): Pic =>
+  c instanceof HTMLCanvasElement ? { src: c.toDataURL(), w: c.width, h: c.height } : { src: c.src, w: c.width, h: c.height }
+const box = (x: number, y: number, w: number, h: number, background: string) => (
+  <div className="lsb" style={{ left: x, top: y, width: Math.max(0, w), height: h, background }} />
+)
+
 export class LoadScreen {
   private wrap = document.createElement('div')
   private stage = document.createElement('div')
-  private canvas = document.createElement('canvas')
-  private g = this.canvas.getContext('2d')!
-  private art: { bg: HTMLImageElement; title: HTMLCanvasElement; sandlot: HTMLCanvasElement } | null = null
+  private root = createRoot(this.stage)
+  private art: Art | null = null
   private count = 0 // +0x10
   private x = 0 // +0x1c
+  private y = 0 // (ww.ts: Winter Wonderland's +0x18)
   private ro: ResizeObserver
   readonly ready: Promise<void>
   constructor() {
     this.wrap.id = 'wrap'
     this.stage.id = 'stage'
-    this.canvas.width = 640
-    this.canvas.height = 480
-    this.canvas.className = 'bg'
-    this.stage.append(this.canvas)
     this.wrap.appendChild(this.stage)
     document.body.prepend(this.wrap)
     this.ro = new ResizeObserver(([e]) => {
@@ -62,20 +68,18 @@ export class LoadScreen {
     this.ready = this.load()
   }
   private loadcount = 0 // +0xc
-  private wtload = 0 // +0x14
   private ls: XNode | null = null
   private async load() {
     const app = parseXml(await (await fetch(url('app.xml'))).text())
     const ls = (this.ls = at(app, 'application/loadscreen'))
     const num = (k: string) => parseInt(textOf(child(ls, k)), 10)
     this.loadcount = num('loadcount')
-    this.wtload = num('wtloadcount')
     const [bg, title, sandlot] = await Promise.all([
       img(url(child(ls, 'background')!.attrs.bitmap)),
       withAlpha(child(ls, 'title')),
       withAlpha(child(ls, 'sandlot')),
     ])
-    this.art = { bg, title, sandlot }
+    this.art = { bg: pic(bg), title: pic(title), sandlot: pic(sandlot) }
     this.draw()
     requestAnimationFrame(this.loop)
   }
@@ -83,7 +87,7 @@ export class LoadScreen {
   get total() {
     return this.loadcount
   }
-  /** one load step (a draw of 0x4127c0, which counts itself) */
+  /** one load step (a draw of 0x42afc0, which counts itself) */
   step() {
     this.count++
   }
@@ -97,39 +101,48 @@ export class LoadScreen {
   private loop = (now: number) => {
     if (!this.ls) return
     if (this.art) {
-      const w = this.art.bg.width
+      const w = this.art.bg.w,
+        h = this.art.bg.h
       const n = this.last ? (now - this.last) / (1000 / 60) : 1
       this.x -= 2 * n
       if (w < this.x) this.x -= w
       while (this.x < 0) this.x += w
+      this.y += L.dy * n
+      while (h < this.y) this.y -= h
+      while (this.y < 0) this.y += h
     }
     this.last = now
     this.draw()
     requestAnimationFrame(this.loop)
   }
   private draw() {
-    const g = this.g
-    if (!this.art) return
-    const a = this.art,
-      w = a.bg.width,
-      h = a.bg.height
-    for (let i = -1; i < Math.trunc(640 / w) + 1; i++)
-      for (let j = -1; j < Math.trunc(480 / h) + 1; j++) g.drawImage(a.bg, Math.trunc(this.x) + w * i, h * j)
-    g.drawImage(a.title, (640 >> 1) - (a.title.width >> 1), 50)
-    const len = this.loadcount - this.wtload,
+    const a = this.art
+    if (!a) return
+    const len = Math.trunc(this.loadcount / 2),
       x = (640 >> 1) - Math.trunc(len / 2),
-      done = Math.trunc((Math.min(this.count, this.loadcount) * len) / this.loadcount)
-    // 0x4253e0: BltFast with flags 6 (colour fill, opacity) and fill colour 0 at opacity 0x80
-    g.fillStyle = `rgba(0, 0, 0, ${0x80 / 255})`
-    g.fillRect(x - 2, 250, len + 4, 10)
-    g.fillStyle = '#f00'
-    g.fillRect(x - 2, 250, done + 4, 10)
-    g.fillStyle = '#ff0'
-    g.fillRect(x, 252, done, 6)
-    g.drawImage(a.sandlot, (640 >> 1) - (a.sandlot.width >> 1), 250)
+      done = Math.trunc(Math.min(this.count, this.loadcount) / 2)
+    // the background tiled from its place; the bar: 0x452c80's BltFast with flags 6 (colour fill, opacity) and fill
+    // colour 0 at opacity 0x80, then red, then yellow inside it
+    this.root.render(
+      <>
+        <div
+          className="bg"
+          style={{
+            backgroundImage: `url(${a.bg.src})`,
+            backgroundPosition: `${Math.trunc(this.x)}px ${Math.trunc(this.y)}px`,
+          }}
+        />
+        <img className="lsb" src={a.title.src} alt="" style={{ left: (640 >> 1) - (a.title.w >> 1), top: L.title }} />
+        {box(x - 2, L.bar, len + 4, 10, `rgba(0, 0, 0, ${0x80 / 255})`)}
+        {box(x - 2, L.bar, done + 4, 10, '#f00')}
+        {box(x, L.bar + 2, done, 6, '#ff0')}
+        <img className="lsb" src={a.sandlot.src} alt="" style={{ left: (640 >> 1) - (a.sandlot.w >> 1), top: L.logo }} />
+      </>,
+    )
   }
   close() {
     this.ro.disconnect()
+    this.root.unmount()
     this.wrap.remove()
     this.art = null
     this.ls = null

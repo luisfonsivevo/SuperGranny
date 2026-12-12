@@ -1,11 +1,12 @@
-/* The game's window: one canvas for everything drawn (the game, the menus' pictures), the frame's text over it as
-   elements in the game's web fonts, and the cursor on its own canvas on top. One frame a display refresh, as the
+/* The game's window: while a level is drawn, its canvases (the level, the HUD, the tips) with their text over each as
+   elements in the game's web fonts; the menus' pictures and text, the background tile under them and the cursor are the
+   page's elements, never a canvas: with no level drawn there is no canvas at all. One frame a display refresh, as the
    framework's loop (0x42a6xx) runs one a vertical blank: dt is the time since the last frame in ticks of 1/30 s
    (milliseconds * 0.03), averaged with the last frame's. The mouse is sampled for the frame like the framework's
    (0x456510): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
-import { mouse, cursor, type Text, type FrameTexts } from './menu.ts'
+import { mouse, cursor, opaque, urlOf, Paint, type Pic, type Text, type FrameTexts, type Backdrop } from './menu.ts'
 import { musicTick } from './audio.ts'
 import { isRepeat } from './keyRepeat.ts'
 import { ART } from './assetmap.ts'
@@ -39,22 +40,69 @@ function TextAt({ t }: { t: Text }) {
   )
 }
 
+/** a menu picture: its image's region at its place and size, or its colour's box */
+function PicAt({ p }: { p: Pic }) {
+  const s: CSSProperties = { left: p.x, top: p.y, width: p.w, height: p.h }
+  if (p.alpha < 1) s.opacity = p.alpha
+  if ('fill' in p) s.background = p.fill
+  else {
+    const kx = p.w / p.sw,
+      ky = p.h / p.sh
+    s.backgroundImage = `url(${urlOf(p.el)})`
+    s.backgroundSize = `${p.el.width * kx}px ${p.el.height * ky}px`
+    s.backgroundPosition = `${-p.sx * kx}px ${-p.sy * ky}px`
+  }
+  return <div className="pic" style={s} />
+}
+/** the menus' background tile (0x41c380): tiles from (o - w, o - h), as far right as o + w * ftol(640 / w) */
+function BackdropAt({ b }: { b: Backdrop }) {
+  return (
+    <div
+      className="pic"
+      style={{
+        left: 0,
+        top: 0,
+        width: Math.min(640, b.o + b.w * Math.trunc(640 / b.w)),
+        height: 480,
+        backgroundImage: `url(${urlOf(ART[b.key].el)})`,
+        backgroundPosition: `${b.o}px ${b.o}px`,
+        backgroundRepeat: 'repeat',
+      }}
+    />
+  )
+}
+/** a canvas of the level's, shown while the level is drawn */
+function CanvasAt({ el }: { el: HTMLCanvasElement }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const d = ref.current!
+    if (el.parentNode !== d) d.replaceChildren(el)
+  }, [el])
+  return <div ref={ref} />
+}
+const surface = () => Object.assign(document.createElement('canvas'), { width: 640, height: 480, className: 'bg' })
+/** a menu picture that covers the window with opaque pixels: nothing under it shows */
+const covers = (p: Pic) =>
+  p.alpha >= 1 &&
+  p.x <= 0 &&
+  p.y <= 0 &&
+  p.x + p.w >= 640 &&
+  p.y + p.h >= 480 &&
+  ('fill' in p ? /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(p.fill) : p.sx >= 0 && p.sy >= 0 && opaque(p.el))
+
 export default function App({ app }: { app: Application }) {
   const wrap = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
-  const screen = useRef<HTMLCanvasElement>(null)
-  const hudCanvas = useRef<HTMLCanvasElement>(null)
-  const overCanvas = useRef<HTMLCanvasElement>(null)
-  const top = useRef<HTMLCanvasElement>(null)
+  // the level's canvases: drawn each frame, on the page only while the level is drawn
+  const [cv] = useState(() => ({ world: surface(), hud: surface(), over: surface() }))
   const scale = useFit(wrap)
-  const [shown, setShown] = useState<FrameTexts>({ layers: [[], [], []], clip: null })
+  const [shown, setShown] = useState<FrameTexts>({ layers: [[], [], []], clip: null, level: false, pics: [], backdrop: null })
+  const [cursorAt, setCursorAt] = useState<{ x: number; y: number; hand: boolean } | null>(null)
   const texts = shown.layers
   useEffect(() => {
-    const g = screen.current!.getContext('2d')!,
-      hg = hudCanvas.current!.getContext('2d')!,
-      og = overCanvas.current!.getContext('2d')!,
-      tg = top.current!.getContext('2d')!
-    const cur = app.cursor
+    const g = cv.world.getContext('2d')!,
+      hg = cv.hud.getContext('2d')!,
+      og = cv.over.getContext('2d')!
     let raf = 0,
       last = 0,
       dt = 1,
@@ -70,7 +118,7 @@ export default function App({ app }: { app: Application }) {
       g.fillRect(0, 0, 640, 480)
       hg.clearRect(0, 0, 640, 480)
       og.clearRect(0, 0, 640, 480)
-      setShown(app.frame({ world: g, hud: hg, over: og }, dt))
+      setShown(app.frame({ world: g, hud: hg, over: og, menu: new Paint() }, dt))
       // the music's fades (0x458f60), with dt at most 10
       musicTick(dt <= 10 ? dt : 10)
       // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x41c380)
@@ -79,11 +127,7 @@ export default function App({ app }: { app: Application }) {
         seen = { x: mouse.x, y: mouse.y }
         still = 0
       }
-      tg.clearRect(0, 0, 640, 480)
-      if (0 <= mouse.x && (still < 300 || app.menu.busy())) {
-        const c = cursor.hand ? cur.hand : cur.arrow
-        tg.drawImage(ART[cur.art.key].el, c.x, c.y, c.w, c.h, mouse.x - c.px, mouse.y - c.py, c.w, c.h)
-      }
+      setCursorAt(0 <= mouse.x && (still < 300 || app.menu.busy()) ? { x: mouse.x, y: mouse.y, hand: cursor.hand } : null)
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
@@ -159,14 +203,19 @@ export default function App({ app }: { app: Application }) {
       window.removeEventListener('blur', blur)
       window.removeEventListener('focus', focus)
     }
-  }, [app])
+  }, [app, cv])
+  // a menu picture covering the window hides the level under it: its canvases are not shown then
+  const level = shown.level && !shown.pics.some(covers)
+  const cur = app.cursor
+  const c = cursorAt && (cursorAt.hand ? cur.hand : cur.arrow)
   return (
     <div id="wrap" ref={wrap}>
       <div id="stage" ref={stage} style={{ transform: `scale(${scale})` }}>
         {/* the frame's layers, each picture under its own words, as the game draws them one after the other: the level,
             the HUD, then the tips and the menus (the words are page elements, so a layer's words would otherwise sit over
             everything drawn after them) */}
-        <canvas className="bg" ref={screen} width={640} height={480} />
+        {shown.backdrop && <BackdropAt b={shown.backdrop} />}
+        {level && <CanvasAt el={cv.world} />}
         <div
           className="tl"
           style={
@@ -181,15 +230,33 @@ export default function App({ app }: { app: Application }) {
             <TextAt key={'w' + i} t={t} />
           ))}
         </div>
-        <canvas className="bg" ref={hudCanvas} width={640} height={480} />
+        {level && <CanvasAt el={cv.hud} />}
         {texts[1].map((t, i) => (
           <TextAt key={'h' + i} t={t} />
         ))}
-        <canvas className="bg" ref={overCanvas} width={640} height={480} />
+        {level && <CanvasAt el={cv.over} />}
+        {shown.pics.map((p, i) => (
+          <PicAt key={'p' + i} p={p} />
+        ))}
         {texts[2].map((t, i) => (
           <TextAt key={'m' + i} t={t} />
         ))}
-        <canvas className="bg" ref={top} width={640} height={480} />
+        {c && cursorAt && (
+          <PicAt
+            p={{
+              el: ART[cur.art.key].el,
+              sx: c.x,
+              sy: c.y,
+              sw: c.w,
+              sh: c.h,
+              x: cursorAt.x - c.px,
+              y: cursorAt.y - c.py,
+              w: c.w,
+              h: c.h,
+              alpha: 1,
+            }}
+          />
+        )}
       </div>
     </div>
   )

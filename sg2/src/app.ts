@@ -13,9 +13,8 @@
 import { node } from './db.ts'
 import { text, has } from './archive.ts'
 import { parseXml, at, child, textOf, type XNode } from './xml.ts'
-import { MenuDialog, mouse, cursor, type MenuApp, type Layers, type FrameTexts } from './menu.ts'
+import { MenuDialog, mouse, cursor, type MenuApp, type Layers, type FrameTexts, type Backdrop } from './menu.ts'
 import { buildPages, artOf, type Widget } from './ui.ts'
-import { ART } from './assetmap.ts'
 import { volumes, setMusic, getMusic } from './audio.ts'
 import { setFullscreen, isFullscreen, fsAvailable } from './settings.ts'
 import type { Game } from './game/game.ts'
@@ -676,23 +675,24 @@ export class App implements MenuApp {
       game?.update(g, dt, layers.hud)
       game?.updateTips(layers.over, dt)
     } else if (game?.active) game.update(g, 0, layers.hud)
-    else if (this.active && this.bg) {
-      // the background tile, moving one pixel a tick down and right
-      const im = ART[this.bg.key],
-        w = this.bg.w,
-        h = this.bg.h
+    let backdrop: Backdrop | null = null
+    if (this.menu.busy() && !game?.active && this.active && this.bg) {
+      // the background tile, moving one pixel a tick down and right (its tiles from (o - w, o - h), as far right as
+      // o + w * ftol(640 / w), down past the bottom: the page's element)
+      const w = this.bg.w
       this.bgX = Math.fround(this.bgX + dt)
       if (w < this.bgX) this.bgX = Math.fround(this.bgX - w)
-      const o = ftol(this.bgX)
-      for (let i = -1, x = -w; i < ftol(640 / w); i++, x += w)
-        for (let j = -1, y = -h; j < ftol(480 / h) + 1; j++, y += h) g.drawImage(im.el, o + x, o + y)
+      backdrop = { key: this.bg.key, w, h: this.bg.h, o: ftol(this.bgX) }
     }
-    const menu = this.menu.draw(layers.over, dt)
+    const menu = this.menu.draw(layers.menu, dt)
     // the level's words only when the level was drawn this frame (not the last ones left from before it ended)
     const drawn = !!game && (!this.menu.busy() || game.active)
     return {
       layers: [drawn ? game.texts : [], drawn ? game.hudTexts : [], menu],
       clip: drawn ? game.textClip : null,
+      level: drawn,
+      pics: layers.menu.pics,
+      backdrop,
     }
   }
 }

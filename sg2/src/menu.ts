@@ -39,10 +39,81 @@ export const mouse = { x: -1, y: -1, held: false, pressed: false }
 export const cursor = { hand: false }
 
 export type Text = { font: Font; text: string; x: number; y: number; alpha?: number }
-/** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips and the menus */
-export type Layers = { world: CanvasRenderingContext2D; hud: CanvasRenderingContext2D; over: CanvasRenderingContext2D }
-/** a frame's words, by layer (the level's, the HUD's, the menus'), and the box the level's are cut to (the dark's hole) */
-export type FrameTexts = { layers: Text[][]; clip: { x: number; y: number; w: number; h: number } | null }
+/** a picture the menus draw: a region of an image at a place and size, at an opacity; or a box of a colour */
+export type Pic =
+  | {
+      el: HTMLCanvasElement
+      sx: number
+      sy: number
+      sw: number
+      sh: number
+      x: number
+      y: number
+      w: number
+      h: number
+      alpha: number
+    }
+  | { fill: string; x: number; y: number; w: number; h: number; alpha: number }
+/** what the menus draw on: the pictures recorded in order, for the page to show as its elements (the menus are never
+    drawn on a canvas); the part of a 2D context's drawing they use */
+export class Paint {
+  pics: Pic[] = []
+  fillStyle = '#000'
+  globalAlpha = 1
+  fillRect(x: number, y: number, w: number, h: number) {
+    this.pics.push({ fill: this.fillStyle, x, y, w, h, alpha: this.globalAlpha })
+  }
+  drawImage(el: HTMLCanvasElement, ...a: number[]) {
+    const [sx, sy, sw, sh, x, y, w, h] =
+      a.length === 2
+        ? [0, 0, el.width, el.height, a[0], a[1], el.width, el.height]
+        : (a as [number, number, number, number, number, number, number, number])
+    this.pics.push({ el, sx, sy, sw, sh, x, y, w, h, alpha: this.globalAlpha })
+  }
+}
+/** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips (canvases, the level's) and the menus */
+export type Layers = {
+  world: CanvasRenderingContext2D
+  hud: CanvasRenderingContext2D
+  over: CanvasRenderingContext2D
+  menu: Paint
+}
+/** the background tile the menus show with no level: its art and its offset (0x41c380) */
+export type Backdrop = { key: string; w: number; h: number; o: number }
+/** a frame's words, by layer (the level's, the HUD's, the menus'), and the box the level's are cut to (the dark's hole);
+    whether the level was drawn (its canvases shown), the menus' pictures and the background tile */
+export type FrameTexts = {
+  layers: Text[][]
+  clip: { x: number; y: number; w: number; h: number } | null
+  level: boolean
+  pics: Pic[]
+  backdrop: Backdrop | null
+}
+
+/** the pictures' URLs for the page's elements, made once a picture (again when it changed) */
+const urls = new WeakMap<HTMLCanvasElement, string>()
+export function urlOf(c: HTMLCanvasElement) {
+  let u = urls.get(c)
+  if (u === undefined) urls.set(c, (u = c.toDataURL('image/png')))
+  return u
+}
+const changed = (c: HTMLCanvasElement) => urls.delete(c)
+/** a picture with every pixel opaque (worked out once) */
+const solid = new WeakMap<HTMLCanvasElement, boolean>()
+export function opaque(c: HTMLCanvasElement) {
+  let o = solid.get(c)
+  if (o === undefined) {
+    o = true
+    const d = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data
+    for (let i = 3; i < d.length; i += 4)
+      if (d[i] !== 255) {
+        o = false
+        break
+      }
+    solid.set(c, o)
+  }
+  return o
+}
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc
@@ -169,7 +240,7 @@ export class MenuDialog {
     this.sel = w
   }
   /** 0x43bf30 */
-  draw(g: CanvasRenderingContext2D, dt: number): Text[] {
+  draw(g: Paint, dt: number): Text[] {
     const texts: Text[] = []
     if (this.pending) {
       const p = this.pending
@@ -393,6 +464,7 @@ function previewOf(id: string | null) {
         p.width = im.width
         p.height = im.height
         p.getContext('2d')!.drawImage(im, 0, 0)
+        changed(p)
       }
       im.src = src
     }
@@ -410,7 +482,7 @@ export function savePreview(id: string, pic: HTMLCanvasElement) {
 }
 
 /** slot 2 */
-function drawWidget(w: Widget, d: MenuDialog, g: CanvasRenderingContext2D, dt: number, out: Text[]) {
+function drawWidget(w: Widget, d: MenuDialog, g: Paint, dt: number, out: Text[]) {
   switch (w.cls) {
     case 'UIText':
     case 'UIInputText': {
@@ -500,7 +572,7 @@ function drawLink(w: LinkWidget, d: MenuDialog, dt: number, out: Text[]) {
 
 /* 0x43f3e0: a Left/Right press sends its target; the underlay centred at its xoff, the overlay cut to its value; the
    mouse held over it sets the value from its x */
-function drawSlider(w: SliderWidget, d: MenuDialog, g: CanvasRenderingContext2D) {
+function drawSlider(w: SliderWidget, d: MenuDialog, g: Paint) {
   if (!w.on) return
   const app = d.api
   if (w.goRight) {

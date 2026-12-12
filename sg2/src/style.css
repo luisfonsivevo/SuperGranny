@@ -33,6 +33,16 @@ body {
 #stage * {
   cursor: none;
 }
+/* the loading screen's pictures and bar */
+.lsb {
+  position: absolute;
+}
+/* a menu picture, the background tile, the cursor */
+.pic {
+  position: absolute;
+  pointer-events: none;
+  background-repeat: no-repeat;
+}
 .bg {
   position: absolute;
   left: 0;
