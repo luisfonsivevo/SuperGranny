@@ -1,12 +1,27 @@
 /* The game's window: while a level is drawn, its canvases (the level, the HUD, the tips) with their text over each as
    elements in the game's web fonts; the menus' pictures and text, the background tile under them and the cursor are the
-   page's elements, never a canvas: with no level drawn there is no canvas at all. One frame a display refresh, as the
+   page's elements (the splats behind the pages their own canvas): with no level drawn the game's canvases are not on
+   the page. One frame a display refresh, as the
    framework's loop (0x42a6xx) runs one a vertical blank: dt is the time since the last frame in ticks of 1/30 s
    (milliseconds * 0.03), averaged with the last frame's. The mouse is sampled for the frame like the framework's
-   (0x428300): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
+   (0x428300): where it is and whether button 1 is held; the boxes the game tests it in are buttons, whose own events say
+   whether the pointer is over one and which one was pressed since the last frame. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
-import { mouse, cursor, opaque, urlOf, Paint, type Pic, type Splats, type Text, type FrameTexts, type Backdrop } from './menu.ts'
+import {
+  mouse,
+  cursor,
+  opaque,
+  urlOf,
+  Paint,
+  pointer,
+  takeHits,
+  type Hit,
+  type Pic,
+  type Text,
+  type FrameTexts,
+  type Backdrop,
+} from './menu.ts'
 import { musicTick } from './audio.ts'
 import { isRepeat } from './keyRepeat.ts'
 import { ART } from './assetmap.ts'
@@ -40,30 +55,9 @@ function TextAt({ t }: { t: Text }) {
   )
 }
 
-/** the splats behind the pages (menu.ts): A's picture through B's, an SVG of their pictures, B a luminance mask (white
-    where a splat shows, a wiped one's black over it, as B's alpha) */
-function SplatsAt({ s, alpha }: { s: Splats; alpha: number }) {
-  const img = (o: { url: string; x: number; y: number; w: number; h: number }, i: number) => (
-    <image key={i} href={o.url} x={o.x} y={o.y} width={o.w} height={o.h} />
-  )
-  return (
-    <svg className="pic" width={640} height={480} style={alpha < 1 ? { opacity: alpha } : undefined}>
-      <defs>
-        <mask id="splats" maskUnits="userSpaceOnUse" x={0} y={0} width={640} height={480} style={{ maskType: 'luminance' }}>
-          {s.b0 && <image href={s.b0} x={0} y={0} width={640} height={480} />}
-          {s.b.map(img)}
-        </mask>
-      </defs>
-      <g mask="url(#splats)">
-        {s.a0 ? <image href={s.a0} x={0} y={0} width={640} height={480} /> : <rect width={640} height={480} fill="#000" />}
-        {s.a.map(img)}
-      </g>
-    </svg>
-  )
-}
 /** a menu picture: its image's region at its place and size, its colour's box, or the splats */
 function PicAt({ p }: { p: Pic }) {
-  if ('splats' in p) return <SplatsAt s={p.splats} alpha={p.alpha} />
+  if ('canvas' in p) return <CanvasAt el={p.canvas} alpha={p.alpha} />
   const s: CSSProperties = { left: p.x, top: p.y, width: p.w, height: p.h }
   if (p.alpha < 1) s.opacity = p.alpha
   if ('fill' in p) s.background = p.fill
@@ -93,14 +87,58 @@ function BackdropAt({ b }: { b: Backdrop }) {
     />
   )
 }
-/** a canvas of the level's, shown while the level is drawn */
-function CanvasAt({ el }: { el: HTMLCanvasElement }) {
+/** ids for the boxes' buttons, one per thing tested, for as long as it lives */
+const ids = new WeakMap<object, number>()
+let lastId = 0
+const idOf = (o: object) => {
+  let i = ids.get(o)
+  if (i === undefined) ids.set(o, (i = ++lastId))
+  return i
+}
+/** a box the game tests the mouse in: a button over its pixels. The pointer entering and leaving it is the pointer over
+    the box; a left press on it, the box pressed (the frame reads both) */
+function HitAt({ h, press }: { h: Hit; press: (key: object) => void }) {
+  const key = h.key
+  const ref = useRef<HTMLButtonElement>(null)
+  // come under a pointer that stays put (a page opening under it): over it once the page has it hovered; gone from the
+  // page with the pointer over it: no longer over it
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      if (ref.current?.matches(':hover')) pointer.over = key
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      if (pointer.over === key) pointer.over = null
+    }
+  }, [key])
+  const enter = () => (pointer.over = key)
+  return (
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      className="hit"
+      style={{ left: h.x, top: h.y, width: Math.max(0, h.w), height: Math.max(0, h.h) }}
+      onPointerEnter={enter}
+      onPointerMove={enter}
+      onPointerLeave={() => {
+        if (pointer.over === key) pointer.over = null
+      }}
+      onPointerDown={e => {
+        enter()
+        if (e.button === 0) press(key)
+      }}
+    />
+  )
+}
+/** a canvas on the page as it is: the level's (while it is drawn), the splats' */
+function CanvasAt({ el, alpha = 1 }: { el: HTMLCanvasElement; alpha?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const d = ref.current!
     if (el.parentNode !== d) d.replaceChildren(el)
   }, [el])
-  return <div ref={ref} />
+  return <div ref={ref} style={alpha < 1 ? { opacity: alpha } : undefined} />
 }
 const surface = () => Object.assign(document.createElement('canvas'), { width: 640, height: 480, className: 'bg' })
 /** a menu picture that covers the window with opaque pixels: nothing under it shows */
@@ -110,7 +148,7 @@ const covers = (p: Pic) =>
   p.y <= 0 &&
   p.x + p.w >= 640 &&
   p.y + p.h >= 480 &&
-  ('splats' in p ? false : 'fill' in p ? /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(p.fill) : p.sx >= 0 && p.sy >= 0 && opaque(p.el))
+  ('canvas' in p ? false : 'fill' in p ? /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(p.fill) : p.sx >= 0 && p.sy >= 0 && opaque(p.el))
 
 export default function App({ app }: { app: Application }) {
   const wrap = useRef<HTMLDivElement>(null)
@@ -120,6 +158,9 @@ export default function App({ app }: { app: Application }) {
   const scale = useFit(wrap)
   const [shown, setShown] = useState<FrameTexts>({ layers: [[], [], []], clip: null, level: false, pics: [], backdrop: null })
   const [cursorAt, setCursorAt] = useState<{ x: number; y: number; hand: boolean } | null>(null)
+  const [hitBoxes, setHitBoxes] = useState<Hit[]>([])
+  // a box pressed since the last frame
+  const pressedOn = useRef<object | null>(null)
   const texts = shown.layers
   useEffect(() => {
     const g = cv.world.getContext('2d')!,
@@ -128,14 +169,14 @@ export default function App({ app }: { app: Application }) {
     let raf = 0,
       last = 0,
       dt = 1,
-      pressed = false, // pressed since the last frame (app+0x2ec)
       seen = { x: -1, y: -1 }, // app+0x13c / +0x140: where the mouse was
       still = 0 // app+0x144: ticks it has stayed there
     const frame = (now: number) => {
       if (last) dt = Math.fround((now - last) * 0.03 + dt) * 0.5
       last = now
-      mouse.pressed = pressed
-      pressed = false
+      // the box pressed since the last frame (app+0x2e8's press, on the box's button)
+      pointer.pressed = pressedOn.current
+      pressedOn.current = null
       g.fillStyle = '#000'
       g.fillRect(0, 0, 640, 480)
       hg.clearRect(0, 0, 640, 480)
@@ -143,6 +184,7 @@ export default function App({ app }: { app: Application }) {
       setShown(app.frame({ world: g, hud: hg, over: og, menu: new Paint() }, dt))
       // the music's fades (0x429ca0), with dt at most 10
       musicTick(dt <= 10 ? dt : 10)
+      setHitBoxes(takeHits())
       // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x40dec0)
       if (mouse.x === seen.x && mouse.y === seen.y) still = Math.fround(still + dt)
       else {
@@ -162,10 +204,7 @@ export default function App({ app }: { app: Application }) {
     const move = (e: PointerEvent) => at(e)
     const down = (e: PointerEvent) => {
       at(e)
-      if (e.button === 0) {
-        mouse.held = true
-        pressed = true
-      }
+      if (e.button === 0) mouse.held = true
     }
     const up = (e: PointerEvent) => {
       at(e)
@@ -247,6 +286,9 @@ export default function App({ app }: { app: Application }) {
         ))}
         {texts[2].map((t, i) => (
           <TextAt key={'m' + i} t={t} />
+        ))}
+        {hitBoxes.map(h => (
+          <HitAt key={idOf(h.key)} h={h} press={k => (pressedOn.current = k)} />
         ))}
         {c && cursorAt && (
           <PicAt

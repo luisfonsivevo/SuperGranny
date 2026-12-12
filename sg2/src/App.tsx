@@ -3,10 +3,24 @@
    page's elements, never a canvas: with no level drawn there is no canvas at all. One frame a display refresh, as the
    framework's loop (0x42a6xx) runs one a vertical blank: dt is the time since the last frame in ticks of 1/30 s
    (milliseconds * 0.03), averaged with the last frame's. The mouse is sampled for the frame like the framework's
-   (0x456510): where it is, whether button 1 is held, and whether it was pressed since the last frame. */
+   (0x456510): where it is and whether button 1 is held; the boxes the game tests it in are buttons, whose own events say
+   whether the pointer is over one and which one was pressed since the last frame. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { App as Application } from './app.ts'
-import { mouse, cursor, opaque, urlOf, Paint, type Pic, type Text, type FrameTexts, type Backdrop } from './menu.ts'
+import {
+  mouse,
+  cursor,
+  opaque,
+  urlOf,
+  Paint,
+  pointer,
+  takeHits,
+  type Hit,
+  type Pic,
+  type Text,
+  type FrameTexts,
+  type Backdrop,
+} from './menu.ts'
 import { musicTick } from './audio.ts'
 import { isRepeat } from './keyRepeat.ts'
 import { ART } from './assetmap.ts'
@@ -71,6 +85,50 @@ function BackdropAt({ b }: { b: Backdrop }) {
     />
   )
 }
+/** ids for the boxes' buttons, one per thing tested, for as long as it lives */
+const ids = new WeakMap<object, number>()
+let lastId = 0
+const idOf = (o: object) => {
+  let i = ids.get(o)
+  if (i === undefined) ids.set(o, (i = ++lastId))
+  return i
+}
+/** a box the game tests the mouse in: a button over its pixels. The pointer entering and leaving it is the pointer over
+    the box; a left press on it, the box pressed (the frame reads both) */
+function HitAt({ h, press }: { h: Hit; press: (key: object) => void }) {
+  const key = h.key
+  const ref = useRef<HTMLButtonElement>(null)
+  // come under a pointer that stays put (a page opening under it): over it once the page has it hovered; gone from the
+  // page with the pointer over it: no longer over it
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      if (ref.current?.matches(':hover')) pointer.over = key
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      if (pointer.over === key) pointer.over = null
+    }
+  }, [key])
+  const enter = () => (pointer.over = key)
+  return (
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      className="hit"
+      style={{ left: h.x, top: h.y, width: Math.max(0, h.w), height: Math.max(0, h.h) }}
+      onPointerEnter={enter}
+      onPointerMove={enter}
+      onPointerLeave={() => {
+        if (pointer.over === key) pointer.over = null
+      }}
+      onPointerDown={e => {
+        enter()
+        if (e.button === 0) press(key)
+      }}
+    />
+  )
+}
 /** a canvas of the level's, shown while the level is drawn */
 function CanvasAt({ el }: { el: HTMLCanvasElement }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -98,6 +156,9 @@ export default function App({ app }: { app: Application }) {
   const scale = useFit(wrap)
   const [shown, setShown] = useState<FrameTexts>({ layers: [[], [], []], clip: null, level: false, pics: [], backdrop: null })
   const [cursorAt, setCursorAt] = useState<{ x: number; y: number; hand: boolean } | null>(null)
+  const [hitBoxes, setHitBoxes] = useState<Hit[]>([])
+  // a box pressed since the last frame
+  const pressedOn = useRef<object | null>(null)
   const texts = shown.layers
   useEffect(() => {
     const g = cv.world.getContext('2d')!,
@@ -106,14 +167,14 @@ export default function App({ app }: { app: Application }) {
     let raf = 0,
       last = 0,
       dt = 1,
-      pressed = false, // pressed since the last frame (app+0x2ec)
       seen = { x: -1, y: -1 }, // app+0x20f8 / +0x20fc: where the mouse was
       still = 0 // app+0x2100: ticks it has stayed there
     const frame = (now: number) => {
       if (last) dt = Math.fround((now - last) * 0.03 + dt) * 0.5
       last = now
-      mouse.pressed = pressed
-      pressed = false
+      // the box pressed since the last frame (app+0x2ec's press, on the box's button)
+      pointer.pressed = pressedOn.current
+      pressedOn.current = null
       g.fillStyle = '#000'
       g.fillRect(0, 0, 640, 480)
       hg.clearRect(0, 0, 640, 480)
@@ -121,6 +182,7 @@ export default function App({ app }: { app: Application }) {
       setShown(app.frame({ world: g, hud: hg, over: og, menu: new Paint() }, dt))
       // the music's fades (0x458f60), with dt at most 10
       musicTick(dt <= 10 ? dt : 10)
+      setHitBoxes(takeHits())
       // the cursor: hidden once the mouse has stayed put for 300 ticks with no page up (0x41c380)
       if (mouse.x === seen.x && mouse.y === seen.y) still = Math.fround(still + dt)
       else {
@@ -140,10 +202,7 @@ export default function App({ app }: { app: Application }) {
     const move = (e: PointerEvent) => at(e)
     const down = (e: PointerEvent) => {
       at(e)
-      if (e.button === 0) {
-        mouse.held = true
-        pressed = true
-      }
+      if (e.button === 0) mouse.held = true
     }
     const up = (e: PointerEvent) => {
       at(e)
@@ -240,6 +299,9 @@ export default function App({ app }: { app: Application }) {
         ))}
         {texts[2].map((t, i) => (
           <TextAt key={'m' + i} t={t} />
+        ))}
+        {hitBoxes.map(h => (
+          <HitAt key={idOf(h.key)} h={h} press={k => (pressedOn.current = k)} />
         ))}
         {c && cursorAt && (
           <PicAt

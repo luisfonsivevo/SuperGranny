@@ -37,6 +37,15 @@ body {
 .lsb {
   position: absolute;
 }
+/* a box the game tests the mouse in: a button over it, unseen */
+.hit {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+}
 /* a menu picture, the splats, the background tile, the cursor */
 .pic {
   position: absolute;

@@ -20,20 +20,35 @@ export type MenuApp = {
   /** a UILevelPreviewPane's <callback> (app+0xe0 slot 4): the map file it shows */
   callback(name: string): string
 }
-/** the mouse as the frame sees it: position, button 1 held (app+0x2e0), and pressed since the last frame (app+0x2e8) */
-export const mouse = { x: -1, y: -1, held: false, pressed: false }
+/** the mouse as the frame sees it: position and button 1 held (app+0x2e0); a press is on a box's button (pointer) */
+export const mouse = { x: -1, y: -1, held: false }
+/** a box the game tests the mouse in (a link's text, a bitmap link, a slider, the HUD's menu button): a button element
+    on the page over the pixels it takes (inside its edges), whose own events say whether the pointer is over it and
+    whether it was pressed on it. `key` is what it belongs to. */
+export type Hit = { key: object; x: number; y: number; w: number; h: number }
+/** the boxes the frame tests, in the order tested (the page puts the later ones on top) */
+let hits: Hit[] = []
+export const takeHits = () => {
+  const h = hits
+  hits = []
+  return h
+}
+/** the box the pointer is over (its button's pointerenter / pointerleave), and the one pressed since the last frame (its
+    pointerdown) */
+export const pointer = { over: null as object | null, pressed: null as object | null }
+/** a box tested this frame: the pointer over its button. (x, y) its corner, the pixels inside it from x + 1, y + 1 to
+    x + w - 1, y + h - 1 (the game's 0 < mx < w, 0 < my < h) */
+export function overBox(key: object, x: number, y: number, w: number, h: number) {
+  hits.push({ key, x: x + 1, y: y + 1, w: w - 1, h: h - 1 })
+  return pointer.over === key
+}
 /** app+0x16c: the cursor the frame draws, 1 = the hand (FUN_0040de40) */
 export const cursor = { hand: false }
 
 export type Text = { font: Font; text: string; x: number; y: number; alpha?: number }
 /** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips and the menus */
-/** the splats behind the pages as the page shows them: the colours' picture (A: black, then each splat's colour through
-    its shape, last on top) seen through where they show (B: each painted splat's shape white, each wiped one's black,
-    in order, from nothing). Each part starts from a picture of the canvas it stands for (none: A's black, B empty) once
-    its splats grow many. */
-export type SplatOp = { url: string; x: number; y: number; w: number; h: number }
-export type Splats = { a0: string | null; a: SplatOp[]; b0: string | null; b: SplatOp[] }
-/** a picture the menus draw: a region of an image at a place and size, at an opacity; a box of a colour; the splats */
+/** a picture the menus draw: a region of an image at a place and size, at an opacity; a box of a colour; a canvas of
+    the menu's own shown as it is (the splats') */
 export type Pic =
   | {
       el: HTMLCanvasElement
@@ -48,7 +63,7 @@ export type Pic =
       alpha: number
     }
   | { fill: string; x: number; y: number; w: number; h: number; alpha: number }
-  | { splats: Splats; x: number; y: number; w: number; h: number; alpha: number }
+  | { canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number; alpha: number }
 /** what the menus draw on: the pictures recorded in order, for the page to show as its elements (the menus are never
     drawn on a canvas); the part of a 2D context's drawing they use */
 export class Paint {
@@ -59,14 +74,15 @@ export class Paint {
     this.pics.push({ fill: this.fillStyle, x, y, w, h, alpha: this.globalAlpha })
   }
   drawImage(el: HTMLCanvasElement, ...a: number[]) {
+    if (el === splatsCanvas) {
+      this.pics.push({ canvas: el, x: a[0], y: a[1], w: el.width, h: el.height, alpha: this.globalAlpha })
+      return
+    }
     const [sx, sy, sw, sh, x, y, w, h] =
       a.length === 2
         ? [0, 0, el.width, el.height, a[0], a[1], el.width, el.height]
         : (a as [number, number, number, number, number, number, number, number])
     this.pics.push({ el, sx, sy, sw, sh, x, y, w, h, alpha: this.globalAlpha })
-  }
-  splats(s: Splats) {
-    this.pics.push({ splats: s, x: 0, y: 0, w: 640, h: 480, alpha: this.globalAlpha })
   }
 }
 /** the frame's drawing surfaces, bottom to top: the level, the HUD, the tips (canvases, the level's) and the menus */
@@ -112,8 +128,8 @@ export function opaque(c: HTMLCanvasElement) {
   }
   return o
 }
-/** past this many splats a part of the splats starts again from a picture of its canvas */
-const MANY = 48
+/** the splats' picture (A through B's alpha), a canvas the page shows as it is */
+let splatsCanvas: HTMLCanvasElement | null = null
 
 const textWidth = (f: Font, s: string) => advance(f.w, s)
 const ftol = Math.trunc
@@ -141,8 +157,7 @@ export class MenuDialog {
   private splats: Splat[] = [] // +0x48
   private A = canvas(640, 480) // +0x10: the splats' colours
   private B = canvas(640, 480) // +0x2c: where they show (its alpha)
-  /** A and B as the page shows them (A and B, kept as the game keeps them, are their pictures when they grow many) */
-  private view: Splats = { a0: null, a: [], b0: null, b: [] }
+  private mix = (splatsCanvas = Object.assign(canvas(640, 480), { className: 'bg' }))
   private flower: Art
   constructor(private app: MenuApp) {
     const ui = node('ui')
@@ -192,43 +207,13 @@ export class MenuDialog {
     // (both offsets are half the width)
     this.A.getContext('2d')!.drawImage(tint, x - (w >> 1), y - (w >> 1))
     this.B.getContext('2d')!.drawImage(a, x - (w >> 1), y - (w >> 1))
-    const v = this.view
-    v.a = [...v.a, { url: tint.toDataURL(), x: x - (w >> 1), y: y - (w >> 1), w, h }]
-    v.b = [...v.b, { url: a.toDataURL(), x: x - (w >> 1), y: y - (w >> 1), w, h }]
-    if (v.a.length > MANY) {
-      v.a0 = this.A.toDataURL()
-      v.a = []
-    }
-    this.manyB()
-  }
-  /** B's splats many: B's picture (its colour white, as the shapes are, so its alpha is where they show) */
-  private manyB() {
-    const v = this.view
-    if (v.b.length <= MANY) return
-    v.b0 = this.B.toDataURL()
-    v.b = []
-  }
-  /** B emptied */
-  private clearB() {
-    this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
-    this.view.b0 = null
-    this.view.b = []
   }
   /* closing: black through the shape into B, hiding the colours there */
   private wipe(s: Splat, x: number, y: number) {
     const bg = this.B.getContext('2d')!
-    const a = alphaOf(s.shape)
     bg.globalCompositeOperation = 'destination-out'
-    bg.drawImage(a, x, y)
+    bg.drawImage(alphaOf(s.shape), x, y)
     bg.globalCompositeOperation = 'source-over'
-    // on the page: the shape black over B's white
-    const k = canvas(a.width, a.height),
-      kg = k.getContext('2d')!
-    kg.drawImage(a, 0, 0)
-    kg.globalCompositeOperation = 'source-in'
-    kg.fillRect(0, 0, k.width, k.height)
-    this.view.b = [...this.view.b, { url: k.toDataURL(), x, y, w: a.width, h: a.height }]
-    this.manyB()
   }
   /** 0x4196a0: the page to switch to at the next draw ("none" closes the menu) */
   open(page: string) {
@@ -244,7 +229,7 @@ export class MenuDialog {
   }
   /** 0x418ec0: the menu gone at once, its splats too */
   clear() {
-    this.clearB()
+    this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
     this.old = null
     this.pressed = null
     this.pos = 0
@@ -334,7 +319,7 @@ export class MenuDialog {
       }
     } else {
       this.pos = 0
-      if (!this.cur) this.clearB()
+      if (!this.cur) this.B.getContext('2d')!.clearRect(0, 0, 640, 480)
     }
     if (this.pos <= full) {
       if (this.cur) {
@@ -351,7 +336,12 @@ export class MenuDialog {
       }
     } else this.pos = full
     // A through B's alpha, onto the screen
-    g.splats({ ...this.view })
+    const m = this.mix.getContext('2d')!
+    m.globalCompositeOperation = 'copy'
+    m.drawImage(this.A, 0, 0)
+    m.globalCompositeOperation = 'destination-in'
+    m.drawImage(this.B, 0, 0)
+    g.drawImage(this.mix, 0, 0)
     if (this.cur) {
       this.row = 0
       for (const w of this.cur) {
@@ -575,11 +565,9 @@ function drawWidget(w: Widget, d: MenuDialog, g: Paint, dt: number, out: Text[])
       if (!w.on) return
       const x = (((d.w - w.w) / 2) | 0) + d.x + w.xoff,
         y = d.top + w.yoff
-      const mx = mouse.x - x,
-        my = mouse.y - y
-      if (0 < mx && 0 < my && mx < w.art.w && my < w.art.h) {
+      if (overBox(w, x, y, w.art.w, w.art.h)) {
         cursor.hand = true
-        if (mouse.pressed) activate(w, d)
+        if (pointer.pressed === w) activate(w, d)
         if (!w.over && w.sounds) menuSound('mouseover')
         w.over = true
         g.drawImage(ART[w.hilight.key].el, x, y)
@@ -606,9 +594,8 @@ function drawLink(w: LinkWidget, d: MenuDialog, dt: number, out: Text[]) {
   let font = w.font
   const s = d.textOf(w)
   const tw = textWidth(w.font, s)
-  const mx = mouse.x - ((((d.w - tw) / 2) | 0) + d.x),
-    my = mouse.y - d.top
-  if (w.off === 0 && 0 < mx && 0 < my && mx < tw && my < w.font.h) {
+  const over = overBox(w, (((d.w - tw) / 2) | 0) + d.x, d.top, tw, w.font.h)
+  if (w.off === 0 && over) {
     font = w.hilight
     cursor.hand = true
     if (!w.over) {
@@ -638,10 +625,10 @@ function drawSlider(w: SliderWidget, d: MenuDialog, g: Paint) {
     w.reread = false
   }
   const x = (((d.w - w.under.w) / 2) | 0) + d.x
-  const mx = mouse.x - x,
-    my = mouse.y - d.top
-  if (mx < 1 || my < 1 || w.under.w <= mx || w.under.h <= my) w.hover = false
+  if (!overBox(w, x, d.top, w.under.w, w.under.h)) w.hover = false
   else {
+    // where in it the pointer is: its value
+    const mx = mouse.x - x
     cursor.hand = true
     if (mouse.held) {
       w.v = Math.fround(mx / w.under.w)

@@ -6,7 +6,7 @@ import type { Img } from '../archive.ts'
 import type { XNode } from '../xml.ts'
 import { child } from '../xml.ts'
 import { fontOf, type Font } from '../ui.ts'
-import { mouse, cursor, type Text } from '../menu.ts'
+import { cursor, overBox, pointer, type Text } from '../menu.ts'
 import { SoundList } from './anim.ts'
 import { pic } from './skin.ts'
 import { randUnit } from './float.ts'
@@ -103,15 +103,14 @@ export class Hud {
     g.drawImage(this.bitmap.el, 0, top)
     let clicked = false
     if (live) {
-      const mx = mouse.x - this.bx,
-        my = mouse.y - this.by - top
-      if (mx < 1 || my < 1 || this.button.w <= mx || this.button.h <= my) this.hover = false
+      // the button's box: 1 <= mx < its width, 1 <= my < its height
+      if (!overBox(this, this.bx, this.by + top, this.button.w, this.button.h)) this.hover = false
       else {
         if (!this.hover) this.over.play()
         this.hover = true
         cursor.hand = true
         g.drawImage(this.button.el, this.bx, this.by + top)
-        if (mouse.pressed) {
+        if (pointer.pressed === this) {
           this.click.play()
           clicked = true
         }

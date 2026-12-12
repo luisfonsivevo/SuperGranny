@@ -33,8 +33,28 @@ export type MenuApp = {
   /** a UILevelPreviewPane's level: the adventure's name and the selector's level (0x43fe60) */
   preview(): { adventure: string; level: number } | null
 }
-/** the mouse as the frame sees it: position, button 1 held, and pressed since the last frame */
-export const mouse = { x: -1, y: -1, held: false, pressed: false }
+/** the mouse as the frame sees it: position and button 1 held; a press is on a box's button (pointer) */
+export const mouse = { x: -1, y: -1, held: false }
+/** a box the game tests the mouse in (a link's text, a bitmap link, a slider, the HUD's menu button): a button element
+    on the page over the pixels it takes (inside its edges), whose own events say whether the pointer is over it and
+    whether it was pressed on it. `key` is what it belongs to. */
+export type Hit = { key: object; x: number; y: number; w: number; h: number }
+/** the boxes the frame tests, in the order tested (the page puts the later ones on top) */
+let hits: Hit[] = []
+export const takeHits = () => {
+  const h = hits
+  hits = []
+  return h
+}
+/** the box the pointer is over (its button's pointerenter / pointerleave), and the one pressed since the last frame (its
+    pointerdown) */
+export const pointer = { over: null as object | null, pressed: null as object | null }
+/** a box tested this frame: the pointer over its button. (x, y) its corner, the pixels inside it from x + 1, y + 1 to
+    x + w - 1, y + h - 1 (the game's 0 < mx < w, 0 < my < h) */
+export function overBox(key: object, x: number, y: number, w: number, h: number) {
+  hits.push({ key, x: x + 1, y: y + 1, w: w - 1, h: h - 1 })
+  return pointer.over === key
+}
 /** the cursor the frame draws, true = the hand (0x41c240) */
 export const cursor = { hand: false }
 
@@ -515,11 +535,9 @@ function drawWidget(w: Widget, d: MenuDialog, g: Paint, dt: number, out: Text[])
       if (!w.on) return
       const x = (((d.w - w.w) / 2) | 0) + d.x + w.xoff,
         y = d.top + w.yoff
-      const mx = mouse.x - x,
-        my = mouse.y - y
-      if (0 < mx && 0 < my && mx < w.art.w && my < w.art.h) {
+      if (overBox(w, x, y, w.art.w, w.art.h)) {
         cursor.hand = true
-        if (mouse.pressed) activate(w, d)
+        if (pointer.pressed === w) activate(w, d)
         if (!w.over && w.sounds) menuSound('mouseover')
         w.over = true
         g.drawImage(ART[w.hilight.key].el, x, y)
@@ -547,9 +565,8 @@ function drawLink(w: LinkWidget, d: MenuDialog, dt: number, out: Text[]) {
   let font = w.font
   const s = d.textOf(w)
   const tw = textWidth(w.font, s)
-  const mx = mouse.x - ((((d.w - tw) / 2) | 0) + w.xoff + d.x),
-    my = mouse.y - (d.top + w.yoff)
-  if (w.off === w.xoff && 0 < mx && 0 < my && mx < tw && my < w.font.h) {
+  const over = overBox(w, (((d.w - tw) / 2) | 0) + w.xoff + d.x, d.top + w.yoff, tw, w.font.h)
+  if (w.off === w.xoff && over) {
     font = w.hilight
     cursor.hand = true
     if (!w.over) {
@@ -587,9 +604,9 @@ function drawSlider(w: SliderWidget, d: MenuDialog, g: Paint) {
     w.reread = false
   }
   const x = (((d.w - w.under.w) / 2) | 0) + w.xoff + d.x
-  const mx = mouse.x - (((d.w - w.under.w) / 2) | 0) - w.xoff,
-    my = mouse.y - w.yoff - (d.row + d.y)
-  if (0 < mx && 0 < my && mx < w.under.w && my < w.under.h) {
+  if (overBox(w, x, d.row + d.y + w.yoff, w.under.w, w.under.h)) {
+    // where in it the pointer is: its value
+    const mx = mouse.x - x
     cursor.hand = true
     if (mouse.held) {
       w.v = Math.fround(mx / w.under.w)
