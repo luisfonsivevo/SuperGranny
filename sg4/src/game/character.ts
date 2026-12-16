@@ -431,7 +431,7 @@ export class Grandma extends BaseCharacter {
   /** 0x42cce0: an air jet blows her up with an open umbrella (not stunned): "<name>_airblow" as it starts, no gravity,
       moved up 50 */
   override v20 = () => {
-    if (this.powerupKind !== 'UMBR') return
+    if (this.powerup?.kind() !== 'UMBR') return
     const cur = this.sprite().anim.anim()?.name ?? ''
     if (cur === 'stunned_l' || cur === 'stunned_r') return
     const n = this.newt()!
