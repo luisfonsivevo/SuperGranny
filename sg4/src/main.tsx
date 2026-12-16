@@ -16,6 +16,9 @@ import { MenuProc } from './menu.ts'
 import { run } from './process.ts'
 import { loadPause } from './scene.ts'
 
+// no context menu anywhere on the page (right click, or a long tap)
+document.addEventListener('contextmenu', e => e.preventDefault())
+
 async function boot() {
   let stage: HTMLDivElement | null = null
   // each frame the game draws is on the page before the next update reads the mouse

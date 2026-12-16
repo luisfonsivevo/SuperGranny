@@ -88,7 +88,6 @@ export function listen(canvas: HTMLElement, onGesture: () => void) {
     if (e.button === 0) lHeld = false
     if (e.button === 2) rHeld = false
   })
-  canvas.addEventListener('contextmenu', e => e.preventDefault())
   window.addEventListener('keydown', e => {
     onGesture()
     if (e.keyCode < 256) held.add(e.keyCode)

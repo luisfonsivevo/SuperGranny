@@ -12,6 +12,9 @@ import { node } from './db.ts'
 import { installDevTools } from './devtools.ts'
 import './style.css'
 
+// no context menu anywhere on the page (right click, or a long tap)
+document.addEventListener('contextmenu', e => e.preventDefault())
+
 /* The loading screen is up first and counts the load steps: the game's data as it downloads, then each image the menus
    and the game's chrome use, so its bar fills at the end of the load. */
 const screen = new LoadScreen()
