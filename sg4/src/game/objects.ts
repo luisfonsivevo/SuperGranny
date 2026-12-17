@@ -381,9 +381,12 @@ export class Slide extends Ladder {
 
 /** MonkeyBars: a character that can monkey-walk, its box's top within 3 of the bars', hangs from them (+0x4c): its
     top half a pixel under theirs, its gravity off, its fall stopped, its friction at least theirs (v11, 0x43cb30).
-    What collides with them visits its v26 (0x429cf0). */
+    What collides with them visits its v26 (0x429cf0). A throwable (v6) and a crate (v7)
+    pass through them: both slots are 0x429a50, which does nothing, where BaseCollidable's are 0x43c600 and 0x404630. */
 export class MonkeyBars extends BaseCollidable {
   override readonly cls: string = 'MonkeyBars'
+  override v6: V = () => {}
+  override v7: V = () => {}
   override collidedBy(o: GameObject, v: Vec, t: Chunk, m: Chunk) {
     visit('v26')(this, o, v, t, m)
   }
